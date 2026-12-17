@@ -1,0 +1,24 @@
+# build output
+src/**/bin/
+src/**/obj/
+_publish/
+
+# local-only media / generated assets
+assets/demo-gen/
+samples/
+config.json
+
+# local tooling & internal notes (not part of the public repo)
+/CLAUDE.md
+/build/
+/docs/information-architecture.md
+/docs/TokenLens改版效果图/
+
+# IDE / OS
+.claude/
+.vs/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store

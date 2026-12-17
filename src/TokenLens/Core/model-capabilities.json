@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "updated": "2026-11-25",
+  "note": "模型能力库：仅作候选参数与初始判断。实际能力以测试开始时的探测结果为准（缓存于本机）。match.regex 按小写模型名匹配，自上而下第一条命中生效。",
+  "models": [
+    {
+      "id": "moonshot-k3",
+      "vendor": "Moonshot",
+      "display": "Kimi K3 / K3.1",
+      "regex": "(^|[^a-z0-9])k3(\\.[0-9]+)?([^a-z0-9]|$)|kimi.*k3|moonshot.*k3",
+      "thinking": {
+        "mode": "always",
+        "enable": null,
+        "disable": null,
+        "force_off_effort": "low",
+        "effort_param": "reasoning_effort",
+        "effort_values": [
+          "low",
+          "high",
+          "max"
+        ],
+        "default_effort": "max",
+        "level_map": {
+          "low": "low",
+          "medium": "high",
+          "high": "max",
+          "max": "max"
+        },
+        "streams_reasoning": true,
+        "min_output": 16384,
+        "notes": "始终推理，无需也不应传 thinking 参数；官方建议 max_tokens ≥ 16000，思考必先于正文，TTFT 含思考。",
+        "default_on": true
+      },
+      "sources": [
+        "https://platform.moonshot.cn/docs/guide/use-kimi-api"
+      ],
+      "verified_at": "2026-11-25"
+    },
+    {
+      "id": "moonshot-legacy",
+      "vendor": "Moonshot",
+      "display": "Kimi / Moonshot（可切换思考）",
+      "regex": "kimi|moonshot",
+      "thinking": {
+        "mode": "optional",
+        "enable": {
+          "param": "enable_thinking",
+          "value": "true"
+        },
+        "disable": {
+          "param": "enable_thinking",
+          "value": "false"
+        },
+        "force_off_effort": null,
+        "effort_param": "",
+        "effort_values": [],
+        "default_effort": null,
+        "level_map": {},
+        "streams_reasoning": true,
+        "min_output": 1024,
+        "notes": "旧款 Kimi 通过 enable_thinking 开关思考；接口不认该字段时自动回退。"
+      },
+      "sources": [],
+      "verified_at": "2026-11-25"
+    },
+    {
+      "id": "deepseek",
+      "vendor": "DeepSeek",
+      "display": "DeepSeek",
+      "regex": "deepseek",
+      "thinking": {
+        "mode": "optional",
+        "enable": {
+          "param": "thinking.type",
+          "value": "enabled"
+        },
+        "disable": {
+          "param": "thinking.type",
+          "value": "disabled"
+        },
+        "force_off_effort": null,
+        "effort_param": "reasoning_effort",
+        "effort_values": [
+          "low",
+          "high",
+          "max"
+        ],
+        "default_effort": "high",
+        "level_map": {
+          "low": "low",
+          "medium": "high",
+          "high": "high",
+          "max": "max"
+        },
+        "streams_reasoning": true,
+        "min_output": 1024,
+        "notes": "思考默认开启，reasoning_effort 默认 high（low/high/max）。",
+        "default_on": true
+      },
+      "sources": [
+        "https://api-docs.deepseek.com/guides/reasoning_model"
+      ],
+      "verified_at": "2026-11-25"
+    },
+    {
+      "id": "glm-forced",
+      "vendor": "Zhipu",
+      "display": "GLM-5.3 / 4.7（强制思考）",
+      "regex": "(glm|zhipu|chatglm).*(5\\.3|4\\.7|4\\.5v)",
+      "thinking": {
+        "mode": "always",
+        "enable": {
+          "param": "thinking.type",
+          "value": "enabled"
+        },
+        "disable": null,
+        "force_off_effort": "low",
+        "effort_param": "reasoning_effort",
+        "effort_values": [
+          "low",
+          "high",
+          "max"
+        ],
+        "default_effort": "max",
+        "level_map": {
+          "low": "low",
+          "medium": "high",
+          "high": "max",
+          "max": "max"
+        },
+        "streams_reasoning": true,
+        "min_output": 4096,
+        "notes": "强制思考，thinking.type=disabled 会报错；官方仅支持 reasoning_effort=max/high/low，默认 max。",
+        "default_on": true
+      },
+      "sources": [
+        "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3"
+      ],
+      "verified_at": "2026-11-25"
+    },
+    {
+      "id": "glm",
+      "vendor": "Zhipu",
+      "display": "智谱 GLM",
+      "regex": "glm|zhipu|chatglm",
+      "thinking": {
+        "mode": "optional",
+        "enable": {
+          "param": "thinking.type",
+          "value": "enabled"
+        },
+        "disable": {
+          "param": "thinking.type",
+          "value": "disabled"
+        },
+        "force_off_effort": null,
+        "effort_param": "reasoning_effort",
+        "effort_values": [
+          "low",
+          "high",
+          "max"
+        ],
+        "default_effort": "max",
+        "level_map": {
+          "low": "low",
+          "medium": "high",
+          "high": "max",
+          "max": "max"
+        },
+        "streams_reasoning": true,
+        "min_output": 1024,
+        "notes": "GLM-5.2 及更早支持 thinking.type=disabled；开启思考时默认 reasoning_effort=max。"
+      },
+      "sources": [
+        "https://docs.bigmodel.cn/"
+      ],
+      "verified_at": "2026-11-25"
+    },
+    {
+      "id": "qwen",
+      "vendor": "Alibaba",
+      "display": "通义千问 Qwen",
+      "regex": "qwen|qwq|qvq",
+      "thinking": {
+        "mode": "optional",
+        "enable": {
+          "param": "enable_thinking",
+          "value": "true"
+        },
+        "disable": {
+          "param": "enable_thinking",
+          "value": "false"
+        },
+        "force_off_effort": null,
+        "effort_param": "reasoning_effort",
+        "effort_values": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "default_effort": null,
+        "level_map": {
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "max": "high"
+        },
+        "streams_reasoning": true,
+        "min_output": 1024,
+        "notes": "enable_thinking 默认 true；部分型号支持 reasoning_effort（low/medium/high）或 thinking_budget。",
+        "default_on": true
+      },
+      "sources": [
+        "https://help.aliyun.com/zh/model-studio/deep-thinking"
+      ],
+      "verified_at": "2026-11-25"
+    },
+    {
+      "id": "openai-gpt5x",
+      "vendor": "OpenAI",
+      "display": "GPT-5.2+ 推理系列",
+      "regex": "gpt-5\\.[2-9]",
+      "thinking": {
+        "mode": "always",
+        "enable": null,
+        "disable": null,
+        "force_off_effort": "none",
+        "effort_param": "reasoning_effort",
+        "effort_values": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "default_effort": "medium",
+        "level_map": {
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "max": "xhigh"
+        },
+        "streams_reasoning": false,
+        "min_output": 4096,
+        "notes": "思考内容不回流，TTFT 实际等于首字；reasoning_effort 支持 none/low/medium/high/xhigh，官方默认 medium。",
+        "default_on": true
+      },
+      "sources": [
+        "https://platform.openai.com/docs/guides/reasoning"
+      ],
+      "verified_at": "2026-11-25"
+    },
+    {
+      "id": "openai-reasoning",
+      "vendor": "OpenAI",
+      "display": "OpenAI 推理系列",
+      "regex": "(^|[^a-z0-9])gpt-5|(^|[^a-z0-9])o[134]([^a-z0-9]|$)|reasoning",
+      "thinking": {
+        "mode": "always",
+        "enable": null,
+        "disable": null,
+        "force_off_effort": "minimal",
+        "effort_param": "reasoning_effort",
+        "effort_values": [
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "default_effort": "medium",
+        "level_map": {
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "max": "high"
+        },
+        "streams_reasoning": false,
+        "min_output": 4096,
+        "notes": "无法完全关闭推理，关闭时压到 minimal；TTFT 仍含思考，但思考内容不回流。",
+        "default_on": true
+      },
+      "sources": [
+        "https://platform.openai.com/docs/guides/reasoning"
+      ],
+      "verified_at": "2026-11-25"
+    }
+  ]
+}

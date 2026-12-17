@@ -1,0 +1,220 @@
+<p align="center">
+  <img src="assets/tokenlens-128.png" width="96" height="96" alt="Token Lens 图标">
+</p>
+
+<h1 align="center">Token Lens</h1>
+
+<p align="center">
+  <b>大模型 API 测试与测评台</b><br>
+  测连通性、速度、并发、配额与容量，再把实测指标折算成「能服务多少人」。
+</p>
+
+<p align="center">
+  <b>LLM API testing &amp; capacity assessment workbench for Windows</b><br>
+  Measure latency, throughput, concurrency, quota and capacity — then translate the numbers into how many users your model can serve.
+</p>
+
+<p align="center">
+  <a href="#简体中文">简体中文</a> · <a href="#english">English</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="平台：Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8">
+  <img src="https://img.shields.io/badge/UI-WPF-4F46E5?style=flat-square" alt="WPF">
+  <img src="https://img.shields.io/badge/版本-v1.0.80-111827?style=flat-square" alt="版本 v1.0.80">
+  <img src="https://img.shields.io/badge/大小-约%2085%20MB-6B7280?style=flat-square" alt="大小约 85 MB">
+  <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="License: MIT">
+</p>
+
+![Token Lens 模型服务能力评估](docs/screenshots/ui-assessment.png)
+
+## 简体中文
+
+### 这是什么
+
+Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。用来测试大模型 API 的连通性、速度、并发、配额和容量，再把实测指标按七类业务场景折算成可服务注册人数、忙时活跃人数、首要瓶颈与目标缺口，并导出为 HTML、PDF 或 JSON 报告。
+
+- **绿色单文件**：只有一个 `TokenLens.exe`，双击即可运行；不需要安装 .NET 运行时，也不写注册表。
+- **覆盖完整链路**：从对话体验、快速摸底、负载压测、配额边界，到模型服务能力评估与 Claude / Anthropic 中转掺水检测。
+- **只给数据，不编评分**：报告只呈现实测指标、风险与建议，不设综合评分，也不判定通过 / 不通过。
+
+### 功能
+
+| 页面 | 用来做什么 |
+| --- | --- |
+| 对话测试 | 发送文本、图片、音频或视频，查看模型回复；支持一键复制输出 |
+| 多模态测试 | 文生图 / 文生视频，设置尺寸与数量，自动保存结果并导出对比报告 |
+| 快速摸底 | 多选模型并行测试连通性、首 Token 时延（TTFT）、生成速率、TPOT、错误与截断 |
+| 负载压测 | 针对单个模型施加并发 / 速率压力：固定并发、固定速率、自动阶梯、突发爬升、混合负载 |
+| 场景与容量 | 10 个固定场景反复回归，评估持续容量与缓存收益，支持自基线与官方基准对照 |
+| 配额边界 | 阶梯加压到第一个 429，区分 RPM / TPM / 并发流数 / 突发增速哪个先触顶，解析 `Retry-After` 给出建议安全值 |
+| 模型服务能力评估 | 一次跑完 1K / 8K / 32K / 128K 输入档爬坡与可选配额探测，按业务场景折算可服务人数与首要瓶颈 |
+| 模型掺水检测 | 检查响应结构、缓存读写、思考签名等行为，验证 Claude / Anthropic 中转是否遵循官方行为 |
+| 历史任务 | 自动保存 HTML 报告与原始数据，支持打开报告、导出 HTML / PDF / Markdown / JSON、删除记录 |
+
+常用指标包括首 Token 时延（TTFT）、首字时延（TTFA）、生成速率（tok/s）、TPOT、QPS / RPM / TPM、成功率、错误率、429 限流与时延分位（P50 / P95 / P99）。
+
+### 界面截图
+
+| 模型服务能力评估 | 对话测试 |
+| --- | --- |
+| ![模型服务能力评估](docs/screenshots/ui-assessment.png) | ![对话测试](docs/screenshots/ui-chat.png) |
+| **场景与容量** | **快速摸底** |
+| ![场景与容量](docs/screenshots/ui-scenario.png) | ![快速摸底](docs/screenshots/ui-quick.png) |
+
+### 快速开始
+
+1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.80.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
+2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
+3. 在左侧选择要用的测试页：
+   - 快速确认多个模型是否可用 → **快速摸底**
+   - 找吞吐拐点与限流位置 → **负载压测**、**配额边界**
+   - 把实测能力折算成业务容量 → **模型服务能力评估**
+4. 结果区「导出 ▾」可导出 HTML / PDF / Markdown / 原始 JSON；报告与原始数据会自动存入「历史任务」。
+
+#### 连接与网络
+
+- 支持 OpenAI 兼容、Anthropic 与自动识别三种协议。
+- 支持内网 / VPN 线路自动识别与直连 / 代理选择；连接历史可保留多个 Base URL 与 API Key。
+- 默认关闭推理测真实返回；关不掉思考的模型会标明，并按最低档运行。
+- 界面外观默认跟随 Windows 浅色 / 深色设置，也可手动切换。
+
+#### 报告与口径
+
+- 报告按「结论、摘要、证据」组织：先给出可服务注册用户、最紧场景与首要瓶颈，再附指标含义、分位表、测试配置与原始数据。
+- 报告页头与页脚带 Token Lens Logo、产品名与版本号。
+- PDF 由本机 Edge / Chrome 无头模式生成 A4 版式，自动展开折叠区。
+- 分位样本不足时显示为 `—`：P95 需 ≥ 20、P99 需 ≥ 100、P99.9 需 ≥ 1000 个成功样本。
+- 所有长指标说明统一在帮助弹窗中查看，按 Esc 关闭。
+
+### 数据存放位置
+
+配置、报告与历史记录都保存在本机，与程序本体分离：
+
+| 内容 | 位置 |
+| --- | --- |
+| 配置 | `%LOCALAPPDATA%\TokenLens\config.json` |
+| 默认输出 | `%LOCALAPPDATA%\TokenLens\outputs\` |
+| 历史任务（报告与原始数据） | `%LOCALAPPDATA%\TokenLens\history\` |
+| 多模态测试素材 | exe 同目录 `samples/`（首次启动自动释放） |
+
+### 从源码构建
+
+C# · WPF · .NET 8。需要 .NET 8 SDK，在源码目录执行：
+
+```powershell
+.\build.ps1
+```
+
+脚本会生成自包含单文件 `TokenLens.exe`，并同步 `README.md` 与 `CHANGELOG.md`。
+
+### 文档
+
+- [更新日志](CHANGELOG.md)
+- [性能指标测试方案调研](docs/性能指标测试方案调研.md)
+- [模型负载测试方案调研](docs/模型负载测试方案调研.md)
+
+### 反馈
+
+欢迎通过 GitHub Issues 反馈问题与建议。提交问题时请附上 Windows 版本、模型提供方与复现步骤。
+
+### 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。
+
+---
+
+## English
+
+### What is Token Lens
+
+Token Lens is a local Windows desktop tool for testing LLM APIs. It measures connectivity, latency, throughput, concurrency, quota and capacity, then converts the measured limits into registered users served, peak active users, primary bottlenecks and capacity gaps across seven built-in business scenarios — with HTML, PDF, Markdown and JSON report export.
+
+- **Portable single file**: just one `TokenLens.exe`. Double-click to run — no .NET runtime installation, no registry writes.
+- **End-to-end coverage**: chat and multimodal tests, quick multi-model probing, load testing, quota boundary probing, service capability assessment, and Claude/Anthropic reseller authenticity checks.
+- **Data, not scores**: reports present measured metrics, risks and recommendations only — no composite scores, no pass/fail verdicts.
+
+### Features
+
+| Page | What it does |
+| --- | --- |
+| Chat test | Send text, images, audio or video and inspect model responses; one-click copy |
+| Multimodal test | Text-to-image and text-to-video generation, auto-save results, export comparison reports |
+| Quick probe | Test multiple models in parallel: connectivity, TTFT, generation speed, TPOT, errors and truncation |
+| Load test | Apply concurrency/rate pressure to a single model: fixed concurrency, fixed rate, auto step-up, burst/ramp, mixed load |
+| Scenarios & capacity | Repeat 10 fixed scenarios to evaluate sustained capacity and cache benefit, with self-baseline and official benchmark comparison |
+| Quota boundary | Step up pressure until the first 429, identify whether RPM, TPM, concurrent streams or burst rate hits first, parse `Retry-After` for a suggested safe value |
+| Service capability assessment | Run 1K / 8K / 32K / 128K input tiers with optional quota probing, then translate measured limits into users served per scenario and the primary bottleneck |
+| Reseller authenticity check | Verify response structure, cache read/write and thinking signatures to check whether a Claude/Anthropic relay follows official behavior |
+| History | Automatic HTML reports and raw data; open, export to HTML / PDF / Markdown / JSON, delete |
+
+Common metrics include time to first token (TTFT), time to first answer (TTFA), generation speed (tok/s), TPOT, QPS / RPM / TPM, success rate, error rate, 429 throttling and latency percentiles (P50 / P95 / P99).
+
+### Screenshots
+
+| Service capability assessment | Chat test |
+| --- | --- |
+| ![Service capability assessment](docs/screenshots/ui-assessment.png) | ![Chat test](docs/screenshots/ui-chat.png) |
+| **Scenarios & capacity** | **Quick probe** |
+| ![Scenarios & capacity](docs/screenshots/ui-scenario.png) | ![Quick probe](docs/screenshots/ui-quick.png) |
+
+### Quick start
+
+1. Download `TokenLens-v1.0.80.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
+2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
+3. Pick a page from the left sidebar:
+   - Check which models are available → **Quick probe**
+   - Find the throughput knee and rate-limit point → **Load test**, **Quota boundary**
+   - Translate measured capacity into business capacity → **Service capability assessment**
+4. Use **Export ▾** in the result area for HTML / PDF / Markdown / raw JSON. Reports and raw data are also archived automatically under **History**.
+
+#### Connection & network
+
+- OpenAI-compatible, Anthropic or auto-detected protocol.
+- Automatic intranet / VPN route detection with direct or proxy selection; connection history keeps multiple Base URLs and API keys.
+- Reasoning is disabled by default to measure the real response; models that cannot disable thinking are flagged and run at their lowest level.
+- UI follows the Windows light / dark setting by default, with manual override.
+
+#### Reports & methodology
+
+- Reports are organized as **Conclusion → Summary → Evidence**: users served, tightest scenario and primary bottleneck first, followed by metric meanings, percentile tables, test configuration and raw data.
+- Report header and footer carry the Token Lens logo, product name and version.
+- PDF export uses local Edge / Chrome headless mode for A4 layout and expands collapsed sections automatically.
+- Percentiles show `—` when samples are insufficient: P95 needs ≥ 20, P99 needs ≥ 100, P99.9 needs ≥ 1000 successful samples.
+- Long metric explanations open in a unified help dialog; press Esc to close.
+
+### Where data is stored
+
+Configuration, reports and history stay on your machine, separate from the executable:
+
+| Item | Location |
+| --- | --- |
+| Configuration | `%LOCALAPPDATA%\TokenLens\config.json` |
+| Default outputs | `%LOCALAPPDATA%\TokenLens\outputs\` |
+| History (reports & raw data) | `%LOCALAPPDATA%\TokenLens\history\` |
+| Multimodal sample assets | `samples/` next to the executable (released on first launch) |
+
+### Build from source
+
+C# · WPF · .NET 8. Requires the .NET 8 SDK. Run in the repository root:
+
+```powershell
+.\build.ps1
+```
+
+The script produces a self-contained single-file `TokenLens.exe` and syncs `README.md` and `CHANGELOG.md`.
+
+### Documentation
+
+- [Changelog (中文)](CHANGELOG.md)
+- [Performance metric research (中文)](docs/性能指标测试方案调研.md)
+- [Load testing research (中文)](docs/模型负载测试方案调研.md)
+
+### Feedback
+
+Please use GitHub Issues for bug reports and suggestions. Include your Windows version, model provider and reproduction steps.
+
+### License
+
+Released under the [MIT License](LICENSE).

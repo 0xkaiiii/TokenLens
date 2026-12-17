@@ -1,0 +1,260 @@
+namespace MultimodalTool.Core;
+
+/// <summary>
+/// 各模型厂商公开发布的基准与运行口径。用于“每个模型对标自己的官方标准”，
+/// 而不是所有模型共用一把尺子。没有官方公布的项保持 null，报告里会明确写“官方未公布”。
+/// </summary>
+public sealed class OfficialProfile
+{
+    public string Vendor { get; init; } = "";
+    public string DisplayName { get; init; } = "";
+    /// <summary>官方是否默认开启推理：true=开，false=关，null=未公布/不确定。</summary>
+    public bool? ReasoningOn { get; init; }
+    /// <summary>官方基准是否为多模态输入口径。null=未说明。</summary>
+    public bool? Multimodal { get; init; }
+    /// <summary>官方公布的解码速度（tok/s）；未公布为 null。</summary>
+    public double? DecodeTps { get; init; }
+    /// <summary>官方基准摘要，如 “Terminal-Bench 3.0 28.3 · SWE v1.1 66.9”。</summary>
+    public string Benchmarks { get; init; } = "";
+    public string Source { get; init; } = "";
+    public string Published { get; init; } = "";
+    public string Note { get; init; } = "";
+}
+
+public static class OfficialProfiles
+{
+    // 顺序很重要：先匹配更具体的名字（如 2.1-lite 先于 2.1）。
+    private static readonly (string[] Keys, OfficialProfile Profile)[] Table =
+    {
+        (new[] { "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash" },
+            new OfficialProfile
+            {
+                Vendor = "DeepSeek", DisplayName = "DeepSeek V4.1 Flash",
+                ReasoningOn = true, Multimodal = true, DecodeTps = 507,
+                Benchmarks = "GPQA Diamond · HLE · Codeforces · MathArena Apex · Terminal-Bench 2.1/3.0/4.0 · DeepSWE v1.1 · ProgramBench · NL2Repo-Bench · CyberGym · SEC-Bench Pro · ExploitGym · Automation-Bench · Agents' Last Exam · Chartography · BabyVision · ZeroBench-main（HLE 注明 text-only 子集）",
+                Source = "https://api-docs.deepseek.com/zh-cn/news/news260910/",
+                Published = "2026-09-10",
+                Note = "原生多模态（图像+文本输入、文本输出），默认开启思考；官方称 507 tok/s。基准同时含文本/Agent 与视觉任务，不能当作“关推理纯文本”基准。",
+            }),
+        (new[] { "deepseek-v4-pro-0813", "deepseek-v4-pro" },
+            new OfficialProfile
+            {
+                Vendor = "DeepSeek", DisplayName = "DeepSeek V4-Pro 0813",
+                ReasoningOn = true, Multimodal = false,
+                Benchmarks = "与 V4.1 Flash 同表对比：GPQA Diamond · HLE · Codeforces · Terminal-Bench 2.1/3.0/4.0 · DeepSWE · CyberGym · Agents' Last Exam",
+                Source = "https://api-docs.deepseek.com/zh-cn/news/news260910/",
+                Published = "2026-09-10",
+                Note = "旗舰文本/Agent 口径，默认开启思考。",
+            }),
+        (new[] { "glm-5.3-flash-x", "glm-5.3-flash" },
+            new OfficialProfile
+            {
+                Vendor = "智谱", DisplayName = "GLM-5.3-Flash",
+                ReasoningOn = true, Multimodal = true,
+                Benchmarks = "官方主打 Coding/Agent：Terminal-Bench 3.0、Agents' Last Exam (CLI)、SWE v1.1（Flash 单项分数以官方发布页为准）",
+                Source = "https://z.ai/blog/glm-5.3-flash",
+                Published = "2026-08-26",
+                Note = "320B MoE / 激活 18B，1M 上下文，原生多模态（图像/视频输入），MIT。思考无法真正关闭（thinking.type 只接受 enabled），官方基准为默认思考口径。" +
+                       "官方未单独公布 Flash 吞吐；同底座 Flash X 标称峰值 200 tokens/s，官方称较 Flash 提速 5 倍（折算约 40 tok/s，峰值口径，非单流持续值）。",
+            }),
+        (new[] { "glm-5.3" },
+            new OfficialProfile
+            {
+                Vendor = "智谱", DisplayName = "GLM-5.3",
+                ReasoningOn = true, Multimodal = false,
+                Benchmarks = "SWE v1.1 66.9（GLM-5.2 为 46.2）· Terminal-Bench 3.0 28.3（5.2 为 4.6）· CyberGym 84.5",
+                Source = "https://z.ai/blog/glm-5.3",
+                Published = "2026-08-28",
+                Note = "官方为强制推理口径；无法关闭思考。",
+            }),
+        (new[] { "kimi-k3.1-pro" },
+            new OfficialProfile
+            {
+                Vendor = "月之暗面", DisplayName = "Kimi K3.1 Pro",
+                ReasoningOn = true, Multimodal = true,
+                Benchmarks = "Artificial Analysis 智能指数 55（全球第 4）· Google Android Bench 长程任务通过率 24.0%（成本 317.4 美元/次）",
+                Source = "https://www.moonshot.cn/",
+                Published = "2026-10-24",
+                Note = "2.8T MoE / 激活 104B，1M 上下文，原生视觉；官方口径为始终推理、不支持 thinking 参数，reasoning_content 必先于 content（docs: platform.kimi.com/docs/guide/use-thinking-models）。",
+            }),
+        (new[] { "kimi-k3" },
+            new OfficialProfile
+            {
+                Vendor = "月之暗面", DisplayName = "Kimi K3",
+                ReasoningOn = true, Multimodal = true,
+                Benchmarks = "Terminal-Bench 88.3 · BrowseComp 91.2 · GDPval-AA v2 1687 · FrontendCodeArena 1679 · Program Bench / SWE Marathon 第一",
+                Source = "https://www.moonshot.cn/",
+                Published = "2026-07-16",
+                Note = "2.8T 开放权重，1M 上下文，原生多模态输入；官方口径为始终推理、无 thinking 参数，官方建议 max_tokens ≥ 16000（docs: platform.kimi.com/docs/guide/use-thinking-models）。",
+            }),
+        (new[] { "kimi-k2.7-code", "kimi-k2.7" },
+            new OfficialProfile
+            {
+                Vendor = "月之暗面", DisplayName = "Kimi K2.7 Code",
+                ReasoningOn = true, Multimodal = false,
+                Benchmarks = "官方 coding 专项（SWE-Bench 系列 / Terminal-Bench），具体分数以发布页为准",
+                Source = "https://www.moonshot.cn/",
+                Published = "2026",
+                Note = "Code 专用、仅思考模型（始终推理）；官方未公布吞吐/时延。",
+            }),
+        (new[] { "doubao-seed-2.1-lite" },
+            new OfficialProfile
+            {
+                Vendor = "字节 Seed", DisplayName = "Doubao-Seed-2.1-Lite",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "随 Seed 2.1 家族发布；官方表格包含 Pro / Turbo / Lite 三档",
+                Source = "https://seed.bytedance.com/zh/blog/seed2-1-officially-released-advancing-ai-productivity",
+                Published = "2026-06-23",
+                Note = "轻量档，官方未单独给出完整基准表。",
+            }),
+        (new[] { "doubao-seed-2.1-turbo" },
+            new OfficialProfile
+            {
+                Vendor = "字节 Seed", DisplayName = "Doubao-Seed-2.1-Turbo",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "随 Seed 2.1 家族发布；官方称 Turbo 成本约为 Pro 的一半",
+                Source = "https://seed.bytedance.com/zh/blog/seed2-1-officially-released-advancing-ai-productivity",
+                Published = "2026-06-23",
+                Note = "官方未单独给出完整基准表。",
+            }),
+        (new[] { "doubao-seed-2.1-pro" },
+            new OfficialProfile
+            {
+                Vendor = "字节 Seed", DisplayName = "Doubao-Seed-2.1-Pro",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "Terminal-Bench 2.1 71.0（GPT-5.5 73.8）· SciCode 高于 GPT-5.5 的 45.1% · NL2Repo-Bench · Agents' Last Exam（官方称第一梯队）· Workspace Bench · Agent Startup Bench · GDPval",
+                Source = "https://seed.bytedance.com/zh/blog/seed2-1-officially-released-advancing-ai-productivity",
+                Published = "2026-06-23",
+                Note = "官方基准含 Coding/Agent/多模态；推理开关未在发布页逐项标注。",
+            }),
+        (new[] { "doubao-seed-2.0-code" },
+            new OfficialProfile
+            {
+                Vendor = "字节 Seed", DisplayName = "Doubao-Seed-2.0-Code",
+                ReasoningOn = null, Multimodal = false,
+                Benchmarks = "Code 专项（官方 2.0 系列发布页）",
+                Source = "https://seed.bytedance.com/",
+                Published = "2026",
+                Note = "官方未公布吞吐/时延。",
+            }),
+        (new[] { "doubao-seed-2.0-mini" },
+            new OfficialProfile
+            {
+                Vendor = "字节 Seed", DisplayName = "Doubao-Seed-2.0-Mini",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "随 Seed 2.0 家族发布",
+                Source = "https://seed.bytedance.com/",
+                Published = "2026",
+                Note = "轻量档。",
+            }),
+        (new[] { "doubao-seed-evolving" },
+            new OfficialProfile
+            {
+                Vendor = "字节 Seed", DisplayName = "Doubao-Seed-Evolving",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "实验/演进版本，官方未公布固定基准表",
+                Source = "https://seed.bytedance.com/",
+                Published = "2026",
+                Note = "实验模型，不建议作为验收基线。",
+            }),
+        (new[] { "minimax-m3" },
+            new OfficialProfile
+            {
+                Vendor = "MiniMax", DisplayName = "MiniMax M3",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "SWE-Bench Pro 59.0%（超 GPT-5.5 / Gemini 3.1 Pro，接近 Opus 4.7）· SVG-Bench 超 Opus 4.7 · 1M 上下文",
+                Source = "https://www.minimax.io/news/minimax-m3",
+                Published = "2026-06-02",
+                Note = "原生多模态，MiniMax Sparse Attention；思考开关官方未在 API 文档明确。",
+            }),
+        (new[] { "hy4-preview", "tencent/hy4" },
+            new OfficialProfile
+            {
+                Vendor = "腾讯混元", DisplayName = "Hunyuan HY4 Preview",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "官方覆盖代码/办公/科学等生产力任务；770B 总参 / 49B 激活 · 1M 上下文",
+                Source = "https://hunyuan.tencent.com/",
+                Published = "2026-08-28",
+                Note = "开源权重；官方未公布 API 吞吐/时延。",
+            }),
+        (new[] { "tencent/hy3", "hy3" },
+            new OfficialProfile
+            {
+                Vendor = "腾讯混元", DisplayName = "Hunyuan HY3",
+                ReasoningOn = null, Multimodal = false,
+                Benchmarks = "官方博客/ HuggingFace 放出六大方向（代码、搜索、工作智能体、STEM、推理、上下文学习）得分表",
+                Source = "https://hunyuan.tencent.com/",
+                Published = "2026-11-15",
+                Note = "具体分数以官方博客表格为准。",
+            }),
+        (new[] { "mimo-v2.6-pro" },
+            new OfficialProfile
+            {
+                Vendor = "小米", DisplayName = "MiMo-V2.6-Pro",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "Artificial Analysis 综合智能指数 46（官方称最强开源）· 递归自我改进（RSI）训练",
+                Source = "https://github.com/XiaomiMiMo",
+                Published = "2026-09-22",
+                Note = "万亿参数 / 激活 42B，原生全模态。",
+            }),
+        (new[] { "mimo-v2.6-flash" },
+            new OfficialProfile
+            {
+                Vendor = "小米", DisplayName = "MiMo-V2.6-Flash",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "随 MiMo-V2.6 系列发布（Pro / Flash 双版本）",
+                Source = "https://github.com/XiaomiMiMo",
+                Published = "2026-09-22",
+                Note = "轻量档，官方未单独给出完整基准表。",
+            }),
+        (new[] { "ernie-5.5-flash" },
+            new OfficialProfile
+            {
+                Vendor = "百度", DisplayName = "ERNIE 5.5 Flash Preview",
+                ReasoningOn = null, Multimodal = false,
+                Benchmarks = "官方称知识/推理/数学/代码/多语言/长上下文同尺寸 SOTA；280B 总参 / 14B 激活 · 1M 上下文；官方强调“极致解码速度”（未给具体 tok/s）",
+                Source = "https://ernie.baidu.com/",
+                Published = "2026-11-11",
+                Note = "后训练中间版本，权重计划开源。",
+            }),
+        (new[] { "custom-gp-61-sol", "gpt-5.6-sol" },
+            new OfficialProfile
+            {
+                Vendor = "OpenAI", DisplayName = "GPT-5.6 Sol",
+                ReasoningOn = true, Multimodal = true,
+                Benchmarks = "Terminal-Bench 37.3（GLM-5.3 对比表口径）· CyberGym 83.6 · GPQA / SWE-Bench 系列见官方发布页",
+                Source = "https://openai.com/",
+                Published = "2026",
+                Note = "网关内名称 Custom-gp-61-sol；官方为推理默认开启口径。",
+            }),
+        // 生成类模型：不参与文本 TTFT/TPOT 对标
+        (new[] { "seedance", "kling-", "video", "image" },
+            new OfficialProfile
+            {
+                Vendor = "多模态生成", DisplayName = "生成类模型",
+                ReasoningOn = null, Multimodal = true,
+                Benchmarks = "不适用文本性能基准（图/视频生成）",
+                Source = "",
+                Published = "",
+                Note = "只用于生成任务，不参与文本 TTFT/TPOT/P50-P99 对比。",
+            }),
+    };
+
+    public static OfficialProfile? Match(string model)
+    {
+        var m = (model ?? "").Trim().ToLowerInvariant();
+        foreach (var (keys, profile) in Table)
+            if (keys.Any(k => m.Contains(k, StringComparison.Ordinal)))
+                return profile;
+        return null;
+    }
+
+    public static string Describe(OfficialProfile? p)
+    {
+        if (p is null) return "官方基准：未收录（报告只展示本次实测数据）";
+        var reasoning = p.ReasoningOn switch { true => "开", false => "关", _ => "未公布" };
+        var mm = p.Multimodal switch { true => "含多模态", false => "文本", _ => "口径未说明" };
+        var tps = p.DecodeTps is double t ? $" · 官方 {t:0} tok/s" : "";
+        return $"{p.DisplayName} 官方口径：推理{reasoning} · {mm}{tps}";
+    }
+}

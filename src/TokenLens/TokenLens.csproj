@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <!-- 产品信息 -->
+    <AssemblyName>TokenLens</AssemblyName>
+    <RootNamespace>MultimodalTool</RootNamespace>
+    <AssemblyTitle>Token Lens</AssemblyTitle>
+    <Product>Token Lens</Product>
+    <Company>Token Lens</Company>
+    <Description>Token Lens · 大模型 API 测试与测评台</Description>
+    <Version>1.0.80</Version>
+    <ApplicationIcon>..\..\assets\tokenlens.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+
+    <!-- 绿色单文件：自包含、双击即用，不写注册表 -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 图片编进 exe，单文件运行不依赖外部 assets 目录 -->
+    <Resource Include="..\..\assets\tokenlens-48.png" Link="assets\tokenlens-48.png" />
+    <Resource Include="..\..\assets\tokenlens-128.png" Link="assets\tokenlens-128.png" />
+    <Resource Include="..\..\assets\tokenlens.ico" Link="assets\tokenlens.ico" />
+    <!-- 文生图 / 视频示例素材：编进 exe，运行时由「示例素材」导出 -->
+    <EmbeddedResource Include="..\..\assets\demo-gen\*.png">
+      <LogicalName>samples.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\demo-gen\*.mp4">
+      <LogicalName>samples.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <!-- 内置模型能力库：单文件发布也随 exe 携带 -->
+    <EmbeddedResource Include="Core\model-capabilities.json">
+      <LogicalName>model-capabilities.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>
