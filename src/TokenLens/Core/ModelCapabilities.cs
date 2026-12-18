@@ -23,9 +23,26 @@ public sealed record ModelParamWrite(string Param, string Value);
 /// </summary>
 public sealed class ModelCapability
 {
+    private string _vendor = "通用 OpenAI 兼容";
+    private string _vendorEn = "Generic OpenAI-compatible";
+    private string _display = "未收录模型";
+    private string _displayEn = "Unlisted model";
+    private string _notes = "";
+    private string _notesEn = "";
+
     public string Id { get; init; } = "unknown";
-    public string Vendor { get; init; } = "通用 OpenAI 兼容";
-    public string Display { get; init; } = "未收录模型";
+    public string Vendor
+    {
+        get => Loc.T(_vendor, _vendorEn.Length > 0 ? _vendorEn : _vendor);
+        init => _vendor = value;
+    }
+    internal string VendorEn { get => _vendorEn; init => _vendorEn = value; }
+    public string Display
+    {
+        get => Loc.T(_display, _displayEn.Length > 0 ? _displayEn : _display);
+        init => _display = value;
+    }
+    internal string DisplayEn { get => _displayEn; init => _displayEn = value; }
     public ThinkingMode Mode { get; set; } = ThinkingMode.Unknown;
     public ModelParamWrite? Enable { get; set; }
     public ModelParamWrite? Disable { get; set; }
@@ -39,7 +56,12 @@ public sealed class ModelCapability
     /// <summary>实测：默认请求（不干预）是否返回思考；null 表示未知/思考被隐藏。</summary>
     public bool? DefaultOn { get; set; }
     public int MinOutput { get; set; } = 1024;
-    public string Notes { get; set; } = "";
+    public string Notes
+    {
+        get => Loc.T(_notes, _notesEn.Length > 0 ? _notesEn : _notes);
+        set { _notes = value; _notesEn = value; }
+    }
+    internal string NotesEn { get => _notesEn; init => _notesEn = value; }
     /// <summary>registry / probe / probe-stale / default</summary>
     public string Source { get; set; } = "registry";
     public string Evidence { get; set; } = "";
@@ -57,15 +79,25 @@ public sealed class ModelCapability
         return LevelMap.TryGetValue(level, out var wire) ? wire : null;
     }
 
-    public ModelCapability Clone() => new()
+    public ModelCapability Clone()
     {
-        Id = Id, Vendor = Vendor, Display = Display, Mode = Mode,
-        Enable = Enable, Disable = Disable, ForceOffEffort = ForceOffEffort,
-        EffortParam = EffortParam, EffortValues = EffortValues,
-        DefaultEffort = DefaultEffort, LevelMap = new(LevelMap, StringComparer.OrdinalIgnoreCase),
-        StreamsReasoning = StreamsReasoning, DefaultOn = DefaultOn, MinOutput = MinOutput, Notes = Notes,
-        Source = Source, Evidence = Evidence,
-    };
+        var copy = new ModelCapability
+        {
+            Id = Id, Mode = Mode,
+            Enable = Enable, Disable = Disable, ForceOffEffort = ForceOffEffort,
+            EffortParam = EffortParam, EffortValues = EffortValues,
+            DefaultEffort = DefaultEffort, LevelMap = new(LevelMap, StringComparer.OrdinalIgnoreCase),
+            StreamsReasoning = StreamsReasoning, DefaultOn = DefaultOn, MinOutput = MinOutput,
+            Source = Source, Evidence = Evidence,
+        };
+        copy._vendor = _vendor;
+        copy._vendorEn = _vendorEn;
+        copy._display = _display;
+        copy._displayEn = _displayEn;
+        copy._notes = _notes;
+        copy._notesEn = _notesEn;
+        return copy;
+    }
 }
 
 /// <summary>测试开始时实测得到的覆盖结果，缓存在本机配置里（按端点 + 模型 + 协议）。</summary>
@@ -126,6 +158,41 @@ public static class ModelCapabilityRegistry
 
     private static readonly Lazy<IReadOnlyList<RegistryEntry>> Entries = new(LoadEntries);
     private static readonly IReadOnlyList<RegistryEntry> Fallback = Array.Empty<RegistryEntry>();
+
+    /// <summary>内置能力库条目的英文展示名与说明（按条目 id）。</summary>
+    private static readonly Dictionary<string, (string Display, string Notes)> EnglishText = new(StringComparer.Ordinal)
+    {
+        ["moonshot-k3"] = (
+            "Kimi K3 / K3.1",
+            "Always reasons; no need and should not pass thinking parameters; officially recommends max_tokens ≥ 16000; reasoning always precedes content and TTFT includes reasoning."),
+        ["moonshot-legacy"] = (
+            "Kimi / Moonshot (toggleable reasoning)",
+            "Legacy Kimi toggles reasoning via enable_thinking; automatically falls back when the API does not recognize the field."),
+        ["deepseek"] = (
+            "DeepSeek",
+            "Reasoning enabled by default; reasoning_effort defaults to high (low/high/max)."),
+        ["glm-forced"] = (
+            "GLM-5.3 / 4.7 (forced reasoning)",
+            "Forced reasoning; thinking.type=disabled returns an error; official support is limited to reasoning_effort=max/high/low, default max."),
+        ["glm"] = (
+            "Zhipu GLM",
+            "GLM-5.2 and earlier support thinking.type=disabled; when reasoning is enabled, reasoning_effort defaults to max."),
+        ["qwen"] = (
+            "Qwen",
+            "enable_thinking defaults to true; some models support reasoning_effort (low/medium/high) or thinking_budget."),
+        ["openai-gpt5x"] = (
+            "GPT-5.2+ reasoning series",
+            "Reasoning content is not returned, so TTFT effectively equals first visible token; reasoning_effort supports none/low/medium/high/xhigh, official default medium."),
+        ["openai-reasoning"] = (
+            "OpenAI reasoning series",
+            "Reasoning cannot be fully disabled; disabling clamps to minimal; TTFT still includes reasoning, but reasoning content is not returned."),
+    };
+
+    private static string DisplayEnFor(string id, string display)
+        => EnglishText.TryGetValue(id, out var text) ? text.Display : display;
+
+    private static string NotesEnFor(string id, string notes)
+        => EnglishText.TryGetValue(id, out var text) ? text.Notes : notes;
 
     private sealed class RegistryEntry
     {
@@ -233,11 +300,13 @@ public static class ModelCapabilityRegistry
                 continue;
             }
             var t = entry.Thinking;
+            var displayEn = DisplayEnFor(entry.Id, entry.Display);
             return new ModelCapability
             {
                 Id = entry.Id,
                 Vendor = entry.Vendor,
                 Display = entry.Display,
+                DisplayEn = displayEn,
                 Mode = t.Mode.ToLowerInvariant() switch
                 {
                     "always" => ThinkingMode.Always,
@@ -256,19 +325,28 @@ public static class ModelCapabilityRegistry
                 DefaultOn = t.DefaultOn ?? (t.Mode.Equals("always", StringComparison.OrdinalIgnoreCase) ? true : null),
                 MinOutput = t.MinOutput,
                 Notes = t.Notes,
+                NotesEn = NotesEnFor(entry.Id, t.Notes),
                 Source = "registry",
-                Evidence = string.Join("；", new[] { entry.Display, entry.VerifiedAt.Length > 0 ? $"资料更新 {entry.VerifiedAt}" : "" }
-                    .Where(s => s.Length > 0)),
+                Evidence = string.Join(Loc.T("；", "; "), new[]
+                    {
+                        Loc.T(entry.Display, displayEn),
+                        entry.VerifiedAt.Length > 0
+                            ? Loc.F("资料更新 {0}", "Data updated {0}", entry.VerifiedAt)
+                            : "",
+                    }.Where(s => s.Length > 0)),
             };
         }
         return new ModelCapability
         {
             Id = "unknown",
             Vendor = "通用 OpenAI 兼容",
+            VendorEn = "Generic OpenAI-compatible",
             Display = "未收录模型",
+            DisplayEn = "Unlisted model",
             Mode = ThinkingMode.Unknown,
             MinOutput = 1024,
             Notes = "能力库未收录该模型；测试开始时会用最小请求实测能否关闭思考，结果缓存在本机。",
+            NotesEn = "Model not in the capability registry; at test start, minimal requests probe whether reasoning can be disabled, and the result is cached locally.",
             Source = "default",
         };
     }

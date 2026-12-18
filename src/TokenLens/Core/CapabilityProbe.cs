@@ -32,7 +32,9 @@ public static class CapabilityProbe
             return null;
         }
         var baselineReasons = HasReasoning(baseline);
-        evidence.Add(baselineReasons ? "默认请求返回思考内容" : "默认请求未返回思考内容");
+        evidence.Add(baselineReasons
+            ? Loc.T("默认请求返回思考内容", "Default request returned reasoning content")
+            : Loc.T("默认请求未返回思考内容", "Default request returned no reasoning content"));
 
         var capability = hypothesis.Clone();
         capability.Source = "probe";
@@ -60,11 +62,13 @@ public static class CapabilityProbe
             {
                 capability.ForceOffEffort ??= LowestEffort(capability);
                 capability.MinOutput = Math.Max(capability.MinOutput, 4096);
-                evidence.Add("实测确认默认思考，且能力库声明无关闭参数 → 强制思考");
+                evidence.Add(Loc.T("实测确认默认思考，且能力库声明无关闭参数 → 强制思考",
+                    "Measured default reasoning and capability registry declares no disable parameter → forced reasoning"));
             }
             else
             {
-                evidence.Add("未观察到思考（可能隐藏或未触发），沿用能力库的强制思考判断");
+                evidence.Add(Loc.T("未观察到思考（可能隐藏或未触发），沿用能力库的强制思考判断",
+                    "No reasoning observed (may be hidden or not triggered); keeping the capability registry's forced-reasoning assessment"));
             }
             return Finish(capability, baseUrl, model, proto, evidence);
         }
@@ -74,7 +78,8 @@ public static class CapabilityProbe
         {
             capability.Mode = ThinkingMode.None;
             capability.Disable = null;
-            evidence.Add("实测无思考输出，按不支持思考处理");
+            evidence.Add(Loc.T("实测无思考输出，按不支持思考处理",
+                "No reasoning output measured; treating as reasoning unsupported"));
             return Finish(capability, baseUrl, model, proto, evidence);
         }
 
@@ -91,7 +96,7 @@ public static class CapabilityProbe
                 // 400/422 表示参数不被接受；其它错误（鉴权/网络）不再继续试。
                 if (attempt.StatusCode is 400 or 404 or 405 or 415 or 422)
                 {
-                    evidence.Add($"{candidate.Label} 不被接口接受");
+                    evidence.Add(Loc.F("{0} 不被接口接受", "{0} is not accepted by the API", candidate.Label));
                     continue;
                 }
                 return null;
@@ -102,10 +107,10 @@ public static class CapabilityProbe
             {
                 disabled = true;
                 confirmed = candidate;
-                evidence.Add($"{candidate.Label} 被接受且思考消失");
+                evidence.Add(Loc.F("{0} 被接受且思考消失", "{0} accepted and reasoning disappeared", candidate.Label));
                 break;
             }
-            evidence.Add($"{candidate.Label} 被接受但仍在思考");
+            evidence.Add(Loc.F("{0} 被接受但仍在思考", "{0} accepted but reasoning is still present", candidate.Label));
         }
 
         if (disabled && confirmed is not null)
@@ -123,20 +128,20 @@ public static class CapabilityProbe
             capability.ForceOffEffort ??= LowestEffort(capability);
             capability.MinOutput = Math.Max(capability.MinOutput, 4096);
             evidence.Add(acceptedDisable
-                ? "关闭参数无效，判定为强制思考"
-                : "无可用的关闭参数，判定为强制思考");
+                ? Loc.T("关闭参数无效，判定为强制思考", "Disable parameter ineffective; classified as forced reasoning")
+                : Loc.T("无可用的关闭参数，判定为强制思考", "No working disable parameter; classified as forced reasoning"));
         }
         else if (hypothesis.Mode is ThinkingMode.Optional or ThinkingMode.Unknown)
         {
             // 默认不思考，且接口不接受关闭参数：按“可不思考”记录，但仍保留能力库强度信息。
             capability.Mode = ThinkingMode.Optional;
             capability.Disable = null;
-            evidence.Add("默认不思考；接口不接受关闭参数");
+            evidence.Add(Loc.T("默认不思考；接口不接受关闭参数", "Reasoning off by default; API rejects the disable parameter"));
         }
         else
         {
             capability.Mode = hypothesis.Mode;
-            evidence.Add("未观察到思考，沿用能力库判断");
+            evidence.Add(Loc.T("未观察到思考，沿用能力库判断", "No reasoning observed; keeping the capability registry assessment"));
         }
 
         return Finish(capability, baseUrl, model, proto, evidence);
@@ -145,7 +150,7 @@ public static class CapabilityProbe
     private static CapabilityCacheEntry Finish(ModelCapability capability, string baseUrl, string model,
         string proto, List<string> evidence)
         => CapabilityCacheEntry.FromCapability(capability, ApiClient.NormalizeBase(baseUrl),
-            model, proto, string.Join("；", evidence));
+            model, proto, string.Join(Loc.T("；", "; "), evidence));
 
     private static bool HasReasoning(StreamResult result)
         => result.ReasoningChars > 0 || result.ReasoningTokens is > 0;

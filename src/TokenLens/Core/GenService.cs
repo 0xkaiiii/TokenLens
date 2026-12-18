@@ -32,7 +32,7 @@ public static class GenService
         "kling-image", "recraft", "ideogram", "hidream", "playground-v",
     };
 
-    public static readonly string[] ImagePrompts =
+    private static readonly string[] ImagePromptsZh =
     {
         "一只橘猫坐在窗台上看雨，电影感光影，柔和逆光，高清细节。",
         "雨夜的赛博朋克街道，霓虹灯倒映在积水里，远景虚化，35mm 胶片质感。",
@@ -48,7 +48,23 @@ public static class GenService
         "抽象流体艺术，蓝紫色渐变颜料在水中扩散，高对比，超清纹理。",
     };
 
-    public static readonly string[] VideoPrompts =
+    private static readonly string[] ImagePromptsEn =
+    {
+        "An orange tabby cat sitting on a windowsill watching the rain, cinematic lighting, soft backlight, high detail.",
+        "A cyberpunk street on a rainy night, neon lights reflected in puddles, blurred background, 35mm film look.",
+        "A highland lake at dawn, snow-capped mountains reflected in the water, light mist, long exposure, warm-cool contrast.",
+        "A futuristic city skyline at sunset, glass facades reflecting golden light, ultra-wide angle, architectural photography.",
+        "A hand-painted watercolor Jiangnan water town, covered boat, white walls and dark tiles, generous negative space.",
+        "A Shiba Inu wearing aviator goggles standing on grass, backlight, shallow depth of field, magazine cover quality.",
+        "Minimalist product photography: a cup of pour-over coffee on a white background, soft shadows, macro.",
+        "A ginkgo avenue in late autumn, fallen leaves covering the path, warm golden tones, pedestrian silhouettes, low angle.",
+        "An astronaut standing on the lunar surface looking toward Earth, hard light, epic composition, sci-fi realism.",
+        "Close-up of a vintage steampunk mechanical clock, brass texture, warm light, rich detail.",
+        "A Japanese garden after rain, moss and stone lanterns, wet textures, quiet atmosphere, natural light.",
+        "Abstract fluid art, blue and purple pigment dispersing in water, high contrast, ultra-sharp texture.",
+    };
+
+    private static readonly string[] VideoPromptsZh =
     {
         "一只橘猫走过雨中的窗台，镜头缓慢跟随，雨水滴落，浅景深。",
         "无人机俯拍海岸线，海浪拍打礁石，夕阳金光，缓慢推进。",
@@ -64,6 +80,25 @@ public static class GenService
         "雪夜木屋，窗内暖光，雪花飘落，镜头缓慢拉远。",
     };
 
+    private static readonly string[] VideoPromptsEn =
+    {
+        "An orange tabby cat walking along a rain-streaked windowsill, slow tracking shot, falling raindrops, shallow depth of field.",
+        "Drone shot flying over a coastline, waves crashing against rocks, golden sunset light, slow push-in.",
+        "City night timelapse: streaks of traffic light sweep across frame, neon flickers, locked-off camera.",
+        "POV walking down a forest path, morning mist drifting, sunlight through leaves, slow forward motion.",
+        "Close-up of a hot cup of coffee, steam rising slowly, blurred background, slow dolly-in.",
+        "A train speeding through a futuristic tunnel, streaks of blue light racing past, motion blur.",
+        "Under a cherry blossom tree, petals drifting in the breeze, a girl turns and smiles, slow motion.",
+        "Neon reflections on a rainy night street, pedestrians passing under umbrellas, ripples spreading in puddles.",
+        "Rolling desert dunes, wind lifting fine sand, telephoto compression, side light at sunset.",
+        "A vintage train crossing a valley, steam and smoke rising, lateral tracking shot.",
+        "Underwater: coral and schools of fish, sunbeams piercing the surface, slow descent.",
+        "A wooden cabin on a snowy night, warm light in the window, snowflakes falling, slow pull-back.",
+    };
+
+    public static string[] ImagePrompts => Loc.IsEnglish ? ImagePromptsEn : ImagePromptsZh;
+    public static string[] VideoPrompts => Loc.IsEnglish ? VideoPromptsEn : VideoPromptsZh;
+
     /// <summary>随机取一条预制提示词（优先避开当前这条）。</summary>
     public static string RandomPrompt(bool video, string? exclude = null)
     {
@@ -76,7 +111,9 @@ public static class GenService
 
     /// <summary>当前文本是否是预制提示词之一（用于切换类型时判断要不要替换）。</summary>
     public static bool IsPresetPrompt(string? text) =>
-        !string.IsNullOrWhiteSpace(text) && (ImagePrompts.Contains(text) || VideoPrompts.Contains(text));
+        !string.IsNullOrWhiteSpace(text) &&
+        (ImagePromptsZh.Contains(text) || ImagePromptsEn.Contains(text) ||
+         VideoPromptsZh.Contains(text) || VideoPromptsEn.Contains(text));
 
     public static readonly string[] ImageSizes = { "1024x1024", "1024x768", "768x1024", "1280x720", "720x1280", "1792x1024" };
     public static readonly string[] VideoSizes = { "1280x720", "720x1280", "1024x576", "576x1024", "1920x1080" };
@@ -113,11 +150,11 @@ public static class GenService
         }
         catch (OperationCanceledException)
         {
-            return (null, "请求超时");
+            return (null, Loc.T("请求超时", "Request timed out"));
         }
         catch (Exception ex)
         {
-            return (null, $"网络请求失败：{ex.Message}");
+            return (null, Loc.F("网络请求失败：{0}", "Network request failed: {0}", ex.Message));
         }
     }
 
@@ -158,7 +195,7 @@ public static class GenService
         }
         if (data is null)
         {
-            result.Error = lastError ?? "接口没有返回可解析的 JSON";
+            result.Error = lastError ?? Loc.T("接口没有返回可解析的 JSON", "The API did not return parseable JSON");
             result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
             return result;
         }
@@ -170,7 +207,8 @@ public static class GenService
             await SavePayloadAsync(items[i], "image", outDir, $"{stem}_{i + 1}", result, ct);
         }
         result.Ok = result.Files.Count > 0 || result.Urls.Count > 0;
-        if (!result.Ok) result.Error = lastError ?? "返回中没有图片数据（b64_json / url）";
+        if (!result.Ok)
+            result.Error = lastError ?? Loc.T("返回中没有图片数据（b64_json / url）", "No image data in response (b64_json / url)");
         result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
         return result;
     }
@@ -229,7 +267,7 @@ public static class GenService
         }
         if (data is null)
         {
-            result.Error = lastError ?? "视频接口没有返回可解析的 JSON";
+            result.Error = lastError ?? Loc.T("视频接口没有返回可解析的 JSON", "The video API did not return parseable JSON");
             result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
             return result;
         }
@@ -241,7 +279,7 @@ public static class GenService
 
         if (FailStates.Contains(state))
         {
-            result.Error = $"任务失败：{state}";
+            result.Error = Loc.F("任务失败：{0}", "Task failed: {0}", state);
             result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
             return result;
         }
@@ -263,7 +301,8 @@ public static class GenService
             if (result.Files.Count > 0 || result.Urls.Count > 0) break;
         }
         result.Ok = result.Files.Count > 0 || result.Urls.Count > 0;
-        if (!result.Ok) result.Error = lastError ?? "返回中没有视频数据（url / b64_json）";
+        if (!result.Ok)
+            result.Error = lastError ?? Loc.T("返回中没有视频数据（url / b64_json）", "No video data in response (url / b64_json)");
         result.ElapsedMs = sw.Elapsed.TotalMilliseconds;
         return result;
     }
@@ -306,7 +345,9 @@ public static class GenService
         var done = await PollArkAsync(arkBase, id, apiKey, 900, result, ct);
         if (done is null)
         {
-            result.Error = string.IsNullOrEmpty(result.Error) ? "视频生成超时" : result.Error;
+            result.Error = string.IsNullOrEmpty(result.Error)
+                ? Loc.T("视频生成超时", "Video generation timed out")
+                : result.Error;
             return result;
         }
 
@@ -316,7 +357,8 @@ public static class GenService
             if (result.Files.Count > 0 || result.Urls.Count > 0) break;
         }
         result.Ok = result.Files.Count > 0 || result.Urls.Count > 0;
-        if (!result.Ok) result.Error = "返回中没有视频数据（content.video_url）";
+        if (!result.Ok)
+            result.Error = Loc.T("返回中没有视频数据（content.video_url）", "No video data in response (content.video_url)");
         return result;
     }
 
@@ -341,7 +383,8 @@ public static class GenService
                     {
                         var detail = node["error"]?["message"]?.GetValue<string>()
                                      ?? node["failure_reason"]?.GetValue<string>() ?? "";
-                        result.Error = $"任务失败：{state}{(detail.Length > 0 ? " · " + detail : "")}";
+                        result.Error = Loc.F("任务失败：{0}{1}", "Task failed: {0}{1}", state,
+                            detail.Length > 0 ? " · " + detail : "");
                         return null;
                     }
                 }
@@ -410,7 +453,8 @@ public static class GenService
                     {
                         var detail = node["error"]?["message"]?.GetValue<string>()
                                      ?? node["fail_reason"]?.GetValue<string>() ?? "";
-                        result.Error = $"任务失败：{state}{(detail.Length > 0 ? " · " + detail : "")}";
+                        result.Error = Loc.F("任务失败：{0}{1}", "Task failed: {0}{1}", state,
+                            detail.Length > 0 ? " · " + detail : "");
                         return null;
                     }
                     var hasMedia = FindStrings(node, MediaKeys).Count > 0;
@@ -428,7 +472,7 @@ public static class GenService
             }
             await Task.Delay(3000, ct);
         }
-        result.Error = "视频生成超时";
+        result.Error = Loc.T("视频生成超时", "Video generation timed out");
         return null;
     }
 

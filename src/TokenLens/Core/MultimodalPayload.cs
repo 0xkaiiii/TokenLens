@@ -15,7 +15,10 @@ public static class MultimodalPayload
     public static (JsonArray Messages, string System) BuildMessages(string prompt, string path, string proto)
     {
         var messages = new JsonArray();
-        var system = proto == "anthropic" ? "你是一名严谨的多模态分析助手，请用简体中文回答。" : "";
+        var system = proto == "anthropic"
+            ? Loc.T("你是一名严谨的多模态分析助手，请用简体中文回答。",
+                    "You are a rigorous multimodal analysis assistant. Please answer in English.")
+            : "";
         messages.Add(new JsonObject
         {
             ["role"] = "user",
@@ -31,7 +34,8 @@ public static class MultimodalPayload
 
         var info = new FileInfo(path);
         if (info.Length > MaxFileBytes)
-            throw new InvalidOperationException($"文件 {info.Name} 超过 60MB，建议压缩后再发送。");
+            throw new InvalidOperationException(Loc.F("文件 {0} 超过 60MB，建议压缩后再发送。",
+                "File {0} exceeds 60 MB; compress it before sending.", info.Name));
 
         var mime = MimeOf(path);
         var kind = KindOf(path);
@@ -42,7 +46,8 @@ public static class MultimodalPayload
             parts[0] = new JsonObject
             {
                 ["type"] = "text",
-                ["text"] = $"{text}\n\n【文件内容：{Path.GetFileName(path)}】\n{content}",
+                ["text"] = Loc.F("{0}\n\n【文件内容：{1}】\n{2}", "{0}\n\n[File content: {1}]\n{2}",
+                    text, Path.GetFileName(path), content),
             };
             return parts;
         }

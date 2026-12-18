@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using MultimodalTool.Core;
 
 namespace MultimodalTool;
 
@@ -11,6 +12,7 @@ public sealed partial class HelpDialog : Window
     private const double HeadingFontSize = 12.5;
     private const double BodyFontSize = 11.5;
     private const double BodyLineHeight = 19;
+    private readonly string? _title;
 
     public HelpDialog(string title, string body, Window? owner = null)
     {
@@ -25,9 +27,23 @@ public sealed partial class HelpDialog : Window
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
 
+        _title = title;
         TitleText.Text = title ?? "";
-        Title = string.IsNullOrWhiteSpace(title) ? "指标说明" : title;
+        Title = string.IsNullOrWhiteSpace(title) ? Loc.T("指标说明", "Metric Guide") : title;
+        Loc.Changed += OnLanguageChanged;
         BuildBody(body ?? "");
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_title))
+            Title = Loc.T("指标说明", "Metric Guide");
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        Loc.Changed -= OnLanguageChanged;
+        base.OnClosed(e);
     }
 
     private void BuildBody(string body)

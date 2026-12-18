@@ -47,7 +47,14 @@ public static class ReasoningControl
     /// 测试台统一的思考强度档位（与厂商档位解耦）：
     /// 默认 = 不发送，按官方默认；低 / 中 / 高 / 最高 逐模型映射。
     /// </summary>
-    public static readonly string[] EffortOptions = { "强度：默认", "强度：低", "强度：中", "强度：高", "强度：最高" };
+    public static string[] EffortOptions => new[]
+    {
+        Loc.T("强度：默认", "Effort: Default"),
+        Loc.T("强度：低", "Effort: Low"),
+        Loc.T("强度：中", "Effort: Medium"),
+        Loc.T("强度：高", "Effort: High"),
+        Loc.T("强度：最高", "Effort: Max"),
+    };
 
     public static string? EffortFromIndex(int index) => index switch
     {
@@ -171,9 +178,9 @@ public static class ReasoningControl
 
     public static string ModeLabel(bool? reasoningOn) => reasoningOn switch
     {
-        true => "开启",
-        false => "关闭",
-        _ => "按模型默认",
+        true => Loc.T("开启", "On"),
+        false => Loc.T("关闭", "Off"),
+        _ => Loc.T("按模型默认", "Model default"),
     };
 
     /// <summary>本次实际发送的思考强度（写入报告，保证可复现）。</summary>
@@ -182,30 +189,36 @@ public static class ReasoningControl
 
     public static string EffortLabel(ModelCapability capability, bool? reasoningOn, string? effort = null)
     {
-        if (reasoningOn is not bool on) return "未干预（按模型默认）";
+        if (reasoningOn is not bool on) return Loc.T("未干预（按模型默认）", "Not overridden (model default)");
         var wire = capability.MapEffort(effort);
-        var explicitText = effort is null ? "官方默认" : "显式";
+        var explicitText = effort is null ? Loc.T("官方默认", "Official default") : Loc.T("显式", "Explicit");
         if (!on)
         {
             return capability.Mode switch
             {
                 ThinkingMode.Optional when capability.Disable is not null =>
                     $"{capability.Disable.Param}={capability.Disable.Value}",
-                ThinkingMode.Optional => "按模型默认",
+                ThinkingMode.Optional => Loc.T("按模型默认", "Model default"),
                 ThinkingMode.Always when capability.SupportsEffort =>
-                    $"{capability.EffortParam}={capability.ForceOffEffort ?? wire ?? "最低档"}（强制思考，已压到最低档）",
-                ThinkingMode.Always => "强制思考（无法关闭）",
-                ThinkingMode.None => "该模型不支持思考",
-                _ => "能力未识别，未发送思考参数",
+                    Loc.F("{0}={1}（强制思考，已压到最低档）",
+                        "{0}={1} (forced reasoning, clamped to lowest effort)",
+                        capability.EffortParam,
+                        capability.ForceOffEffort ?? wire ?? Loc.T("最低档", "lowest")),
+                ThinkingMode.Always => Loc.T("强制思考（无法关闭）", "Forced reasoning (cannot disable)"),
+                ThinkingMode.None => Loc.T("该模型不支持思考", "This model does not support reasoning"),
+                _ => Loc.T("能力未识别，未发送思考参数", "Capability unknown; no reasoning parameters sent"),
             };
         }
 
         if (capability.SupportsEffort)
-            return $"{capability.EffortParam}={wire ?? capability.DefaultEffort ?? "默认"}（{explicitText}）";
+            return Loc.F("{0}={1}（{2}）", "{0}={1} ({2})",
+                capability.EffortParam,
+                wire ?? capability.DefaultEffort ?? Loc.T("默认", "default"),
+                explicitText);
         if (capability.Enable is not null)
             return $"{capability.Enable.Param}={capability.Enable.Value}";
         return capability.Mode == ThinkingMode.Unknown
-            ? "能力未识别，未发送思考参数"
-            : "未发送思考强度参数";
+            ? Loc.T("能力未识别，未发送思考参数", "Capability unknown; no reasoning parameters sent")
+            : Loc.T("未发送思考强度参数", "No reasoning effort parameter sent");
     }
 }

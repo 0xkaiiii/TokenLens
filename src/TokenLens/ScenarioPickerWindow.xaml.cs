@@ -22,6 +22,7 @@ public partial class ScenarioPickerWindow : Window
             i.Scenario.RepeatOverride, i.Scenario.ConcurrencyOverride, i.Scenario.MaxTokensOverride)).ToList();
         ScenarioListBox.ItemsSource = items;
         foreach (var item in items) item.PropertyChanged += Item_PropertyChanged;
+        Loc.Changed += OnLanguageChanged;
         UpdateCount();
         Loaded += (_, _) =>
         {
@@ -35,9 +36,17 @@ public partial class ScenarioPickerWindow : Window
         if (e.PropertyName == nameof(ScenarioItem.IsSelected)) UpdateCount();
     }
 
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        UpdateCount();
+        if (_current is null)
+            ScenarioName.Text = Loc.T("未选择测试项", "No test item selected");
+    }
+
     private void UpdateCount()
     {
-        SelectedCount.Text = $"已选 {_items.Count(i => i.IsSelected)} / {_items.Count} 项";
+        SelectedCount.Text = Loc.F("已选 {0} / {1} 项", "{0} of {1} selected",
+            _items.Count(i => i.IsSelected), _items.Count);
     }
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
@@ -63,7 +72,7 @@ public partial class ScenarioPickerWindow : Window
         ParamPanel.IsEnabled = _current is not null;
         if (_current is null)
         {
-            ScenarioName.Text = "未选择测试项";
+            ScenarioName.Text = Loc.T("未选择测试项", "No test item selected");
             ScenarioGroup.Text = "";
             ScenarioDesc.Text = "";
             ScenarioRepeatBox.Text = "0";
@@ -73,7 +82,7 @@ public partial class ScenarioPickerWindow : Window
         else
         {
             ScenarioName.Text = _current.Name;
-            ScenarioGroup.Text = _current.Group;
+            ScenarioGroup.Text = StressService.GroupLabel(_current.Scenario);
             ScenarioDesc.Text = _current.Description;
             ScenarioRepeatBox.Text = _current.Scenario.RepeatOverride.ToString();
             ScenarioConcurrencyBox.Text = _current.Scenario.ConcurrencyOverride.ToString();
@@ -114,6 +123,7 @@ public partial class ScenarioPickerWindow : Window
             }
         }
         foreach (var item in _items) item.PropertyChanged -= Item_PropertyChanged;
+        Loc.Changed -= OnLanguageChanged;
         base.OnClosed(e);
     }
 }

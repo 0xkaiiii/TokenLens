@@ -35,6 +35,129 @@ public partial class MainWindow
         CalcTabCapacity.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private static string BuildSelfHostText(SelfHostResult result)
+    {
+        if (Loc.IsEnglish)
+            return $"""
+            Self-Hosted Capacity Estimate (hypothetical, not measured)
+            ────────────────────────────
+            Monthly output tokens: {result.MonthlyOutputTokens:N0}
+            Monthly total tokens (incl. input): {result.MonthlyTotalTokens:N0}
+            Unit cost: {Money(result.UnitCostPerMillionTokens)} / million tokens
+            Output-basis unit cost: {Money(result.UnitCostPerMillionOutputTokens)} / million output tokens
+            Monthly revenue: {Money(result.MonthlyRevenue)}
+            Monthly gross profit: {Money(result.MonthlyGrossProfit)}
+            Gross margin: {result.GrossMargin * 100:F1}%
+            """;
+
+        return $"""
+        自营算力测算（假设，不是实测结论）
+        ────────────────────────────
+        月输出 token：{result.MonthlyOutputTokens:N0}
+        月总 token（含输入）：{result.MonthlyTotalTokens:N0}
+        单位成本：{Money(result.UnitCostPerMillionTokens)} / 百万 token
+        输出口径单位成本：{Money(result.UnitCostPerMillionOutputTokens)} / 百万输出 token
+        月收入：{Money(result.MonthlyRevenue)}
+        月毛利：{Money(result.MonthlyGrossProfit)}
+        毛利率：{result.GrossMargin * 100:F1}%
+        """;
+    }
+
+    private static string BuildCostText(CostResult cost)
+    {
+        var sb = new StringBuilder();
+        if (Loc.IsEnglish)
+        {
+            sb.AppendLine("API Resale Cost Estimate (hypothetical, not measured)");
+            sb.AppendLine("────────────────────────────");
+            sb.AppendLine($"Upstream cost/request: {Money(cost.UpstreamCostPerRequest)}");
+            sb.AppendLine($"Revenue/request: {Money(cost.RevenuePerRequest)}");
+            sb.AppendLine($"Gross profit/request: {Money(cost.GrossProfitPerRequest)}");
+            sb.AppendLine($"Gross margin: {cost.GrossMargin * 100:F1}%");
+            sb.AppendLine($"Monthly cost: {Money(cost.MonthlyCost)} (variable {Money(cost.MonthlyVariableCost)} + fixed {Money(cost.MonthlyFixedCost)})");
+            sb.AppendLine($"Monthly revenue: {Money(cost.MonthlyRevenue)}");
+            sb.AppendLine($"Monthly gross profit: {Money(cost.MonthlyGrossProfit)}");
+            sb.AppendLine();
+            sb.AppendLine($"Break-even sell input price: {Money(cost.BreakEvenSellInputPerM)} / million tokens");
+            sb.AppendLine($"Break-even sell output price: {Money(cost.BreakEvenSellOutputPerM)} / million tokens");
+            sb.AppendLine();
+            sb.AppendLine("Cache hit sensitivity:");
+            foreach (var item in cost.CacheSensitivity)
+                sb.AppendLine($"  {item.CacheHitRate * 100,3:F0}% hit → cost {Money(item.CostPerRequest)} / request, gross margin {item.GrossMargin * 100:F1}%");
+            return sb.ToString();
+        }
+
+        sb.AppendLine("API 中转成本测算（假设，不是实测结论）");
+        sb.AppendLine("────────────────────────────");
+        sb.AppendLine($"上游成本/请求：{Money(cost.UpstreamCostPerRequest)}");
+        sb.AppendLine($"收入/请求：{Money(cost.RevenuePerRequest)}");
+        sb.AppendLine($"毛利/请求：{Money(cost.GrossProfitPerRequest)}");
+        sb.AppendLine($"毛利率：{cost.GrossMargin * 100:F1}%");
+        sb.AppendLine($"月成本：{Money(cost.MonthlyCost)}（变量 {Money(cost.MonthlyVariableCost)} + 固定 {Money(cost.MonthlyFixedCost)}）");
+        sb.AppendLine($"月收入：{Money(cost.MonthlyRevenue)}");
+        sb.AppendLine($"月毛利：{Money(cost.MonthlyGrossProfit)}");
+        sb.AppendLine();
+        sb.AppendLine($"保本销售输入价：{Money(cost.BreakEvenSellInputPerM)} / 百万 token");
+        sb.AppendLine($"保本销售输出价：{Money(cost.BreakEvenSellOutputPerM)} / 百万 token");
+        sb.AppendLine();
+        sb.AppendLine("缓存命中敏感性：");
+        foreach (var item in cost.CacheSensitivity)
+            sb.AppendLine($"  {item.CacheHitRate * 100,3:F0}% 命中 → 成本 {Money(item.CostPerRequest)} / 请求，毛利率 {item.GrossMargin * 100:F1}%");
+        return sb.ToString();
+    }
+
+    private static string BuildOversellText(OversellResult result)
+    {
+        if (Loc.IsEnglish)
+            return $"""
+            Oversell & Quota Estimate (hypothetical, not measured)
+            ────────────────────────────
+            TPM: sold {result.SoldTpm:N0} · oversell ratio {result.OversellRatioTpm:F2} · expected concurrent {result.ExpectedTpm:N0} · headroom {result.RemainingTpm:N0}
+            RPM: sold {result.SoldRpm:N0} · oversell ratio {result.OversellRatioRpm:F2} · expected concurrent {result.ExpectedRpm:N0} · headroom {result.RemainingRpm:N0}
+            Concurrency: sold {result.SoldConcurrency:N0} · oversell ratio {result.OversellRatioConcurrency:F2} · expected concurrent {result.ExpectedConcurrency:N0} · headroom {result.RemainingConcurrency:N0}
+
+            Recommended max sold (80% of pool capacity / coincidence factor):
+            TPM {result.RecommendedMaxSoldTpm:N0} · RPM {result.RecommendedMaxSoldRpm:N0} · Concurrency {result.RecommendedMaxSoldConcurrency:N0}
+            """;
+
+        return $"""
+        超售与配额测算（假设，不是实测结论）
+        ────────────────────────────
+        TPM：售出 {result.SoldTpm:N0} · 超售比 {result.OversellRatioTpm:F2} · 预期同时 {result.ExpectedTpm:N0} · 余量 {result.RemainingTpm:N0}
+        RPM：售出 {result.SoldRpm:N0} · 超售比 {result.OversellRatioRpm:F2} · 预期同时 {result.ExpectedRpm:N0} · 余量 {result.RemainingRpm:N0}
+        并发：售出 {result.SoldConcurrency:N0} · 超售比 {result.OversellRatioConcurrency:F2} · 预期同时 {result.ExpectedConcurrency:N0} · 余量 {result.RemainingConcurrency:N0}
+
+        建议最大售出量（按池容量 80% / 重合系数）：
+        TPM {result.RecommendedMaxSoldTpm:N0} · RPM {result.RecommendedMaxSoldRpm:N0} · 并发 {result.RecommendedMaxSoldConcurrency:N0}
+        """;
+    }
+
+    private static string BuildCapacityText(CapacityResult result)
+    {
+        if (Loc.IsEnglish)
+            return $"""
+            Capacity Estimate (hypothetical, not measured)
+            ────────────────────────────
+            Required concurrency: {result.RequiredConcurrency:N0}
+            Required RPM: {result.RequiredRpm:N1}
+            Required TPM (input + output): {result.RequiredTpm:N0}
+            Required output TPM: {result.RequiredOutputTpm:N0}
+            Required aggregate output TPS: {result.RequiredAggregateOutputTps:N0} tok/s
+            Required instances (by measured per-instance aggregate TPS): {result.RequiredInstances:N0}
+            """;
+
+        return $"""
+        容量估算（假设，不是实测结论）
+        ────────────────────────────
+        所需并发：{result.RequiredConcurrency:N0}
+        所需 RPM：{result.RequiredRpm:N1}
+        所需 TPM（输入+输出）：{result.RequiredTpm:N0}
+        所需输出 TPM：{result.RequiredOutputTpm:N0}
+        所需聚合输出 TPS：{result.RequiredAggregateOutputTps:N0} tok/s
+        所需实例数（按实测单实例聚合 TPS）：{result.RequiredInstances:N0}
+        """;
+    }
+
     private void CostCalc_Click(object sender, RoutedEventArgs e)
     {
         var inputTokens = DOf(CostInputTokensBox.Text, 2000);
@@ -54,17 +177,7 @@ public partial class MainWindow
             _calcSelfResult = result;
             _calcCostInputs = null;
             _calcCostResult = null;
-            CostResultText.Text = $"""
-            自营算力测算（假设，不是实测结论）
-            ────────────────────────────
-            月输出 token：{result.MonthlyOutputTokens:N0}
-            月总 token（含输入）：{result.MonthlyTotalTokens:N0}
-            单位成本：{Money(result.UnitCostPerMillionTokens)} / 百万 token
-            输出口径单位成本：{Money(result.UnitCostPerMillionOutputTokens)} / 百万输出 token
-            月收入：{Money(result.MonthlyRevenue)}
-            月毛利：{Money(result.MonthlyGrossProfit)}
-            毛利率：{result.GrossMargin * 100:F1}%
-            """;
+            CostResultText.Text = BuildSelfHostText(result);
             return;
         }
 
@@ -88,25 +201,7 @@ public partial class MainWindow
         _calcCostResult = cost;
         _calcSelfInputs = null;
         _calcSelfResult = null;
-
-        var sb = new StringBuilder();
-        sb.AppendLine("API 中转成本测算（假设，不是实测结论）");
-        sb.AppendLine("────────────────────────────");
-        sb.AppendLine($"上游成本/请求：{Money(cost.UpstreamCostPerRequest)}");
-        sb.AppendLine($"收入/请求：{Money(cost.RevenuePerRequest)}");
-        sb.AppendLine($"毛利/请求：{Money(cost.GrossProfitPerRequest)}");
-        sb.AppendLine($"毛利率：{cost.GrossMargin * 100:F1}%");
-        sb.AppendLine($"月成本：{Money(cost.MonthlyCost)}（变量 {Money(cost.MonthlyVariableCost)} + 固定 {Money(cost.MonthlyFixedCost)}）");
-        sb.AppendLine($"月收入：{Money(cost.MonthlyRevenue)}");
-        sb.AppendLine($"月毛利：{Money(cost.MonthlyGrossProfit)}");
-        sb.AppendLine();
-        sb.AppendLine($"保本销售输入价：{Money(cost.BreakEvenSellInputPerM)} / 百万 token");
-        sb.AppendLine($"保本销售输出价：{Money(cost.BreakEvenSellOutputPerM)} / 百万 token");
-        sb.AppendLine();
-        sb.AppendLine("缓存命中敏感性：");
-        foreach (var item in cost.CacheSensitivity)
-            sb.AppendLine($"  {item.CacheHitRate * 100,3:F0}% 命中 → 成本 {Money(item.CostPerRequest)} / 请求，毛利率 {item.GrossMargin * 100:F1}%");
-        CostResultText.Text = sb.ToString();
+        CostResultText.Text = BuildCostText(cost);
     }
 
     private void OversellCalc_Click(object sender, RoutedEventArgs e)
@@ -125,16 +220,7 @@ public partial class MainWindow
         var result = CalculatorService.EstimateOversell(inputs);
         _calcOverInputs = inputs;
         _calcOverResult = result;
-        OversellResultText.Text = $"""
-        超售与配额测算（假设，不是实测结论）
-        ────────────────────────────
-        TPM：售出 {result.SoldTpm:N0} · 超售比 {result.OversellRatioTpm:F2} · 预期同时 {result.ExpectedTpm:N0} · 余量 {result.RemainingTpm:N0}
-        RPM：售出 {result.SoldRpm:N0} · 超售比 {result.OversellRatioRpm:F2} · 预期同时 {result.ExpectedRpm:N0} · 余量 {result.RemainingRpm:N0}
-        并发：售出 {result.SoldConcurrency:N0} · 超售比 {result.OversellRatioConcurrency:F2} · 预期同时 {result.ExpectedConcurrency:N0} · 余量 {result.RemainingConcurrency:N0}
-
-        建议最大售出量（按池容量 80% / 重合系数）：
-        TPM {result.RecommendedMaxSoldTpm:N0} · RPM {result.RecommendedMaxSoldRpm:N0} · 并发 {result.RecommendedMaxSoldConcurrency:N0}
-        """;
+        OversellResultText.Text = BuildOversellText(result);
     }
 
     private void CapacityCalc_Click(object sender, RoutedEventArgs e)
@@ -152,35 +238,39 @@ public partial class MainWindow
         var result = CalculatorService.EstimateCapacity(inputs);
         _calcCapInputs = inputs;
         _calcCapResult = result;
-        CapacityResultText.Text = $"""
-        容量估算（假设，不是实测结论）
-        ────────────────────────────
-        所需并发流：{result.RequiredConcurrency:N0}
-        所需 RPM：{result.RequiredRpm:N1}
-        所需 TPM（输入+输出）：{result.RequiredTpm:N0}
-        所需输出 TPM：{result.RequiredOutputTpm:N0}
-        所需聚合输出 TPS：{result.RequiredAggregateOutputTps:N0} tok/s
-        所需实例数（按实测单实例聚合 TPS）：{result.RequiredInstances:N0}
-        """;
+        CapacityResultText.Text = BuildCapacityText(result);
+    }
+
+    private void RefreshCalculatorLanguage()
+    {
+        if (_calcSelfResult is not null)
+            CostResultText.Text = BuildSelfHostText(_calcSelfResult);
+        else if (_calcCostResult is not null)
+            CostResultText.Text = BuildCostText(_calcCostResult);
+        if (_calcOverResult is not null)
+            OversellResultText.Text = BuildOversellText(_calcOverResult);
+        if (_calcCapResult is not null)
+            CapacityResultText.Text = BuildCapacityText(_calcCapResult);
     }
 
     private void CalcExportHtml_Click(object sender, RoutedEventArgs e)
     {
         var html = CalculatorReport.Html(_calcCostInputs, _calcCostResult, _calcSelfInputs, _calcSelfResult,
             _calcOverInputs, _calcOverResult, _calcCapInputs, _calcCapResult);
-        ExportCalculated(html, "html", "HTML 文件|*.html|所有文件|*.*");
+        ExportCalculated(html, "html", Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"));
     }
 
     private void CalcExportMd_Click(object sender, RoutedEventArgs e)
     {
         var markdown = CalculatorReport.Markdown(_calcCostInputs, _calcCostResult, _calcSelfInputs, _calcSelfResult,
             _calcOverInputs, _calcOverResult, _calcCapInputs, _calcCapResult);
-        ExportCalculated(markdown, "md", "Markdown 文件|*.md|所有文件|*.*");
+        ExportCalculated(markdown, "md", Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"));
     }
 
     private void ExportCalculated(string content, string ext, string filter)
     {
-        var path = Save(this, "导出测算报告", filter, $"成本与容量测算_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
+        var path = Save(this, Loc.T("导出测算报告", "Export Estimate Report"), filter,
+            $"{Loc.T("成本与容量测算", "CostCapacityEstimate")}_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}");
         if (string.IsNullOrWhiteSpace(path)) return;
         System.IO.File.WriteAllText(path, content, Encoding.UTF8);
     }

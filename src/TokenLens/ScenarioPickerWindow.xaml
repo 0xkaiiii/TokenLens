@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="选择测试项" Width="820" Height="680"
+        xmlns:loc="clr-namespace:MultimodalTool.Core"
+        Title="{loc:T Dlg_ScenarioPicker_Title}" Width="820" Height="680"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
         AllowsTransparency="True" Background="Transparent"
         WindowStartupLocation="CenterOwner"
@@ -27,12 +28,12 @@
       <!-- 标题栏 -->
       <Grid Grid.Row="0" Margin="20,0,10,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <TextBlock Text="选择测试项" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <TextBlock Text="勾选要执行的场景；选中一行可设置单项参数"
+          <TextBlock Text="{loc:T Dlg_ScenarioPicker_Title}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="{loc:T Dlg_ScenarioPicker_Subtitle}"
                      Style="{StaticResource Caption}" Margin="12,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
         <Button HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource CaptionButton}"
-                Click="Cancel_Click" ToolTip="关闭"
+                Click="Cancel_Click" ToolTip="{loc:T Dlg_Close}"
                 shell:WindowChrome.IsHitTestVisibleInChrome="True">
           <TextBlock FontFamily="{StaticResource IconFont}" FontSize="10" Text="&#xE8BB;"
                      Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
@@ -54,10 +55,10 @@
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <Grid Grid.Row="0" Margin="2,0,0,8">
-              <TextBlock Text="测试项" Style="{StaticResource SectionLabel}" Margin="0"/>
+              <TextBlock Text="{loc:T Dlg_ScenarioPicker_Items}" Style="{StaticResource SectionLabel}" Margin="0"/>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="全选" Style="{StaticResource MiniButton}" Click="SelectAll_Click"/>
-                <Button Content="清空" Style="{StaticResource MiniButton}" Click="Clear_Click" Margin="2,0,0,0"/>
+                <Button Content="{loc:T Dlg_SelectAll}" Style="{StaticResource MiniButton}" Click="SelectAll_Click"/>
+                <Button Content="{loc:T Dlg_Clear}" Style="{StaticResource MiniButton}" Click="Clear_Click" Margin="2,0,0,0"/>
               </StackPanel>
             </Grid>
             <ListBox Grid.Row="1" x:Name="ScenarioListBox" Background="Transparent" BorderThickness="0"
@@ -78,9 +79,9 @@
 
         <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16">
           <StackPanel>
-            <TextBlock Text="选中项参数" Style="{StaticResource SectionLabel}" Margin="0,0,0,12"/>
+            <TextBlock Text="{loc:T Dlg_ScenarioPicker_Params}" Style="{StaticResource SectionLabel}" Margin="0,0,0,12"/>
             <TextBlock x:Name="ScenarioName" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
-                       Text="未选择测试项"/>
+                       Text="{loc:T Dlg_ScenarioPicker_NoSelection}"/>
             <TextBlock x:Name="ScenarioGroup" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
             <TextBlock x:Name="ScenarioDesc" Style="{StaticResource Caption}" TextWrapping="Wrap"
                        Margin="0,10,0,0"/>
@@ -97,23 +98,23 @@
                   <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="重复" Style="{StaticResource RowLabel}"
-                           Margin="0,0,12,0" ToolTip="当前测试项单独执行的次数"/>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:T Dlg_ScenarioPicker_Repeat}" Style="{StaticResource RowLabel}"
+                           Margin="0,0,12,0" ToolTip="{loc:T Dlg_ScenarioPicker_RepeatTip}"/>
                 <TextBox Grid.Row="0" Grid.Column="1" x:Name="ScenarioRepeatBox" Style="{StaticResource NumericBox}"
                          Text="0" TextChanged="ScenarioParam_Changed"/>
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="并发" Style="{StaticResource RowLabel}"
-                           Margin="0,0,12,0" ToolTip="当前测试项单独使用的并发数"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:T Dlg_ScenarioPicker_Concurrency}" Style="{StaticResource RowLabel}"
+                           Margin="0,0,12,0" ToolTip="{loc:T Dlg_ScenarioPicker_ConcurrencyTip}"/>
                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="ScenarioConcurrencyBox" Style="{StaticResource NumericBox}"
                          Text="0" TextChanged="ScenarioParam_Changed"/>
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="输出" Style="{StaticResource RowLabel}"
-                           Margin="0,0,12,0" ToolTip="当前测试项单独使用的最大输出 tokens"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:T Dlg_ScenarioPicker_Output}" Style="{StaticResource RowLabel}"
+                           Margin="0,0,12,0" ToolTip="{loc:T Dlg_ScenarioPicker_OutputTip}"/>
                 <TextBox Grid.Row="2" Grid.Column="1" x:Name="ScenarioBudgetBox" Style="{StaticResource NumericBox}"
                          Text="0" TextChanged="ScenarioParam_Changed"/>
               </Grid>
             </Border>
 
             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                       Text="0 = 使用全局值或场景默认值。B 组为定时长场景，忽略重复次数。"/>
+                       Text="{loc:T Dlg_ScenarioPicker_ParamHint}"/>
           </StackPanel>
         </Border>
       </Grid>
@@ -128,8 +129,8 @@
           </Grid.ColumnDefinitions>
           <TextBlock Grid.Column="0" x:Name="SelectedCount" Style="{StaticResource StatusText}"/>
           <StackPanel Grid.Column="1" Orientation="Horizontal">
-            <Button Content="取消" Click="Cancel_Click" IsCancel="True" MinWidth="88"/>
-            <Button Content="确定" Style="{StaticResource AccentButton}" Click="Ok_Click"
+            <Button Content="{loc:T Dlg_Cancel}" Click="Cancel_Click" IsCancel="True" MinWidth="88"/>
+            <Button Content="{loc:T Dlg_Ok}" Style="{StaticResource AccentButton}" Click="Ok_Click"
                     IsDefault="True" MinWidth="96" Margin="8,0,0,0"/>
           </StackPanel>
         </Grid>

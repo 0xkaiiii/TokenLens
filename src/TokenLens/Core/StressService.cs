@@ -7,31 +7,31 @@ namespace MultimodalTool.Core;
 public static class StressService
 {
     /// <summary>同类 SLO 参考值：按档位区分，flash 与 pro 不再共用同一把尺子。</summary>
-    public static readonly Dictionary<ModelTier, SloProfile> Slo = new()
+    public static Dictionary<ModelTier, SloProfile> Slo => new()
     {
         [ModelTier.Turbo] = new()
         {
-            Label = "极速档（flash / mini / lite）",
+            Label = TierLabel(ModelTier.Turbo),
             ErrorRate = 0.5, TtftP50 = 500, TtftP99 = 1500, TpotP50 = 20, OutputTps = 50,
         },
         [ModelTier.Standard] = new()
         {
-            Label = "标准档（通用对话模型）",
+            Label = TierLabel(ModelTier.Standard),
             ErrorRate = 1.0, TtftP50 = 900, TtftP99 = 3000, TpotP50 = 40, OutputTps = 25,
         },
         [ModelTier.Pro] = new()
         {
-            Label = "旗舰档（pro / plus / max）",
+            Label = TierLabel(ModelTier.Pro),
             ErrorRate = 1.0, TtftP50 = 1500, TtftP99 = 4500, TpotP50 = 80, OutputTps = 12.5,
         },
         [ModelTier.Reasoning] = new()
         {
-            Label = "推理模式标准（开启思考，含思考等待）",
+            Label = TierLabel(ModelTier.Reasoning),
             ErrorRate = 1.0, TtftP50 = 6000, TtftP99 = 20000, TpotP50 = 120, OutputTps = 8.3,
         },
         [ModelTier.Acceptance] = new()
         {
-            Label = "客户验收标准（首字分档 + 99.9% 成功率）",
+            Label = TierLabel(ModelTier.Acceptance),
             ErrorRate = 0.1,
             TtftP50 = 2000, TtftP75 = 3300, TtftP90 = 5300, TtftP99 = 20000,
             TpotP50 = 6.67, TpotP99 = 16.7, OutputTps = 150,
@@ -39,15 +39,23 @@ public static class StressService
         },
     };
 
-    public static string TierLabel(ModelTier tier) => Slo[tier].Label;
+    public static string TierLabel(ModelTier tier) => tier switch
+    {
+        ModelTier.Turbo => Loc.T("极速档（flash / mini / lite）", "Turbo (flash / mini / lite)"),
+        ModelTier.Standard => Loc.T("标准档（通用对话模型）", "Standard (general chat models)"),
+        ModelTier.Pro => Loc.T("旗舰档（pro / plus / max）", "Flagship (pro / plus / max)"),
+        ModelTier.Reasoning => Loc.T("推理模式标准（开启思考，含思考等待）", "Reasoning mode baseline (thinking on, includes thinking wait)"),
+        ModelTier.Acceptance => Loc.T("客户验收标准（首字分档 + 99.9% 成功率）", "Customer acceptance criteria (tiered TTFA + 99.9% success rate)"),
+        _ => Loc.T("标准档（通用对话模型）", "Standard (general chat models)"),
+    };
 
     public static string TierShortLabel(ModelTier tier) => tier switch
     {
-        ModelTier.Turbo => "极速档",
-        ModelTier.Pro => "旗舰档",
-        ModelTier.Reasoning => "推理模式",
-        ModelTier.Acceptance => "验收标准",
-        _ => "标准档",
+        ModelTier.Turbo => Loc.T("极速档", "Turbo"),
+        ModelTier.Pro => Loc.T("旗舰档", "Flagship"),
+        ModelTier.Reasoning => Loc.T("推理模式", "Reasoning"),
+        ModelTier.Acceptance => Loc.T("验收标准", "Acceptance"),
+        _ => Loc.T("标准档", "Standard"),
     };
 
     /// <summary>按模型名猜档位；用户可在压测页覆盖。</summary>
@@ -96,7 +104,7 @@ public static class StressService
         => reasoningOn && tier != ModelTier.Acceptance ? ModelTier.Reasoning : tier;
 
     /// <summary>内置参考基线来自 DeepSeek 官方公布数据，仅对 DeepSeek 模型展示，避免与其他模型错配。</summary>
-    public const string BaselineLabel = "DeepSeek 官方公布数据（2026-10-15）";
+    public static string BaselineLabel => Loc.T("DeepSeek 官方公布数据（2026-10-15）", "DeepSeek official published data (2026-10-15)");
     public static bool HasBuiltInBaseline(string model)
         => (model ?? "").Contains("deepseek", StringComparison.OrdinalIgnoreCase);
     public static readonly Dictionary<string, double> Baseline = new()
@@ -187,10 +195,10 @@ public static class StressService
         var detected = total >= ReasoningThreshold;
         // 报告里只说人话，加权分数只用于内部判定，不对外展示。
         var basis = detected
-            ? "自动检测：探测到思考输出，按推理开启对比"
+            ? Loc.T("自动检测：探测到思考输出，按推理开启对比", "Auto-detected: thinking output observed; compared with reasoning enabled")
             : probeScore >= 70
-                ? "自动检测：未读到正文、输出疑似被思考占用，按推理关闭对比"
-                : "自动检测：未观察到思考输出，按推理关闭对比";
+                ? Loc.T("自动检测：未读到正文、输出疑似被思考占用，按推理关闭对比", "Auto-detected: no visible output; output likely consumed by thinking; compared with reasoning disabled")
+                : Loc.T("自动检测：未观察到思考输出，按推理关闭对比", "Auto-detected: no thinking output observed; compared with reasoning disabled");
         return new ReasoningDetection(detected, nameScore, probeScore, total, basis);
     }
 
@@ -206,72 +214,72 @@ public static class StressService
 
     public static List<StressScenario> DefaultScenarios() => new()
     {
-        new() { Key = "l2_c1_256", Name = "L2 并发1 · 输入256", Group = "并发与容量", Concurrency = 1, InputTokens = 256, MaxTokens = WorkloadSpecs.ChatOutput, Description = "单并发、约 256 输入 token 的短上下文请求。" },
-        new() { Key = "l2_c4_256", Name = "L2 并发4 · 输入256", Group = "并发与容量", Concurrency = 4, InputTokens = 256, MaxTokens = WorkloadSpecs.ChatOutput, Description = "4 路并发、约 256 输入 token，观察并发下的时延与限流。" },
-        new() { Key = "l2_c1_1024", Name = "L2 并发1 · 输入1024", Group = "并发与容量", Concurrency = 1, InputTokens = WorkloadSpecs.StandardInput, MaxTokens = WorkloadSpecs.ChatOutput, Description = "单并发、约 1024 输入 token 的标准上下文请求。" },
-        new() { Key = "l2_c4_1024", Name = "L2 并发4 · 输入1024", Group = "并发与容量", Concurrency = 4, InputTokens = WorkloadSpecs.StandardInput, MaxTokens = WorkloadSpecs.ChatOutput, Description = "4 路并发、约 1024 输入 token，容量与时延的关键组合。" },
-        new() { Key = "case_sse", Name = "L7 SSE 流式输出", Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Prompt = TaskChat, Description = "验证流式增量返回、首包与 TTFT 是否正常。" },
-        new() { Key = "case_multi_turn", Name = "L7 多轮对话", Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Messages = MultiTurnMessages(), Description = "3 轮对话（含 system 与历史消息），验证上下文拼接。" },
-        new() { Key = "case_long_8k", Name = "L7 长上下文 8K", Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.LongInput, MaxTokens = WorkloadSpecs.LongOutput, Prompt = "请从上面的背景材料中提炼出交付、质量、合规三个维度的要点，各一句话。", Description = "约 8K 输入 token，验证 prefill 能力与长文理解。" },
-        new() { Key = "case_long_32k", Name = "L7 长上下文 32K", Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.ExtraLongInput, MaxTokens = WorkloadSpecs.ExtraLongOutput, Prompt = "请从上面的背景材料中找出重复出现的主题，并给出三点改进建议。", Description = "约 32K 输入 token，验证上下文上限与长文时延。" },
-        new() { Key = "case_math", Name = "L7 数学与推理", Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.MathOutput, Prompt = TaskMath, Description = "多步计算题，验证推理链输出与思考 token 统计。" },
-        new() { Key = "case_code", Name = "L7 编码任务 · 4K", Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.CodingInput, MaxTokens = WorkloadSpecs.CodingOutput, Prompt = BenchmarkService.CodingTask, Description = "约 4K 上下文 + 代码与测试生成，验证长输出吞吐与结构完整性。" },
+        new() { Key = "l2_c1_256", Name = Loc.T("L2 并发1 · 输入256", "L2 Concurrency 1 · Input 256"), Group = "并发与容量", Concurrency = 1, InputTokens = 256, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("单并发、约 256 输入 token 的短上下文请求。", "Single concurrency, short-context request with ~256 input tokens.") },
+        new() { Key = "l2_c4_256", Name = Loc.T("L2 并发4 · 输入256", "L2 Concurrency 4 · Input 256"), Group = "并发与容量", Concurrency = 4, InputTokens = 256, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("4 路并发、约 256 输入 token，观察并发下的时延与限流。", "4-way concurrency, ~256 input tokens; observes latency and rate limiting under concurrency.") },
+        new() { Key = "l2_c1_1024", Name = Loc.T("L2 并发1 · 输入1024", "L2 Concurrency 1 · Input 1024"), Group = "并发与容量", Concurrency = 1, InputTokens = WorkloadSpecs.StandardInput, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("单并发、约 1024 输入 token 的标准上下文请求。", "Single concurrency, standard-context request with ~1024 input tokens.") },
+        new() { Key = "l2_c4_1024", Name = Loc.T("L2 并发4 · 输入1024", "L2 Concurrency 4 · Input 1024"), Group = "并发与容量", Concurrency = 4, InputTokens = WorkloadSpecs.StandardInput, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("4 路并发、约 1024 输入 token，容量与时延的关键组合。", "4-way concurrency, ~1024 input tokens; key combination for capacity and latency.") },
+        new() { Key = "case_sse", Name = Loc.T("L7 SSE 流式输出", "L7 SSE Streaming Output"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Prompt = TaskChat, Description = Loc.T("验证流式增量返回、首包与 TTFT 是否正常。", "Verifies incremental streaming, first chunk, and TTFT.") },
+        new() { Key = "case_multi_turn", Name = Loc.T("L7 多轮对话", "L7 Multi-Turn Chat"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Messages = MultiTurnMessages(), Description = Loc.T("3 轮对话（含 system 与历史消息），验证上下文拼接。", "3-turn conversation (with system and history messages); verifies context assembly.") },
+        new() { Key = "case_long_8k", Name = Loc.T("L7 长上下文 8K", "L7 Long Context 8K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.LongInput, MaxTokens = WorkloadSpecs.LongOutput, Prompt = "请从上面的背景材料中提炼出交付、质量、合规三个维度的要点，各一句话。", Description = Loc.T("约 8K 输入 token，验证 prefill 能力与长文理解。", "~8K input tokens; verifies prefill capability and long-document comprehension.") },
+        new() { Key = "case_long_32k", Name = Loc.T("L7 长上下文 32K", "L7 Long Context 32K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.ExtraLongInput, MaxTokens = WorkloadSpecs.ExtraLongOutput, Prompt = "请从上面的背景材料中找出重复出现的主题，并给出三点改进建议。", Description = Loc.T("约 32K 输入 token，验证上下文上限与长文时延。", "~32K input tokens; verifies context limit and long-context latency.") },
+        new() { Key = "case_math", Name = Loc.T("L7 数学与推理", "L7 Math & Reasoning"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.MathOutput, Prompt = TaskMath, Description = Loc.T("多步计算题，验证推理链输出与思考 token 统计。", "Multi-step calculation task; verifies reasoning-chain output and thinking token accounting.") },
+        new() { Key = "case_code", Name = Loc.T("L7 编码任务 · 4K", "L7 Coding Task · 4K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.CodingInput, MaxTokens = WorkloadSpecs.CodingOutput, Prompt = BenchmarkService.CodingTask, Description = Loc.T("约 4K 上下文 + 代码与测试生成，验证长输出吞吐与结构完整性。", "~4K context + code and test generation; verifies long-output throughput and structural integrity.") },
 
         // B 组：定时长容量压测（按时间持续打，不再按固定次数）
         new()
         {
-            Key = "b1_sustained", Name = "B1 持续压测 · 32 并发 · 10 分钟", Group = "容量与 TPM",
+            Key = "b1_sustained", Name = Loc.T("B1 持续压测 · 32 并发 · 10 分钟", "B1 Sustained Stress · 32 Concurrency · 10 min"), Group = "容量与 TPM",
             Concurrency = 32, InputTokens = WorkloadSpecs.CapacityInput, MaxTokens = WorkloadSpecs.CapacityOutput, DurationSeconds = 600, EnabledByDefault = false,
             Prompt = TaskGeneral,
-            Description = "32 路并发持续 10 分钟，记录 tokens/min、成功率、P95 与 429；用于计算单实例/单网关的持续容量。",
+            Description = Loc.T("32 路并发持续 10 分钟，记录 tokens/min、成功率、P95 与 429；用于计算单实例/单网关的持续容量。", "32-way concurrency for 10 minutes; records tokens/min, success rate, P95, and 429s; used to calculate sustained capacity per instance/gateway."),
         },
         new()
         {
-            Key = "b2_peak", Name = "B2 峰值压测 · 64 并发 · 10 分钟", Group = "容量与 TPM",
+            Key = "b2_peak", Name = Loc.T("B2 峰值压测 · 64 并发 · 10 分钟", "B2 Peak Stress · 64 Concurrency · 10 min"), Group = "容量与 TPM",
             Concurrency = 64, InputTokens = WorkloadSpecs.CapacityInput, MaxTokens = WorkloadSpecs.CapacityOutput, DurationSeconds = 600, EnabledByDefault = false,
             Prompt = TaskGeneral,
-            Description = "64 路并发持续 10 分钟，观察吞吐是否随并发线性增长；不增长即为扩容瓶颈点。",
+            Description = Loc.T("64 路并发持续 10 分钟，观察吞吐是否随并发线性增长；不增长即为扩容瓶颈点。", "64-way concurrency for 10 minutes; observes whether throughput scales linearly with concurrency; lack of growth indicates a scaling bottleneck."),
         },
 
         // D 组：缓存命中专项（串行 + 间隔 >1s）
         new()
         {
-            Key = "d1_cache_same", Name = "D1 缓存 · 同前缀同问句", Group = "缓存命中",
+            Key = "d1_cache_same", Name = Loc.T("D1 缓存 · 同前缀同问句", "D1 Cache · Same Prefix & Question"), Group = "缓存命中",
             Kind = ScenarioKind.Cache, CacheMode = CacheMode.Identical, CachePrefixTokens = WorkloadSpecs.CachePrefixInput,
             Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            Description = "相同 system 前缀 + 相同问句，串行发送；第 2 条起应接近理论命中率（可复用前缀 ÷ prompt）。",
+            Description = Loc.T("相同 system 前缀 + 相同问句，串行发送；第 2 条起应接近理论命中率（可复用前缀 ÷ prompt）。", "Same system prefix + same question, sent serially; from the 2nd request onward, should approach theoretical hit rate (reusable prefix ÷ prompt)."),
         },
         new()
         {
-            Key = "d2_cache_history", Name = "D2 缓存 · 同历史换尾问", Group = "缓存命中",
+            Key = "d2_cache_history", Name = Loc.T("D2 缓存 · 同历史换尾问", "D2 Cache · Same History, Varying Tail"), Group = "缓存命中",
             Kind = ScenarioKind.Cache, CacheMode = CacheMode.SameHistory, CachePrefixTokens = WorkloadSpecs.CachePrefixInput,
             Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            Description = "相同多轮历史 + 变化的尾问，命中可复用的历史部分；用于验证多轮场景的前缀缓存。",
+            Description = Loc.T("相同多轮历史 + 变化的尾问，命中可复用的历史部分；用于验证多轮场景的前缀缓存。", "Same multi-turn history + varying tail question; hits the reusable history portion; verifies prefix caching in multi-turn scenarios."),
         },
         new()
         {
-            Key = "d3_cache_cold", Name = "D3 缓存 · 冷启动对照", Group = "缓存命中",
+            Key = "d3_cache_cold", Name = Loc.T("D3 缓存 · 冷启动对照", "D3 Cache · Cold-Start Control"), Group = "缓存命中",
             Kind = ScenarioKind.Cache, CacheMode = CacheMode.ColdPrefix, CachePrefixTokens = WorkloadSpecs.CachePrefixInput,
             Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            Description = "每条请求换独立前缀，命中率应接近 0，用于证明缓存确实生效而非接口恒定返回。",
+            Description = Loc.T("每条请求换独立前缀，命中率应接近 0，用于证明缓存确实生效而非接口恒定返回。", "Each request uses a unique prefix; hit rate should be near 0, proving caching is actually working rather than the API returning constant responses."),
         },
         new()
         {
-            Key = "d4_cache_long16k", Name = "D4 缓存 · 长前缀 16K", Group = "缓存命中",
+            Key = "d4_cache_long16k", Name = Loc.T("D4 缓存 · 长前缀 16K", "D4 Cache · Long Prefix 16K"), Group = "缓存命中",
             Kind = ScenarioKind.Cache, CacheMode = CacheMode.Identical,
             CachePrefixTokens = WorkloadSpecs.CacheLongPrefixInput,
             Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
             CacheSpacingMs = 5000,
-            Description = "约 16K 共享前缀 + 相同问句，间隔 5 秒串行发送；观察大前缀下的缓存命中与更长 TTL。默认不勾选。",
+            Description = Loc.T("约 16K 共享前缀 + 相同问句，间隔 5 秒串行发送；观察大前缀下的缓存命中与更长 TTL。默认不勾选。", "~16K shared prefix + same question, sent serially at 5-second intervals; observes cache hits and longer TTL with large prefixes. Unchecked by default."),
         },
         new()
         {
-            Key = "d5_cache_long64k", Name = "D5 缓存 · 长前缀 64K", Group = "缓存命中",
+            Key = "d5_cache_long64k", Name = Loc.T("D5 缓存 · 长前缀 64K", "D5 Cache · Long Prefix 64K"), Group = "缓存命中",
             Kind = ScenarioKind.Cache, CacheMode = CacheMode.Identical,
             CachePrefixTokens = WorkloadSpecs.CacheExtraLongPrefixInput,
             Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
             CacheSpacingMs = 5000,
-            Description = "约 64K 共享前缀 + 相同问句，间隔 5 秒串行发送；验证大前缀缓存的可复用性与跨 TTL 表现。默认不勾选。",
+            Description = Loc.T("约 64K 共享前缀 + 相同问句，间隔 5 秒串行发送；验证大前缀缓存的可复用性与跨 TTL 表现。默认不勾选。", "~64K shared prefix + same question, sent serially at 5-second intervals; verifies reusability and cross-TTL behavior of large-prefix caches. Unchecked by default."),
         },
     };
 
@@ -302,21 +310,34 @@ public static class StressService
         if (images.Count > 0)
             list.Add(new StressScenario
             {
-                Key = "mm_image", Name = $"L8 图片识别 · {images.Count} 张", Group = "多模态识别",
+                Key = "mm_image", Name = Loc.F("L8 图片识别 · {0} 张", "L8 Image Recognition · {0} image(s)", images.Count), Group = "多模态识别",
                 Kind = ScenarioKind.MultimodalImage, Concurrency = 1, MaxTokens = WorkloadSpecs.MultimodalOutput,
                 Prompt = ImageRecognitionPrompt, MediaFiles = images,
-                Description = "逐张发送内置图片，要求模型描述内容、识别文字与图表，测视觉编码后的首字延迟与输出速度；默认不勾选。",
+                Description = Loc.T("逐张发送内置图片，要求模型描述内容、识别文字与图表，测视觉编码后的首字延迟与输出速度；默认不勾选。", "Sends built-in images one by one, asking the model to describe content and recognize text and charts; measures TTFA latency after visual encoding and output speed. Unchecked by default."),
             });
         if (videos.Count > 0)
             list.Add(new StressScenario
             {
-                Key = "mm_video", Name = $"L8 视频识别 · {videos.Count} 段", Group = "多模态识别",
+                Key = "mm_video", Name = Loc.F("L8 视频识别 · {0} 段", "L8 Video Recognition · {0} clip(s)", videos.Count), Group = "多模态识别",
                 Kind = ScenarioKind.MultimodalVideo, Concurrency = 1, MaxTokens = WorkloadSpecs.MultimodalOutput,
                 Prompt = VideoRecognitionPrompt, MediaFiles = videos,
-                Description = "逐段发送内置短视频，要求模型描述主体、动作与镜头变化；视频上传与视觉编码较慢，首字延迟会明显高于纯文本；默认不勾选。",
+                Description = Loc.T("逐段发送内置短视频，要求模型描述主体、动作与镜头变化；视频上传与视觉编码较慢，首字延迟会明显高于纯文本；默认不勾选。", "Sends built-in short videos one by one, asking the model to describe subjects, actions, and camera movement; video upload and visual encoding are slower, so TTFA is noticeably higher than for plain text. Unchecked by default."),
             });
         return list;
     }
+
+    /// <summary>场景分组的展示文案；Group 本身保留为稳定键，供逻辑判断（如“并发”）使用。</summary>
+    public static string GroupLabel(string group) => group switch
+    {
+        "并发与容量" => Loc.T("并发与容量", "Concurrency & Capacity"),
+        "代表性用例" => Loc.T("代表性用例", "Representative Cases"),
+        "容量与 TPM" => Loc.T("容量与 TPM", "Capacity & TPM"),
+        "缓存命中" => Loc.T("缓存命中", "Cache Hit"),
+        "多模态识别" => Loc.T("多模态识别", "Multimodal Recognition"),
+        _ => group,
+    };
+
+    public static string GroupLabel(StressScenario scenario) => GroupLabel(scenario.Group);
 
     /// <summary>场景实际请求数：文本场景 = 并发 × 重复，多模态场景 = 素材数 × 重复。</summary>
     public static int JobCount(StressScenario scenario, int repeat)
@@ -617,7 +638,7 @@ public static class StressService
 
         foreach (var r in results)
         {
-            var key = r.StatusCode is not null ? $"HTTP {r.StatusCode}" : r.Error is not null ? "网络/协议错误" : "HTTP 200";
+            var key = r.StatusCode is not null ? $"HTTP {r.StatusCode}" : r.Error is not null ? Loc.T("网络/协议错误", "Network/protocol error") : "HTTP 200";
             output.HttpCounts[key] = output.HttpCounts.GetValueOrDefault(key) + 1;
         }
         foreach (var r in failed)
@@ -631,12 +652,12 @@ public static class StressService
     /// <summary>缓存场景判定：D1/D2 应达到理论值−2 个百分点，D3 冷前缀应≈0。</summary>
     public static string CacheVerdict(StressScenarioResult r)
     {
-        if (r.CacheHitRate is not double actual) return "无数据（未返回 usage）";
-        if (!r.CacheUsageReported) return "无数据（未返回 cached_tokens）";
+        if (r.CacheHitRate is not double actual) return Loc.T("无数据（未返回 usage）", "No data (usage not returned)");
+        if (!r.CacheUsageReported) return Loc.T("无数据（未返回 cached_tokens）", "No data (cached_tokens not returned)");
         if (r.Scenario.CacheMode == CacheMode.ColdPrefix)
-            return actual < 5 ? "对照组正常（≈0）" : "异常：冷前缀也命中";
-        if (r.CacheTheoretical is not double theory) return "无理论值";
-        return actual - theory <= -2 ? "未达标（低于理论 2 个百分点）" : "达标";
+            return actual < 5 ? Loc.T("对照组正常（≈0）", "Control group OK (≈0)") : Loc.T("异常：冷前缀也命中", "Anomaly: cold prefix also hit");
+        if (r.CacheTheoretical is not double theory) return Loc.T("无理论值", "No theoretical value");
+        return actual - theory <= -2 ? Loc.T("未达标（低于理论 2 个百分点）", "Below target (2 percentage points under theoretical)") : Loc.T("达标", "Meets target");
     }
 
     public static StressSummary Summarize(IEnumerable<StressScenarioResult> results)
@@ -734,7 +755,7 @@ public static class StressService
         if (summary.MmPrefillTokens > 0)
             summary.MmCacheHitRate = mmOk.Sum(r => r.CachedTokens ?? 0) * 100.0 / summary.MmPrefillTokens;
         summary.HttpCounts = all
-            .GroupBy(r => r.StatusCode is not null ? $"HTTP {r.StatusCode}" : r.Error is not null ? "网络/协议错误" : "HTTP 200")
+            .GroupBy(r => r.StatusCode is not null ? $"HTTP {r.StatusCode}" : r.Error is not null ? Loc.T("网络/协议错误", "Network/protocol error") : "HTTP 200")
             .ToDictionary(g => g.Key, g => g.Count());
         summary.ErrorKinds = failed
             .GroupBy(r => ApiClient.ClassifyError(r.Error))
@@ -788,7 +809,7 @@ public static class StressService
         {
             if (value is null)
             {
-                rows.Add(new PerfRow { Item = item, Value = null, Standard = target, Score = 0, Grade = "—", Note = "无有效数据（不计入评级）" });
+                rows.Add(new PerfRow { Item = item, Value = null, Standard = target, Score = 0, Grade = "—", Note = Loc.T("无有效数据（不计入评级）", "No valid data (not graded)") });
                 return;
             }
             var score = target <= 0
@@ -798,8 +819,8 @@ public static class StressService
             var grade = score >= 120 ? "绿" : score >= 80 ? "黄" : "红";
             var delta = target > 0 ? (value.Value - target) / target * 100 : 0;
             var note = value.Value <= target
-                ? $"达到同类 SLO（≤ {target:0.##}{unit}）"
-                : $"高于同类 SLO {delta:0.#}%（≤ {target:0.##}{unit}）";
+                ? Loc.F("达到同类 SLO（≤ {0:0.##}{1}）", "Meets peer SLO (≤ {0:0.##}{1})", target, unit)
+                : Loc.F("高于同类 SLO {0:0.#}%（≤ {1:0.##}{2}）", "{0:0.#}% above peer SLO (≤ {1:0.##}{2})", delta, target, unit);
             rows.Add(new PerfRow { Item = item, Value = value, Standard = target, Score = score, Grade = grade, Note = note });
         }
 
@@ -811,7 +832,7 @@ public static class StressService
                 rows.Add(new PerfRow
                 {
                     Item = item, Value = null, Standard = target, Score = 0, Grade = "—",
-                    Note = $"样本 {samples} < {minSamples}，分位数不稳定，不判级",
+                    Note = Loc.F("样本 {0} < {1}，分位数不稳定，不判级", "Samples {0} < {1}; percentile unstable, not graded", samples, minSamples),
                 });
                 return;
             }
@@ -822,7 +843,7 @@ public static class StressService
         {
             if (value is null)
             {
-                rows.Add(new PerfRow { Item = item, Value = null, Standard = target, Score = 0, Grade = "—", Note = "无有效数据（不计入评级）" });
+                rows.Add(new PerfRow { Item = item, Value = null, Standard = target, Score = 0, Grade = "—", Note = Loc.T("无有效数据（不计入评级）", "No valid data (not graded)") });
                 return;
             }
             var score = target <= 0 ? 150 : (int)Math.Round(150 * value.Value / Math.Max(0.0001, target));
@@ -830,32 +851,34 @@ public static class StressService
             var grade = score >= 120 ? "绿" : score >= 80 ? "黄" : "红";
             var delta = target > 0 ? (value.Value - target) / target * 100 : 0;
             var note = value.Value >= target
-                ? $"达到同类 SLO（≥ {target:0.##}{unit}）"
-                : $"低于同类 SLO {Math.Abs(delta):0.#}%（≥ {target:0.##}{unit}）";
+                ? Loc.F("达到同类 SLO（≥ {0:0.##}{1}）", "Meets peer SLO (≥ {0:0.##}{1})", target, unit)
+                : Loc.F("低于同类 SLO {0:0.#}%（≥ {1:0.##}{2}）", "{0:0.#}% below peer SLO (≥ {1:0.##}{2})", Math.Abs(delta), target, unit);
             rows.Add(new PerfRow { Item = item, Value = value, Standard = target, Score = score, Grade = grade, Note = note });
         }
 
         // 验收口径：首字 = TTFT（含思考 token），与甲方定义一致
         var acceptance = tier == ModelTier.Acceptance;
-        AddLower(acceptance ? "接口错误率（文本）" : "错误率",
+        AddLower(acceptance
+                ? Loc.T("接口错误率（文本）", "API error rate (text)")
+                : Loc.T("错误率", "Error rate"),
             acceptance ? (summary.ChatTotal > 0 ? summary.ChatApiErrorRate : summary.ApiErrorRate)
                        : (summary.ChatTotal > 0 ? summary.ChatErrorRate : summary.ErrorRate),
             slo.ErrorRate, "%");
         if (acceptance && summary.MmTotal > 0)
-            AddLower("多模态识别错误率", summary.MmErrorRate, slo.ErrorRate, "%");
-        AddLower(acceptance ? "首字 P50" : "首 Token P50", summary.TtftP50, slo.TtftP50, " ms");
-        if (slo.TtftP75 is double p75) AddLowerGated(acceptance ? "首字 P75" : "首 Token P75", summary.TtftP75, p75, " ms", 10);
-        if (slo.TtftP90 is double p90) AddLowerGated(acceptance ? "首字 P90" : "首 Token P90", summary.TtftP90, p90, " ms", 20);
-        AddLowerGated(acceptance ? "首字 P99" : "首 Token P99", summary.TtftP99, slo.TtftP99, " ms", 100);
-        AddLower("每 Token 间隔 P50", summary.TpotP50, slo.TpotP50, " ms");
-        if (slo.TpotP99 is double tpot99) AddLowerGated("每 Token 间隔 P99", summary.TpotP99, tpot99, " ms", 100);
-        if (slo.ItlMaxP99 is double itl99) AddLowerGated("包间延迟 P99", summary.ItlMaxP99, itl99, " ms", 100);
-        AddHigher("解码速度", summary.OutputTps, slo.OutputTps, " tok/s");
-        if (slo.CacheHitMin is double cacheMin) AddHigher("缓存命中率", summary.CacheHitRate, cacheMin, "%");
+            AddLower(Loc.T("多模态识别错误率", "Multimodal recognition error rate"), summary.MmErrorRate, slo.ErrorRate, "%");
+        AddLower(acceptance ? Loc.T("首字 P50", "TTFA P50") : Loc.T("首 Token P50", "TTFT P50"), summary.TtftP50, slo.TtftP50, " ms");
+        if (slo.TtftP75 is double p75) AddLowerGated(acceptance ? Loc.T("首字 P75", "TTFA P75") : Loc.T("首 Token P75", "TTFT P75"), summary.TtftP75, p75, " ms", 10);
+        if (slo.TtftP90 is double p90) AddLowerGated(acceptance ? Loc.T("首字 P90", "TTFA P90") : Loc.T("首 Token P90", "TTFT P90"), summary.TtftP90, p90, " ms", 20);
+        AddLowerGated(acceptance ? Loc.T("首字 P99", "TTFA P99") : Loc.T("首 Token P99", "TTFT P99"), summary.TtftP99, slo.TtftP99, " ms", 100);
+        AddLower(Loc.T("每 Token 间隔 P50", "TPOT P50"), summary.TpotP50, slo.TpotP50, " ms");
+        if (slo.TpotP99 is double tpot99) AddLowerGated(Loc.T("每 Token 间隔 P99", "TPOT P99"), summary.TpotP99, tpot99, " ms", 100);
+        if (slo.ItlMaxP99 is double itl99) AddLowerGated(Loc.T("包间延迟 P99", "Inter-Chunk Latency P99"), summary.ItlMaxP99, itl99, " ms", 100);
+        AddHigher(Loc.T("解码速度", "Decoding speed"), summary.OutputTps, slo.OutputTps, " tok/s");
+        if (slo.CacheHitMin is double cacheMin) AddHigher(Loc.T("缓存命中率", "Cache Hit Rate"), summary.CacheHitRate, cacheMin, "%");
 
         // 官方公布过解码速度的模型，额外给一行“对标官方”的实测/官方比值
         if (official?.DecodeTps is double officialTps && officialTps > 0)
-            AddHigher($"官方解码速度对标（{official.DisplayName}）", summary.OutputTps, officialTps, " tok/s");
+            AddHigher(Loc.F("官方解码速度对标（{0}）", "Official decoding speed benchmark ({0})", official.DisplayName), summary.OutputTps, officialTps, " tok/s");
 
         var red = rows.Count(r => r.Grade == "红");
         var yellow = rows.Count(r => r.Grade == "黄");
@@ -863,6 +886,25 @@ public static class StressService
         var overall = judged == 0 ? "无数据" : red > 0 ? "未通过" : yellow > 0 ? "预警" : "通过";
         return (rows, overall);
     }
+
+    /// <summary>评级逻辑键（绿 / 黄 / 红）的展示文案；键本身保留给逻辑比较。</summary>
+    public static string GradeLabel(string grade) => grade switch
+    {
+        "绿" => Loc.T("绿", "Green"),
+        "黄" => Loc.T("黄", "Yellow"),
+        "红" => Loc.T("红", "Red"),
+        _ => grade,
+    };
+
+    /// <summary>总体结论逻辑键（通过 / 预警 / 未通过 / 无数据）的展示文案；键本身保留给逻辑比较。</summary>
+    public static string OverallLabel(string overall) => overall switch
+    {
+        "通过" => Loc.T("通过", "Pass"),
+        "预警" => Loc.T("预警", "Warning"),
+        "未通过" => Loc.T("未通过", "Fail"),
+        "无数据" => Loc.T("无数据", "No data"),
+        _ => overall,
+    };
 
     /// <summary>把一次压测结果存为历史基线。</summary>
     public static PerfBaseline Capture(StressSummary summary) => new()

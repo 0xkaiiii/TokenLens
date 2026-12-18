@@ -11,14 +11,18 @@ namespace MultimodalTool.Core;
 public static class NetworkDiagnostics
 {
     public sealed record AdapterInfo(
-        string Name, string Description, string Status, IReadOnlyList<string> Subnets, bool IsVpn);
+        string Name, string Description, string Status, IReadOnlyList<string> Subnets, bool IsVpn)
+    {
+        public bool IsConnected { get; init; }
+    }
 
     public sealed record RouteEntry(
         IPAddress Destination, IPAddress Mask, string Gateway, string Interface, int Metric)
     {
         public int PrefixLength => PrefixOf(Mask);
-        public override string ToString() =>
-            $"{Destination}/{PrefixLength} → {(Gateway.Length > 0 ? Gateway : "在链路上")}（{Interface}）";
+        public override string ToString()
+            => Loc.F("{0}/{1} → {2}（{3}）", "{0}/{1} → {2} ({3})",
+                Destination, PrefixLength, Gateway.Length > 0 ? Gateway : Loc.T("在链路上", "on-link"), Interface);
     }
 
     private static readonly Regex VpnPattern = new(
@@ -51,12 +55,15 @@ public static class NetworkDiagnostics
                 }
                 var status = nic.OperationalStatus switch
                 {
-                    OperationalStatus.Up => "已连接",
-                    OperationalStatus.Down => "已断开",
+                    OperationalStatus.Up => Loc.T("已连接", "Connected"),
+                    OperationalStatus.Down => Loc.T("已断开", "Disconnected"),
                     _ => nic.OperationalStatus.ToString(),
                 };
                 list.Add(new AdapterInfo(nic.Name, nic.Description, status, subnets,
-                    IsVpnAdapter(nic.Name, nic.Description)));
+                    IsVpnAdapter(nic.Name, nic.Description))
+                {
+                    IsConnected = nic.OperationalStatus == OperationalStatus.Up,
+                });
             }
         }
         catch

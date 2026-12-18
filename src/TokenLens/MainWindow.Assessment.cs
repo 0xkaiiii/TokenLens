@@ -26,6 +26,10 @@ public partial class MainWindow
     private double _assessmentEstimateSeconds;
     private int _assessmentPlanned;
     private DispatcherTimer? _assessmentTimer;
+    private Func<string>? _assessmentStatusProvider;
+    private Func<string>? _assessmentHeadlineProvider;
+    private bool _assessmentTimingFinished;
+    private TimeSpan _assessmentFinishedElapsed;
 
     /// <summary>评估结果表格的一行（场景维度的容量折算）。</summary>
     public sealed class AssessmentScenarioRow
@@ -41,6 +45,66 @@ public partial class MainWindow
         public string 瓶颈 { get; set; } = "";
     }
 
+    private void SetAssessmentStatus(Func<string> provider)
+    {
+        _assessmentStatusProvider = provider;
+        AssessmentStatusText.Text = provider();
+    }
+
+    private void SetAssessmentStatus(string zh, string en) =>
+        SetAssessmentStatus(() => Loc.T(zh, en));
+
+    private void SetAssessmentHeadline(Func<string>? provider)
+    {
+        _assessmentHeadlineProvider = provider;
+        if (provider is not null) AssessmentHeadlineText.Text = provider();
+    }
+
+    private void SetAssessmentHeadlineText(string text)
+    {
+        _assessmentHeadlineProvider = null;
+        AssessmentHeadlineText.Text = text;
+    }
+
+    private static string AssessmentBucketName(string key) => key switch
+    {
+        "1k" => Loc.T("1K 档", "1K tier"),
+        "8k" => Loc.T("8K 档", "8K tier"),
+        "32k" => Loc.T("32K 档", "32K tier"),
+        "128k" => Loc.T("128K 档", "128K tier"),
+        _ => key,
+    };
+
+    /// <summary>语言切换后刷新代码设置的文案，保留输入、选择与评估结果。</summary>
+    private void RefreshAssessmentLanguage()
+    {
+        if (AssessmentStatusText is null || AssessmentEstimateText is null || AssessmentTimingText is null
+            || AssessmentAdvancedCheck is null || AssessmentAdvancedPanel is null
+            || AssessmentHeadlineText is null || AssessmentConditionText is null
+            || AssessmentScenarioGrid is null)
+            return;
+        AssessmentAdvancedCheck.Content = AssessmentAdvancedPanel.Visibility == Visibility.Visible
+            ? Loc.T("收起高级设置 ▴", "Hide advanced settings ▴")
+            : Loc.T("高级设置 ▾", "Advanced settings ▾");
+        BuildAssessmentScenarioGrid();
+        if (_assessmentStatusProvider is not null)
+            AssessmentStatusText.Text = _assessmentStatusProvider();
+        if (_assessmentHeadlineProvider is not null)
+            AssessmentHeadlineText.Text = _assessmentHeadlineProvider();
+        if (_assessment is not null)
+        {
+            AssessmentConditionText.Text = FormatAssessmentCondition(_assessment);
+            if (AssessmentScenarioGrid.ItemsSource is not null)
+                AssessmentScenarioGrid.ItemsSource = BuildAssessmentRows(_assessment);
+        }
+        UpdateAssessmentEstimate();
+        if (_assessmentTimingFinished)
+            AssessmentTimingText.Text = Loc.F("已结束 · 总用时 {0}", "Finished · Total time {0}",
+                FormatDuration(_assessmentFinishedElapsed));
+        else if (!string.IsNullOrEmpty(AssessmentTimingText.Text))
+            UpdateAssessmentTiming();
+    }
+
     private async void AssessmentGenerate_Click(object sender, RoutedEventArgs e)
     {
         if (_assessmentCts is not null) return;
@@ -53,12 +117,14 @@ public partial class MainWindow
         }
         if (string.IsNullOrWhiteSpace(model))
         {
-            MessageBox.Show(this, "请先拉取并选择模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请先拉取并选择模型", "Please fetch and select a model first"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter the Base URL"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
@@ -70,7 +136,7 @@ public partial class MainWindow
         var includeQuota = AssessmentQuotaCheck.IsChecked == true;
         var targetUsers = Math.Clamp(IntOf(AssessmentTargetUsersBox.Text, 0), 0, 1_000_000);
         const double intensity = 1.0;
-        const string intensityLabel = "自动（轻量 / 日常 / 重度）";
+        var intensityLabel = Loc.T("自动（轻量 / 日常 / 重度）", "Auto (Light / Daily / Heavy)");
         var cacheModeIndex = AssessmentCacheModeBox.SelectedIndex;
         var cacheHitRatePct = Math.Clamp(IntOf(AssessmentCacheHitRateBox.Text, 60), 0, 100);
         var cacheHitRate = cacheModeIndex == 2 ? cacheHitRatePct / 100.0 : 0;
@@ -78,9 +144,9 @@ public partial class MainWindow
         var useBuiltInCache = cacheModeIndex == 0;
         var cacheLabel = cacheModeIndex switch
         {
-            1 => "关闭缓存（冷缓存）",
-            2 => "实测热缓存",
-            _ => "内置场景命中率（默认）",
+            1 => Loc.T("关闭缓存（冷缓存）", "Cache disabled (cold cache)"),
+            2 => Loc.T("实测热缓存", "Measured hot cache"),
+            _ => Loc.T("内置场景命中率（默认）", "Built-in scenario hit rate (default)"),
         };
         var rampFactor = Math.Clamp(double.TryParse(AssessmentRampFactorBox.Text.Trim(), out var rf) ? rf : 1.5, 1.01, 4.0);
         var stopPolicy = AssessmentStopPolicyBox.SelectedIndex switch
@@ -105,22 +171,26 @@ public partial class MainWindow
         if (profile.InputTokens > 8000 || planned > 800)
         {
             var ok = MessageBox.Show(this,
-                $"本次评估将使用「{profile.Name}」（{profile.InputTokens / 1000.0:0.#}K 输入），" +
-                $"并发上限 {maxConcurrency}，预计请求量约 {planned} 个，可能产生较高费用和较长时间。\n是否继续？",
-                "确认能力评估", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+                Loc.F("本次评估将使用「{0}」（{1:0.#}K 输入），并发上限 {2}，预计请求量约 {3} 个，可能产生较高费用和较长时间。\n是否继续？",
+                    "This assessment will use \"{0}\" ({1:0.#}K input) with a concurrency cap of {2} and about {3} requests. It may incur higher costs and take a long time.\nContinue?",
+                    profile.Name, profile.InputTokens / 1000.0, maxConcurrency, planned),
+                Loc.T("确认能力评估", "Confirm Capability Assessment"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
             if (!ok) return;
         }
 
         _assessmentCts = new CancellationTokenSource();
         _assessmentRunStarted = DateTime.Now;
         _assessmentStartedAt = DateTime.Now;
+        _assessmentTimingFinished = false;
+        _assessmentFinishedElapsed = TimeSpan.Zero;
         StartAssessmentTimer();
         _assessment = null;
         AssessmentGenerateButton.IsEnabled = false;
         AssessmentStopButton.IsEnabled = true;
         AssessmentHtmlButton.IsEnabled = AssessmentPdfButton.IsEnabled = AssessmentMdButton.IsEnabled = false;
         AssessmentProgressBar.Value = 0;
-        AssessmentHeadlineText.Text = "评估进行中，请勿关闭程序。";
+        SetAssessmentHeadline(() => Loc.T("评估进行中，请勿关闭程序。", "Assessment in progress. Do not close the application."));
         AssessmentConditionText.Text = "";
         AssessmentScenarioGrid.ItemsSource = null;
         AssessmentEmptyState.Visibility = Visibility.Visible;
@@ -137,15 +207,18 @@ public partial class MainWindow
         {
             var bucketSpecs = new (string Key, string Name, string ProfileKey, bool Enabled)[]
             {
-                ("1k", "1K 档", "standard_1k", AssessmentBucket1kCheck.IsChecked == true),
-                ("8k", "8K 档", "long_8k", AssessmentBucket8kCheck.IsChecked == true),
-                ("32k", "32K 档", "agent_32k_natural", AssessmentBucket32kCheck.IsChecked == true),
-                ("128k", "128K 档", "agent_128k", AssessmentBucket128kCheck.IsChecked == true),
+                ("1k", AssessmentBucketName("1k"), "standard_1k", AssessmentBucket1kCheck.IsChecked == true),
+                ("8k", AssessmentBucketName("8k"), "long_8k", AssessmentBucket8kCheck.IsChecked == true),
+                ("32k", AssessmentBucketName("32k"), "agent_32k_natural", AssessmentBucket32kCheck.IsChecked == true),
+                ("128k", AssessmentBucketName("128k"), "agent_128k", AssessmentBucket128kCheck.IsChecked == true),
             };
             var selectedBuckets = bucketSpecs.Where(b => b.Enabled).ToList();
             if (selectedBuckets.Count == 0)
             {
-                MessageBox.Show(this, "请至少选择一个测试输入档（1K / 8K / 32K / 128K）", "参数错误");
+                MessageBox.Show(this,
+                    Loc.T("请至少选择一个测试输入档（1K / 8K / 32K / 128K）",
+                        "Select at least one input tier (1K / 8K / 32K / 128K)"),
+                    Loc.T("参数错误", "Invalid Parameters"));
                 return;
             }
 
@@ -157,7 +230,8 @@ public partial class MainWindow
                 var bucketProfile = BenchmarkService.Profiles.FirstOrDefault(p => p.Key == spec.ProfileKey)
                                     ?? BenchmarkService.DefaultProfile;
                 var bucketPrompt = BenchmarkService.BuildRunPrompt(bucketProfile, bucketProfile.Task);
-                AssessmentStatusText.Text = $"② 分输入档爬坡：{spec.Name}，1→{maxConcurrency} 路…";
+                SetAssessmentStatus(() => Loc.F("② 分输入档爬坡：{0}，1→{1} 路…",
+                    "② Per-tier ramp: {0}, 1→{1} streams…", AssessmentBucketName(spec.Key), maxConcurrency));
                 UpdateAssessmentTiming();
                 var bucketOptions = new LoadOptions
                 {
@@ -190,7 +264,8 @@ public partial class MainWindow
             var quotaProbeMax = Math.Min(maxConcurrency, 256);
             if (includeQuota)
             {
-                AssessmentStatusText.Text = "③ 配额探测：RPM / TPM / 并发…";
+                SetAssessmentStatus(() => Loc.T("③ 配额探测：RPM / TPM / 并发…",
+                    "③ Quota probing: RPM / TPM / concurrency…"));
                 UpdateAssessmentTiming();
                 var quotaOptions = new QuotaOptions
                 {
@@ -218,7 +293,7 @@ public partial class MainWindow
                 _quotaOutcome = quotaOutcome;
             }
 
-            AssessmentStatusText.Text = "正在生成评估报告…";
+            SetAssessmentStatus(() => Loc.T("正在生成评估报告…", "Generating assessment report…"));
             UpdateAssessmentTiming();
             // 顶层指标取 32K 档（没有就取第一个输入档）；场景容量由各自对应的输入档决定。
             var primaryBucket = bucketResults.FirstOrDefault(b => b.Key == "32k") ?? bucketResults[0];
@@ -232,10 +307,16 @@ public partial class MainWindow
             assessment = assessment with
             {
                 TestConditions = assessment.TestConditions +
-                    $"；分输入档爬坡：{string.Join(" / ", bucketResults.Select(b => b.Name))}" +
-                    $"；每个输入档停止策略 {AssessmentStopPolicyBox.Text}，爬坡倍率 {rampFactor:0.##}" +
-                    $"；缓存口径 {cacheLabel}" +
-                    (includeQuota ? $"；配额并发探测上限 {quotaProbeMax} 路（仅参考）" : ""),
+                    Loc.F("；分输入档爬坡：{0}", "; per-tier ramp: {0}",
+                        string.Join(" / ", bucketResults.Select(b => b.Name))) +
+                    Loc.F("；每个输入档停止策略 {0}，爬坡倍率 {1:0.##}",
+                        "; stop policy per input tier: {0}; ramp factor {1:0.##}",
+                        AssessmentStopPolicyBox.Text, rampFactor) +
+                    Loc.F("；缓存口径 {0}", "; cache mode: {0}", cacheLabel) +
+                    (includeQuota
+                        ? Loc.F("；配额并发探测上限 {0} 路（仅参考）",
+                            "; quota concurrency probe cap {0} streams (reference only)", quotaProbeMax)
+                        : ""),
             };
             _assessment = assessment;
             _assessmentTime = at;
@@ -249,11 +330,16 @@ public partial class MainWindow
 
             Directory.CreateDirectory(ConfigStore.DefaultOutputDir);
             var reportPath = Path.Combine(ConfigStore.DefaultOutputDir,
-                $"模型服务能力评估_{SafeReportName(model)}_{at:yyyyMMdd_HHmmss}.html");
+                AssessmentReportBaseName(model, at, "html"));
             File.WriteAllText(reportPath, ServiceAssessmentReport.Html(assessment), Encoding.UTF8);
-            SaveHistoryEntry("服务能力评估", model, model, gateway, proto, "成功",
-                $"已验证 {assessment.Scenarios?.Count ?? 0} 个场景 · 安全并发 {assessment.SafeConcurrency:0.#} 路" +
-                (assessment.TargetUsers > 0 ? $" · 目标 {assessment.TargetUsers} 人" : ""),
+            SaveHistoryEntry(Loc.T("服务能力评估", "Service Capability Assessment"),
+                model, model, gateway, proto, Loc.T("成功", "Success"),
+                Loc.F("已验证 {0} 个场景 · 安全并发 {1:0.#} 路",
+                    "Verified {0} scenarios · safe concurrency {1:0.#} streams",
+                    assessment.Scenarios?.Count ?? 0, assessment.SafeConcurrency) +
+                (assessment.TargetUsers > 0
+                    ? Loc.F(" · 目标 {0} 人", " · target {0} users", assessment.TargetUsers)
+                    : ""),
                 ServiceAssessmentReport.Html(assessment), assessment);
             _assessmentLastSeconds = (DateTime.Now - _assessmentRunStarted).TotalSeconds;
             _assessmentLastPlanned = allLevels.Sum(r => r.Planned)
@@ -261,18 +347,20 @@ public partial class MainWindow
             StopAssessmentTimer();
             UpdateAssessmentTiming(true);
             UpdateAssessmentEstimate();
-            AssessmentStatusText.Text = $"评估完成，报告已自动保存：{reportPath}";
+            SetAssessmentStatus(() => Loc.F("评估完成，报告已自动保存：{0}",
+                "Assessment complete. Report auto-saved: {0}", reportPath));
         }
         catch (OperationCanceledException)
         {
-            AssessmentStatusText.Text = "评估已停止";
-            AssessmentHeadlineText.Text = "已停止，未生成报告。";
+            SetAssessmentStatus("评估已停止", "Assessment stopped");
+            SetAssessmentHeadline(() => Loc.T("已停止，未生成报告。", "Stopped; no report generated."));
         }
         catch (Exception ex)
         {
-            AssessmentStatusText.Text = "评估失败";
-            AssessmentHeadlineText.Text = ex.Message;
-            MessageBox.Show(this, ex.Message, "评估失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetAssessmentStatus("评估失败", "Assessment failed");
+            SetAssessmentHeadlineText(ex.Message);
+            MessageBox.Show(this, ex.Message, Loc.T("评估失败", "Assessment Failed"),
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -280,7 +368,12 @@ public partial class MainWindow
             AssessmentStopButton.IsEnabled = false;
             StopAssessmentTimer();
             if (_assessmentStartedAt != default)
-                AssessmentTimingText.Text = $"已结束 · 总用时 {FormatDuration(DateTime.Now - _assessmentStartedAt)}";
+            {
+                _assessmentTimingFinished = true;
+                _assessmentFinishedElapsed = DateTime.Now - _assessmentStartedAt;
+                AssessmentTimingText.Text = Loc.F("已结束 · 总用时 {0}", "Finished · Total time {0}",
+                    FormatDuration(_assessmentFinishedElapsed));
+            }
             _assessmentCts?.Dispose();
             _assessmentCts = null;
         }
@@ -359,8 +452,12 @@ public partial class MainWindow
         }
         var eta = DateTime.Now.AddSeconds(Math.Max(0, remaining));
         AssessmentTimingText.Text = finished
-            ? $"总用时 {FormatDuration(elapsed)} · 共 {_assessmentPlanned} 个请求"
-            : $"已用 {FormatDuration(elapsed)} · 进度 {progress:0}% · 预计剩余 {FormatDuration(TimeSpan.FromSeconds(Math.Max(0, remaining)))} · 预计 {eta:HH:mm:ss} 结束";
+            ? Loc.F("总用时 {0} · 共 {1} 个请求", "Total time {0} · {1} requests",
+                FormatDuration(elapsed), _assessmentPlanned)
+            : Loc.F("已用 {0} · 进度 {1:0}% · 预计剩余 {2} · 预计 {3:HH:mm:ss} 结束",
+                "Elapsed {0} · Progress {1:0}% · Remaining {2} · ETA {3:HH:mm:ss}",
+                FormatDuration(elapsed), progress,
+                FormatDuration(TimeSpan.FromSeconds(Math.Max(0, remaining))), eta);
     }
 
     private void UpdateAssessmentEstimate()
@@ -385,8 +482,10 @@ public partial class MainWindow
 
         var low = estimateSeconds * 0.75;
         var high = estimateSeconds * 1.35;
-        static string Duration(double seconds)
-            => seconds < 90 ? $"{seconds:0} 秒" : $"{seconds / 60.0:0.#} 分钟";
+        string Duration(double seconds)
+            => seconds < 90
+                ? Loc.F("{0:0} 秒", "{0:0}s", seconds)
+                : Loc.F("{0:0.#} 分钟", "{0:0.#} min", seconds / 60.0);
         var warnings = new List<string>();
         var targetUsers = Math.Clamp(IntOf(AssessmentTargetUsersBox?.Text, 0), 0, 1_000_000);
         if (targetUsers > 0)
@@ -395,21 +494,30 @@ public partial class MainWindow
                 .Max(s => targetUsers * s.ActiveUserRpm * s.ActiveRatio * s.PeakFactor *
                           s.AvgRequestSeconds / 60.0);
             if (maxTargetConcurrency > maxConcurrency)
-                warnings.Add($"目标 {targetUsers:N0} 人按最紧场景约需 {maxTargetConcurrency:0} 路并发，高于当前上限 {maxConcurrency} 路");
+                warnings.Add(Loc.F("目标 {0:N0} 人按最紧场景约需 {1:0} 路并发，高于当前上限 {2} 路",
+                    "Target {0:N0} users need ~{1:0} concurrent streams for the tightest scenario, above the current cap of {2} streams",
+                    targetUsers, maxTargetConcurrency, maxConcurrency));
         }
         if (AssessmentBucket128kCheck?.IsChecked != true)
-            warnings.Add("未勾选 128K 档，长文档/仓库级场景会标记“未验证”");
+            warnings.Add(Loc.T("未勾选 128K 档，长文档/仓库级场景会标记“未验证”",
+                "128K tier is unchecked; long-document/repository scenarios will be marked \"Unverified\""));
         if (AssessmentBucket1kCheck?.IsChecked != true || AssessmentBucket8kCheck?.IsChecked != true)
-            warnings.Add("1K/8K 档未全选，客服/办公/知识库场景可能未验证");
+            warnings.Add(Loc.T("1K/8K 档未全选，客服/办公/知识库场景可能未验证",
+                "Not all of 1K/8K tiers are checked; support/office/knowledge-base scenarios may be unverified"));
 
         AssessmentEstimateText.Text =
-            $"预计约 {planned} 个请求 · 耗时 {Duration(low)}–{Duration(high)}" +
-            (calibrated ? "（按上次实测校准）" : "（首次为粗估）") +
-            $" · {bucketCount} 个输入档 × 约 {levels.Length} 档" +
+            Loc.F("预计约 {0} 个请求 · 耗时 {1}–{2}", "About {0} requests expected · est. {1}–{2}",
+                planned, Duration(low), Duration(high)) +
+            (calibrated
+                ? Loc.T("（按上次实测校准）", " (calibrated from last run)")
+                : Loc.T("（首次为粗估）", " (initial rough estimate)")) +
+            Loc.F(" · {0} 个输入档 × 约 {1} 档", " · {0} input tiers × ~{1} levels",
+                bucketCount, levels.Length) +
             (warnings.Count > 0 ? " · " + warnings[0] : "");
         AssessmentEstimateText.ToolTip = warnings.Count > 0
             ? string.Join(Environment.NewLine, warnings)
-            : "场景、使用强度和目标人数由报告自动推演。";
+            : Loc.T("场景、使用强度和目标人数由报告自动推演。",
+                "Scenarios, usage intensity, and target user count are derived automatically in the report.");
     }
 
     private void AssessmentAdvanced_Changed(object sender, RoutedEventArgs e)
@@ -417,33 +525,32 @@ public partial class MainWindow
         if (AssessmentAdvancedPanel is null) return;
         var show = AssessmentAdvancedCheck.IsChecked == true;
         AssessmentAdvancedPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        AssessmentAdvancedCheck.Content = show ? "收起高级设置 ▴" : "高级设置 ▾";
+        AssessmentAdvancedCheck.Content = show
+            ? Loc.T("收起高级设置 ▴", "Hide advanced settings ▴")
+            : Loc.T("高级设置 ▾", "Advanced settings ▾");
         UpdateAssessmentEstimate();
     }
 
     private void AssessmentStop_Click(object sender, RoutedEventArgs e)
     {
         _assessmentCts?.Cancel();
-        AssessmentStatusText.Text = "正在停止…";
+        SetAssessmentStatus("正在停止…", "Stopping…");
     }
 
-    private void ApplyAssessment(ServiceAssessment assessment)
+    private static string FormatAssessmentCondition(ServiceAssessment assessment)
     {
-        AssessmentHeadlineText.Text = assessment.Headline;
-        var warning = string.IsNullOrWhiteSpace(assessment.Warning)
-            ? ""
-            : $"{Environment.NewLine}提示：{assessment.Warning}";
-        AssessmentConditionText.Text = assessment.TestConditions + warning;
+        var text = assessment.TestConditions;
+        if (!string.IsNullOrWhiteSpace(assessment.Warning))
+            text += Environment.NewLine + Loc.F("提示：{0}", "Note: {0}", assessment.Warning);
         if (assessment.BottleneckDetail is { } detail)
-            AssessmentConditionText.Text += $" | 瓶颈：{detail.Kind}（{detail.Source}），当前 {detail.CurrentValue} {detail.Unit}，" +
-                                            $"建议提升到 {detail.SuggestedTarget}。";
+            text += Loc.F(" | 瓶颈：{0}（{1}），当前 {2} {3}，建议提升到 {4}。",
+                " | Bottleneck: {0} ({1}); current {2} {3}; recommended target {4}.",
+                detail.Kind, detail.Source, detail.CurrentValue, detail.Unit, detail.SuggestedTarget);
+        return text;
+    }
 
-        BuildAssessmentScenarioGrid();
-        AssessmentEmptyState.Visibility = (assessment.Scenarios?.Count ?? 0) == 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        AssessmentSummaryCard.Visibility = Visibility.Visible;
-        AssessmentScenarioGrid.ItemsSource = (assessment.Scenarios ?? Array.Empty<ScenarioCapacity>())
+    private static List<AssessmentScenarioRow> BuildAssessmentRows(ServiceAssessment assessment)
+        => (assessment.Scenarios ?? Array.Empty<ScenarioCapacity>())
             .Select(s => new AssessmentScenarioRow
             {
                 场景 = s.Scenario?.Name ?? "",
@@ -456,31 +563,50 @@ public partial class MainWindow
                 忙时活跃人数 = FormatCustomers(s.MaxActiveUsers),
                 瓶颈 = string.IsNullOrWhiteSpace(s.BottleneckSource)
                     ? s.Bottleneck ?? ""
-                    : $"{s.Bottleneck}（{s.BottleneckSource}）",
+                    : Loc.F("{0}（{1}）", "{0} ({1})", s.Bottleneck ?? "", s.BottleneckSource),
             })
             .ToList();
+
+    private void ApplyAssessment(ServiceAssessment assessment)
+    {
+        AssessmentHeadlineText.Text = assessment.Headline;
+        _assessmentHeadlineProvider = null;
+        AssessmentConditionText.Text = FormatAssessmentCondition(assessment);
+
+        BuildAssessmentScenarioGrid();
+        AssessmentEmptyState.Visibility = (assessment.Scenarios?.Count ?? 0) == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        AssessmentSummaryCard.Visibility = Visibility.Visible;
+        AssessmentScenarioGrid.ItemsSource = BuildAssessmentRows(assessment);
     }
+
+    private static string AssessmentReportBaseName(string model, DateTime time, string extension)
+        => $"{Loc.T("模型服务能力评估", "Model_Service_Capability_Assessment")}_{SafeReportName(model)}_{time:yyyyMMdd_HHmmss}.{extension}";
 
     private void AssessmentExportHtml_Click(object sender, RoutedEventArgs e)
     {
         if (_assessment is null)
         {
-            MessageBox.Show(this, "请先生成一次能力评估", "暂无评估结果",
+            MessageBox.Show(this, Loc.T("请先生成一次能力评估", "Please run an assessment first"),
+                Loc.T("暂无评估结果", "No Assessment Results"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var path = Save(this, "导出能力评估报告", "HTML 文件|*.html|所有文件|*.*",
-            $"模型服务能力评估_{SafeReportName(_assessmentModel)}_{_assessmentTime:yyyyMMdd_HHmmss}.html");
+        var path = Save(this, Loc.T("导出能力评估报告", "Export Capability Assessment Report"),
+            Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"),
+            AssessmentReportBaseName(_assessmentModel, _assessmentTime, "html"));
         if (string.IsNullOrWhiteSpace(path)) return;
         try
         {
             File.WriteAllText(path, ServiceAssessmentReport.Html(_assessment), Encoding.UTF8);
-            AssessmentStatusText.Text = $"HTML 报告已保存：{path}";
+            SetAssessmentStatus(() => Loc.F("HTML 报告已保存：{0}", "HTML report saved: {0}", path));
         }
         catch (Exception ex)
         {
-            AssessmentStatusText.Text = "HTML 报告导出失败";
-            MessageBox.Show(this, ex.Message, "导出失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetAssessmentStatus("HTML 报告导出失败", "Failed to export HTML report");
+            MessageBox.Show(this, ex.Message, Loc.T("导出失败", "Export Failed"),
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -488,7 +614,8 @@ public partial class MainWindow
     {
         if (_assessment is null)
         {
-            MessageBox.Show(this, "请先生成一次能力评估", "暂无评估结果",
+            MessageBox.Show(this, Loc.T("请先生成一次能力评估", "Please run an assessment first"),
+                Loc.T("暂无评估结果", "No Assessment Results"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -496,8 +623,8 @@ public partial class MainWindow
         try
         {
             await PdfExporter.ExportAsync(this, ServiceAssessmentReport.Html(_assessment),
-                $"模型服务能力评估_{SafeReportName(_assessmentModel)}_{_assessmentTime:yyyyMMdd_HHmmss}.pdf",
-                msg => AssessmentStatusText.Text = msg);
+                AssessmentReportBaseName(_assessmentModel, _assessmentTime, "pdf"),
+                msg => SetAssessmentStatus(() => msg));
         }
         finally
         {
@@ -509,22 +636,25 @@ public partial class MainWindow
     {
         if (_assessment is null)
         {
-            MessageBox.Show(this, "请先生成一次能力评估", "暂无评估结果",
+            MessageBox.Show(this, Loc.T("请先生成一次能力评估", "Please run an assessment first"),
+                Loc.T("暂无评估结果", "No Assessment Results"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var path = Save(this, "导出能力评估报告", "Markdown 文件|*.md|所有文件|*.*",
-            $"模型服务能力评估_{SafeReportName(_assessmentModel)}_{_assessmentTime:yyyyMMdd_HHmmss}.md");
+        var path = Save(this, Loc.T("导出能力评估报告", "Export Capability Assessment Report"),
+            Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"),
+            AssessmentReportBaseName(_assessmentModel, _assessmentTime, "md"));
         if (string.IsNullOrWhiteSpace(path)) return;
         try
         {
             File.WriteAllText(path, ServiceAssessmentReport.Markdown(_assessment), Encoding.UTF8);
-            AssessmentStatusText.Text = $"Markdown 报告已保存：{path}";
+            SetAssessmentStatus(() => Loc.F("Markdown 报告已保存：{0}", "Markdown report saved: {0}", path));
         }
         catch (Exception ex)
         {
-            AssessmentStatusText.Text = "Markdown 报告导出失败";
-            MessageBox.Show(this, ex.Message, "导出失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetAssessmentStatus("Markdown 报告导出失败", "Failed to export Markdown report");
+            MessageBox.Show(this, ex.Message, Loc.T("导出失败", "Export Failed"),
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -544,22 +674,40 @@ public partial class MainWindow
             envelope.RecommendedConcurrency);
     }
 
+    private static IReadOnlyList<(string Header, string Prop, double Width, string Tip)> AssessmentScenarioColumns() => new[]
+    {
+        (Loc.T("场景", "Scenario"), "场景", 120.0,
+            Loc.T("人员业务场景画像。", "Persona for the business scenario.")),
+        (Loc.T("活跃人均 RPM", "Active User RPM"), "活跃人均", 105.0,
+            Loc.T("活跃用户每分钟发起的请求数；注册用户还要乘以忙时活跃比例。",
+                "Requests per minute initiated by an active user; registered users are scaled by the peak-hour active ratio.")),
+        ("α / β", "活跃比例", 90.0,
+            Loc.T("忙时活跃比例 α / 峰值系数 β；办公人员不会所有时刻同时发请求。",
+                "Peak-hour active ratio α / peak factor β; office users do not send requests all at once.")),
+        (Loc.T("输入 / 输出", "Input / Output"), "输入输出", 150.0,
+            Loc.T("该场景单次请求的平均输入 / 输出 token 数。",
+                "Average input / output tokens per request for this scenario.")),
+        (Loc.T("请求时长", "Request Duration"), "请求时长", 90.0,
+            Loc.T("单次请求平均占用时长。", "Average duration of a single request.")),
+        (Loc.T("每注册用户并发", "Concurrency per Registered User"), "每注册用户并发", 120.0,
+            Loc.T("每个注册用户在峰值时占用的并发流数量。",
+                "Concurrent streams occupied per registered user at peak.")),
+        (Loc.T("可服务注册人数", "Supported Registered Users"), "可服务注册人数", 120.0,
+            Loc.T("按五项上限（RPM/TPM/并发/prefill/decode）取最小后，可服务的注册人数。",
+                "Registered users supported after taking the minimum across the five limits (RPM/TPM/concurrency/prefill/decode).")),
+        (Loc.T("忙时活跃人数", "Peak Active Users"), "忙时活跃人数", 110.0,
+            Loc.T("可服务注册人数 × 忙时活跃比例 α。",
+                "Supported registered users × peak-hour active ratio α.")),
+        (Loc.T("瓶颈", "Bottleneck"), "瓶颈", 190.0,
+            Loc.T("限制该场景容量的主要资源，以及是合同配额还是实测服务能力。",
+                "Primary resource limiting capacity in this scenario, and whether it is a contract quota or measured service capability.")),
+    };
+
     /// <summary>列由代码创建；若 XAML 已定义列则沿用，避免重复。</summary>
     private void BuildAssessmentScenarioGrid()
     {
-        if (AssessmentScenarioGrid.Columns.Count > 0) return;
-        foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
-        {
-            ("场景", "场景", 120, "人员业务场景画像。"),
-            ("活跃人均 RPM", "活跃人均", 105, "活跃用户每分钟发起的请求数；注册用户还要乘以忙时活跃比例。"),
-            ("α / β", "活跃比例", 90, "忙时活跃比例 α / 峰值系数 β；办公人员不会所有时刻同时发请求。"),
-            ("输入 / 输出", "输入输出", 150, "该场景单次请求的平均输入 / 输出 token 数。"),
-            ("请求时长", "请求时长", 90, "单次请求平均占用时长。"),
-            ("每注册用户并发", "每注册用户并发", 120, "每个注册用户在峰值时占用的并发流数量。"),
-            ("可服务注册人数", "可服务注册人数", 120, "按五项上限（RPM/TPM/并发/prefill/decode）取最小后，可服务的注册人数。"),
-            ("忙时活跃人数", "忙时活跃人数", 110, "可服务注册人数 × 忙时活跃比例 α。"),
-            ("瓶颈", "瓶颈", 190, "限制该场景容量的主要资源，以及是合同配额还是实测服务能力。"),
-        })
+        AssessmentScenarioGrid.Columns.Clear();
+        foreach (var (header, prop, width, tip) in AssessmentScenarioColumns())
         {
             AssessmentScenarioGrid.Columns.Add(new DataGridTextColumn
             {
@@ -577,7 +725,7 @@ public partial class MainWindow
         var invalid = Path.GetInvalidFileNameChars();
         var cleaned = new string((name ?? "").Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
         if (cleaned.Length > 48) cleaned = cleaned[..48];
-        return string.IsNullOrWhiteSpace(cleaned) ? "模型" : cleaned;
+        return string.IsNullOrWhiteSpace(cleaned) ? Loc.T("模型", "Model") : cleaned;
     }
 
     private static AssessmentBucket BuildBucketResult(

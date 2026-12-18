@@ -21,7 +21,7 @@ public sealed class ScenarioItem : INotifyPropertyChanged
     private bool _isSelected = true;
     public required StressScenario Scenario { get; init; }
     public string Name => Scenario.Name;
-    public string Group => Scenario.Group;
+    public string Group => StressService.GroupLabel(Scenario);
     public string Description => Scenario.Description;
     public bool IsSelected
     {

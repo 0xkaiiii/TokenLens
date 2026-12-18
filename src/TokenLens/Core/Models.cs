@@ -44,6 +44,8 @@ public sealed class ApiConfig
     public string GenOutDir { get; set; } = "";
     /// <summary>界面主题：system（跟随系统）/ light / dark。</summary>
     public string Theme { get; set; } = "system";
+    /// <summary>界面与报告语言：system（跟随系统）/ zh / en。</summary>
+    public string Language { get; set; } = "system";
     /// <summary>按「端点|模型」保存的压测历史基线，用于回归判断。</summary>
     public Dictionary<string, PerfBaseline> PerfBaselines { get; set; } = new();
     /// <summary>填写过的 Base URL 历史（最近在前，最多 10 条）。</summary>

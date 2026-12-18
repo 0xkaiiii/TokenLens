@@ -9,20 +9,20 @@ namespace MultimodalTool.Core;
 /// </summary>
 public static class ServiceAssessmentService
 {
-    private static readonly IReadOnlyList<CustomerScenario> Defaults = new CustomerScenario[]
+    private static IReadOnlyList<CustomerScenario> BuildDefaults() => new CustomerScenario[]
     {
         // 输入/输出 token、请求时长、活跃人均 RPM、忙时活跃比例、峰值系数、目标单路速度
-        new("chat", "轻量客服", 1000, 500, 10, 2.0, 0.9, 1.5, 12, 0.30),
-        new("office", "办公助手", 8000, 1000, 30, 0.5, 0.4, 1.5, 12, 0.50),
-        new("rag", "知识库问答", 16000, 800, 20, 0.5, 0.4, 1.5, 12, 0.60),
-        new("coding", "编码助手", 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 30, 0.60),
-        new("agent", "通用 Agent", 32000, 2000, 120, 0.2, 0.5, 1.5, 15, 0.50),
-        new("longdoc", "长文档审阅", 64000, 2000, 120, 0.1, 0.3, 1.5, 10, 0.30),
-        new("repo", "仓库级编码", 128000, 4000, 300, 0.1, 0.2, 1.5, 10, 0.40),
+        new("chat", Loc.T("轻量客服", "Lightweight Support"), 1000, 500, 10, 2.0, 0.9, 1.5, 12, 0.30),
+        new("office", Loc.T("办公助手", "Office Assistant"), 8000, 1000, 30, 0.5, 0.4, 1.5, 12, 0.50),
+        new("rag", Loc.T("知识库问答", "Knowledge Base Q&A"), 16000, 800, 20, 0.5, 0.4, 1.5, 12, 0.60),
+        new("coding", Loc.T("编码助手", "Coding Assistant"), 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 30, 0.60),
+        new("agent", Loc.T("通用 Agent", "General Agent"), 32000, 2000, 120, 0.2, 0.5, 1.5, 15, 0.50),
+        new("longdoc", Loc.T("长文档审阅", "Long-Document Review"), 64000, 2000, 120, 0.1, 0.3, 1.5, 10, 0.30),
+        new("repo", Loc.T("仓库级编码", "Repo-Level Coding"), 128000, 4000, 300, 0.1, 0.2, 1.5, 10, 0.40),
     };
 
     /// <summary>内置七套人员场景画像。</summary>
-    public static IReadOnlyList<CustomerScenario> DefaultScenarios => Defaults;
+    public static IReadOnlyList<CustomerScenario> DefaultScenarios => BuildDefaults();
 
     public static ServiceAssessment Build(
         string endpoint, string model, string protocol, DateTime at,
@@ -47,6 +47,8 @@ public static class ServiceAssessmentService
         IReadOnlyList<AssessmentBucket>? buckets = null,
         bool useBuiltInCache = true)
     {
+        if (cacheMode == "冷缓存（随机 nonce）")
+            cacheMode = Loc.T("冷缓存（随机 nonce）", "Cold cache (random nonce)");
         var list = (levels ?? Array.Empty<LevelResult>())
             .Where(l => l is not null)
             .ToList();
@@ -141,9 +143,11 @@ public static class ServiceAssessmentService
         var concurrencyLimit = contractConcurrencyValue is double ccl
             ? (safeConcurrency > 0 ? Math.Min(ccl, safeConcurrency) : ccl)
             : safeConcurrency;
-        var rpmSource = contractRpmValue > 0 ? "合同 RPM" : "实测 RPM";
-        var tpmSource = contractTpmValue is not null ? "合同 TPM" : "实测 TPM";
-        var concSource = contractConcurrencyValue is not null ? "合同/实测并发" : "实测安全并发";
+        var rpmSource = contractRpmValue > 0 ? Loc.T("合同 RPM", "Contract RPM") : Loc.T("实测 RPM", "Measured RPM");
+        var tpmSource = contractTpmValue is not null ? Loc.T("合同 TPM", "Contract TPM") : Loc.T("实测 TPM", "Measured TPM");
+        var concSource = contractConcurrencyValue is not null
+            ? Loc.T("合同/实测并发", "Contract/Measured Concurrency")
+            : Loc.T("实测安全并发", "Measured safe concurrency");
 
         // 分相能力按“安全并发 × 单请求 token ÷ 分相时长”估算；不再用配额探测的 Input/Output TPM 压。
         // 输入 token 太少说明本次压测没有真正跑到 prefill，不能拿它当 32K/64K 场景的 prefill 上限。
@@ -197,9 +201,12 @@ public static class ServiceAssessmentService
                 var h = Math.Clamp(s.CacheHitRate, 0, 1);
                 bp = prefill / ((1 - h) + h * readCost);
             }
-            var source = bucket is not null ? bucket.Name : (hasBuckets ? "未验证" : rpmSource);
+            var source = bucket is not null ? bucket.Name : (hasBuckets ? Loc.T("未验证", "Unverified") : rpmSource);
+            var concSourceForScenario = bucket is not null
+                ? Loc.F("{0} 并发", "{0} concurrency", bucket.Name)
+                : (hasBuckets ? Loc.T("未验证", "Unverified") : concSource);
             return FoldScenario(s, br, bt, bc, bp, bd, factor, target, measuredOutputTps, measuredAvgInput,
-                source, source, bucket is not null ? $"{bucket.Name} 并发" : (hasBuckets ? "未验证" : concSource));
+                source, source, concSourceForScenario);
         }
 
         var capacities = resolvedScenarios.Select(s => CapFor(s, intensityFactor)).ToList();
@@ -207,9 +214,9 @@ public static class ServiceAssessmentService
         // 自动推演三档使用强度，报告不再让用户单独选一个全局强度。
         var bands = new (string Label, double Factor)[]
         {
-            ("轻量 0.6×", 0.6),
-            ("日常 1.0×", 1.0),
-            ("重度 2.0×", 2.0),
+            (Loc.T("轻量 0.6×", "Light 0.6×"), 0.6),
+            (Loc.T("日常 1.0×", "Daily 1.0×"), 1.0),
+            (Loc.T("重度 2.0×", "Heavy 2.0×"), 2.0),
         };
         var scenarioBands = bands.Select(b => new ScenarioBand(
             b.Label, b.Factor,
@@ -246,20 +253,30 @@ public static class ServiceAssessmentService
             measuredConcurrency, prefillCapacity, decodeCapacity,
             avgInputTokens, avgOutputTokens, cacheMode, demandRatio, capacityRatio);
 
-        var testConditions = BuildTestConditions(list, quota, target, intensityLabel);
+        var intensityText = string.IsNullOrWhiteSpace(intensityLabel) || intensityLabel == "日常"
+            ? Loc.T("日常", "Daily")
+            : intensityLabel;
+        var testConditions = BuildTestConditions(list, quota, target, intensityText);
         var warning = BuildWarning(list, selected, measuredAvgInput);
         if (measuredAvgInput > 0 && resolvedScenarios.Any(s => s.InputTokens > measuredAvgInput * 2))
         {
             var maxScenarioInput = resolvedScenarios.Max(s => s.InputTokens);
-            var note = $"本次压测平均输入约 {measuredAvgInput:0} token，小于部分场景（最高 {maxScenarioInput:0}），" +
-                       "这些场景的 prefill 未匹配、未用于折算；建议用对应输入负载复测";
-            warning = string.IsNullOrWhiteSpace(warning) ? note : warning + "；" + note;
+            var note = Loc.F(
+                "本次压测平均输入约 {0:0} token，小于部分场景（最高 {1:0}），" +
+                "这些场景的 prefill 未匹配、未用于折算；建议用对应输入负载复测",
+                "Average input in this load test is about {0:0} tokens, smaller than some scenarios (max {1:0}); " +
+                "prefill for those scenarios is unmatched and excluded from the conversion; re-test with the matching input load",
+                measuredAvgInput, maxScenarioInput);
+            warning = string.IsNullOrWhiteSpace(warning) ? note : warning + Loc.T("；", "; ") + note;
         }
         if (inputTokensEstimated)
         {
             var reported = selected?.AvgInputTokens ?? 0;
-            var note = $"供应商返回平均输入仅 {reported:0.#} token，已按本次负载约 {expectedInputTokens} token 估算 prefill/TPM";
-            warning = string.IsNullOrWhiteSpace(warning) ? note : warning + "；" + note;
+            var note = Loc.F(
+                "供应商返回平均输入仅 {0:0.#} token，已按本次负载约 {1} token 估算 prefill/TPM",
+                "The provider reported an average input of only {0:0.#} tokens; prefill/TPM was estimated using the load's ~{1} tokens",
+                reported, expectedInputTokens);
+            warning = string.IsNullOrWhiteSpace(warning) ? note : warning + Loc.T("；", "; ") + note;
         }
 
         return new ServiceAssessment(
@@ -273,7 +290,7 @@ public static class ServiceAssessmentService
             LevelSnapshots: snapshots,
             TargetUsers: target,
             PrimaryScenario: primaryKey ?? "",
-            UsageIntensity: intensityLabel ?? "日常",
+            UsageIntensity: intensityText,
             UsageIntensityFactor: intensityFactor,
             TestLoadName: testLoadName ?? "",
             TestInputTokens: testInputTokens > 0 ? testInputTokens : expectedInputTokens,
@@ -389,7 +406,7 @@ public static class ServiceAssessmentService
                 AvgInflight: level.AvgInflight,
                 TpsChangePct: change,
                 Verdict: level.Verdict ?? "",
-                Health: HealthOf(level),
+                Health: HealthLabel(HealthKey(level)),
                 ErrorSummary: level.ErrorSummary ?? "",
                 Strict: level.Strict,
                 TtftSloMs: level.TtftSloMs,
@@ -399,7 +416,7 @@ public static class ServiceAssessmentService
         return list;
     }
 
-    private static string HealthOf(LevelResult level)
+    private static string HealthKey(LevelResult level)
     {
         if (level.Planned <= 0) return "无样本";
         if (level.Success <= 0) return "全部失败";
@@ -408,16 +425,46 @@ public static class ServiceAssessmentService
         return "健康";
     }
 
+    private static string HealthLabel(string key) => key switch
+    {
+        "无样本" => Loc.T("无样本", "No samples"),
+        "全部失败" => Loc.T("全部失败", "All failed"),
+        "触发限流" => Loc.T("触发限流", "Rate-limited"),
+        "成功率不足" => Loc.T("成功率不足", "Success rate too low"),
+        "健康" => Loc.T("健康", "Healthy"),
+        _ => key,
+    };
+
+    /// <summary>瓶颈展示名；内部用中文键参与判定，展示时再按当前语言映射。</summary>
+    private static string BottleneckLabel(string key) => key switch
+    {
+        "并发" => Loc.T("并发", "Concurrency"),
+        "prefill 输入" => Loc.T("prefill 输入", "Prefill Input"),
+        "解码 输出" => Loc.T("解码 输出", "Decode Output"),
+        "数据不足" => Loc.T("数据不足", "Insufficient data"),
+        _ => key,
+    };
+
+    private static string BottleneckKey(string display)
+    {
+        if (display == BottleneckLabel("并发")) return "并发";
+        if (display == BottleneckLabel("prefill 输入")) return "prefill 输入";
+        if (display == BottleneckLabel("解码 输出")) return "解码 输出";
+        if (display == BottleneckLabel("数据不足")) return "数据不足";
+        return display;
+    }
+
     /// <summary>解释安全并发由哪一项约束决定，避免把“规划余量”误读成“实测上限”。</summary>
     private static string BuildSafeConcurrencyBasis(
         LevelResult? selected, IReadOnlyList<AssessmentLevelSnapshot> snapshots,
         double factor, double safeConcurrency)
     {
         if (selected is null)
-            return "本次没有可用档位，无法给出安全并发。";
+            return Loc.T("本次没有可用档位，无法给出安全并发。", "No usable levels in this run; safe concurrency cannot be determined.");
 
+        var healthyLabel = HealthLabel("健康");
         var healthy = snapshots
-            .Where(s => s.Health == "健康")
+            .Where(s => s.Health == healthyLabel)
             .OrderByDescending(s => s.Concurrency)
             .FirstOrDefault();
         var highestTested = snapshots.Count > 0
@@ -426,21 +473,33 @@ public static class ServiceAssessmentService
         var perfSafe = (healthy?.Concurrency ?? 0) * factor;
         var parts = new List<string>
         {
-            $"实测健康档 {healthy?.Concurrency ?? 0:0.#} 路 × 安全系数 {factor:0.0} = {perfSafe:0.#} 路",
+            Loc.F(
+                "实测健康档 {0:0.#} 路 × 安全系数 {1:0.0} = {2:0.#} 路",
+                "Measured healthy level {0:0.#} streams × safety factor {1:0.0} = {2:0.#} streams",
+                healthy?.Concurrency ?? 0, factor, perfSafe),
         };
 
-        var unhealthy = snapshots.Where(s => s.Health != "健康").ToList();
+        var unhealthy = snapshots.Where(s => s.Health != healthyLabel).ToList();
         if (unhealthy.Count > 0)
-            parts.Add("未计入健康档：" + string.Join("、", unhealthy.Select(s =>
-                $"{s.Concurrency:0.#} 路（{s.Health}{(string.IsNullOrWhiteSpace(s.ErrorSummary) ? "" : "，" + s.ErrorSummary)}）")));
+            parts.Add(Loc.T("未计入健康档：", "Excluded from healthy levels: ") + string.Join(Loc.T("、", "; "), unhealthy.Select(s =>
+                Loc.F("{0:0.#} 路（{1}{2}）", "{0:0.#} streams ({1}{2})",
+                    s.Concurrency, s.Health,
+                    string.IsNullOrWhiteSpace(s.ErrorSummary) ? "" : Loc.T("，", ", ") + s.ErrorSummary))));
 
         if (healthy is not null && highestTested > healthy.Concurrency)
-            parts.Add($"更高于 {healthy.Concurrency:0.#} 路的档位未通过健康判定，所以安全并发停在这里");
+            parts.Add(Loc.F(
+                "更高于 {0:0.#} 路的档位未通过健康判定，所以安全并发停在这里",
+                "Levels above {0:0.#} streams did not pass the health check, so safe concurrency stops here",
+                healthy.Concurrency));
         else
-            parts.Add("本次已测到最高档仍未出现限流或成功率跌破 99%，安全并发是再打折扣的规划值，不是限流阈值");
+            parts.Add(Loc.T(
+                "本次已测到最高档仍未出现限流或成功率跌破 99%，安全并发是再打折扣的规划值，不是限流阈值",
+                "Even the highest tested level had no throttling and kept success rate at or above 99%; safe concurrency is a discounted planning value, not the rate-limit threshold"));
 
-        parts.Add("分输入档模式下按对应输入档的最后健康档折算，不再用合同 RPM/TPM 限制容量");
-        return string.Join("；", parts) + "。";
+        parts.Add(Loc.T(
+            "分输入档模式下按对应输入档的最后健康档折算，不再用合同 RPM/TPM 限制容量",
+            "In per-input-tier mode, conversion uses the last healthy level of the matching input tier and no longer caps capacity by contract RPM/TPM"));
+        return string.Join(Loc.T("；", "; "), parts) + Loc.T("。", ".");
     }
 
     private static double ConcurrencyKey(LevelResult level)
@@ -506,8 +565,9 @@ public static class ServiceAssessmentService
         caps.Add(("TPM", tpmLimit is double tpm ? Cap(tpm, reqTpm) : double.PositiveInfinity, tpmSource));
         caps.Add(("并发", Cap(effectiveConcurrency, reqConcurrency), concSource));
         caps.Add(("prefill 输入", prefillMatched && prefillLimit is double pc ? Cap(pc, reqInputTps) : double.PositiveInfinity,
-            prefillMatched ? "实测 prefill" : ""));
-        caps.Add(("解码 输出", decodeLimit is double dc ? Cap(dc, reqOutputTps) : double.PositiveInfinity, "实测 decode"));
+            prefillMatched ? Loc.T("实测 prefill", "Measured prefill") : ""));
+        caps.Add(("解码 输出", decodeLimit is double dc ? Cap(dc, reqOutputTps) : double.PositiveInfinity,
+            Loc.T("实测 decode", "Measured decode")));
 
         string bottleneck = "数据不足";
         string bottleneckSource = "";
@@ -534,7 +594,7 @@ public static class ServiceAssessmentService
             throughputUsers = throughput / targetTps / alpha;
 
         return new ScenarioCapacity(
-            s, maxRegistered, maxActive, bottleneck, bottleneckSource, prefillMatched,
+            s, maxRegistered, maxActive, BottleneckLabel(bottleneck), bottleneckSource, prefillMatched,
             reqRpm, reqTpm, reqConcurrency,
             target, targetRpm, targetTpm, targetConcurrency, targetInputTps, targetOutputTps,
             throughputUsers);
@@ -544,19 +604,20 @@ public static class ServiceAssessmentService
         ScenarioCapacity? primary, LevelResult? selected,
         double? measuredInputTps, double? measuredOutputTps)
     {
-        if (primary is null || selected is null || primary.Bottleneck == "数据不足")
-            return ("数据不足", "数据不足");
+        var kind = primary is null ? "数据不足" : BottleneckKey(primary.Bottleneck);
+        if (primary is null || selected is null || kind == "数据不足")
+            return (Loc.T("数据不足", "Insufficient data"), Loc.T("数据不足", "Insufficient data"));
 
-        switch (primary.Bottleneck)
+        switch (kind)
         {
             case "并发":
-                return ("并发偏紧", "并发");
+                return (Loc.T("并发偏紧", "Concurrency is tight"), Loc.T("并发", "Concurrency"));
             case "RPM":
-                return ("配额偏紧", "配额");
+                return (Loc.T("配额偏紧", "Quota is tight"), Loc.T("配额", "Quota"));
             case "prefill 输入":
-                return ("prefill 偏紧", "prefill");
+                return (Loc.T("prefill 偏紧", "Prefill is tight"), "prefill");
             case "解码 输出":
-                return ("解码偏紧", "解码");
+                return (Loc.T("解码偏紧", "Decode is tight"), Loc.T("解码", "Decode"));
             case "TPM":
             {
                 bool prefill;
@@ -572,10 +633,12 @@ public static class ServiceAssessmentService
                 {
                     prefill = Sanitize(primary.Scenario.InputTokens) >= Sanitize(primary.Scenario.OutputTokens);
                 }
-                return prefill ? ("prefill 偏紧", "prefill") : ("解码偏紧", "解码");
+                return prefill
+                    ? (Loc.T("prefill 偏紧", "Prefill is tight"), "prefill")
+                    : (Loc.T("解码偏紧", "Decode is tight"), Loc.T("解码", "Decode"));
             }
             default:
-                return ("数据不足", "数据不足");
+                return (Loc.T("数据不足", "Insufficient data"), Loc.T("数据不足", "Insufficient data"));
         }
     }
 
@@ -583,7 +646,8 @@ public static class ServiceAssessmentService
     {
         var verified = capacities.Where(c => c.MaxRegisteredUsers > 0).ToList();
         if (verified.Count == 0)
-            return "当前压测数据不足，暂无法给出可服务人数估算。";
+            return Loc.T("当前压测数据不足，暂无法给出可服务人数估算。",
+                "The current load-test data is insufficient to estimate serviceable users.");
         static string People(double value) => value > 0 && value < 1 ? "<1" : value.ToString("N0", CultureInfo.InvariantCulture);
         var ordered = verified.OrderBy(c => c.MaxRegisteredUsers).ToList();
         var worst = ordered[0];
@@ -591,17 +655,28 @@ public static class ServiceAssessmentService
         var max = ordered[^1].MaxRegisteredUsers;
         var range = Math.Abs(max - min) < 0.5 ? People(max) : $"{People(min)}–{People(max)}";
         var unverified = capacities.Count - verified.Count;
-        var text = $"日常强度下，已验证的 {verified.Count} 个场景可服务约 {range} 名注册用户；" +
-                   $"最紧的是 {worst.Scenario.Name}（{shortBottleneck}）。" +
-                   (unverified > 0 ? $" 另有 {unverified} 个场景未验证，需对应输入档补测。" : "");
+        var text = Loc.F(
+            "日常强度下，已验证的 {0} 个场景可服务约 {1} 名注册用户；最紧的是 {2}（{3}）。",
+            "At daily intensity, the {0} verified scenarios can serve about {1} registered users; the tightest is {2} ({3}).",
+            verified.Count, range, worst.Scenario.Name, shortBottleneck);
+        if (unverified > 0)
+            text += unverified == 1
+                ? Loc.T(" 另有 1 个场景未验证，需对应输入档补测。",
+                    " 1 additional scenario is unverified and requires re-testing with the matching input tier.")
+                : Loc.F(" 另有 {0} 个场景未验证，需对应输入档补测。",
+                    " {0} additional scenarios are unverified and require re-testing with the matching input tier.",
+                    unverified);
         if (target > 0)
         {
             var enough = capacities.Count(c => c.MaxRegisteredUsers >= target * 0.95);
-            text += $" 目标 {target.ToString("N0", CultureInfo.InvariantCulture)} 人：{enough}/{capacities.Count} 个场景满足。";
+            text += Loc.F(" 目标 {0} 人：{1}/{2} 个场景满足。",
+                " Target {0} users: {1}/{2} scenarios meet it.",
+                target.ToString("N0", CultureInfo.InvariantCulture), enough, capacities.Count);
         }
         else
         {
-            text += " 报告另给 100 / 500 / 1000 / 2000 人的达标表。";
+            text += Loc.T(" 报告另给 100 / 500 / 1000 / 2000 人的达标表。",
+                " The report also provides target tables for 100 / 500 / 1000 / 2000 users.");
         }
         return text;
     }
@@ -611,8 +686,10 @@ public static class ServiceAssessmentService
         double? prefillLimit, double? decodeLimit)
     {
         if (primary is null) return null;
-        var kind = primary.Bottleneck;
-        var source = string.IsNullOrWhiteSpace(primary.BottleneckSource) ? "实测能力" : primary.BottleneckSource;
+        var kind = BottleneckKey(primary.Bottleneck);
+        var source = string.IsNullOrWhiteSpace(primary.BottleneckSource)
+            ? Loc.T("实测能力", "Measured capacity")
+            : primary.BottleneckSource;
         var target = primary.TargetUsers > 0 ? primary.TargetUsers : 1000;
         var targetActive = target * Math.Clamp(primary.Scenario.ActiveRatio, 0.01, 1.0);
         var targetRpm = primary.RequiredRpmPerRegistered * target;
@@ -620,40 +697,57 @@ public static class ServiceAssessmentService
         var targetConcurrency = primary.RequiredConcurrencyPerRegistered * target;
         var targetInput = targetRpm * primary.Scenario.InputTokens / 60.0;
         var targetOutput = targetRpm * primary.Scenario.OutputTokens / 60.0;
-        var effect = $"以 {target.ToString("N0", CultureInfo.InvariantCulture)} 名注册用户为参考" +
-                     $"（忙时活跃约 {targetActive.ToString("N0", CultureInfo.InvariantCulture)} 名）需要 " +
-                     $"{targetRpm:0} RPM、{targetConcurrency:0.#} 路并发、" +
-                     $"{targetInput:0} 输入 tok/s、{targetOutput:0} 输出 tok/s；" +
-                     $"当前可服务约 {primary.MaxRegisteredUsers:0.#} 名注册 / {primary.MaxActiveUsers:0.#} 名活跃。";
+        var effect = Loc.F(
+            "以 {0} 名注册用户为参考（忙时活跃约 {1} 名）需要 {2:0} RPM、{3:0.#} 路并发、" +
+            "{4:0} 输入 tok/s、{5:0} 输出 tok/s；当前可服务约 {6:0.#} 名注册 / {7:0.#} 名活跃。",
+            "With {0} registered users as reference (about {1} active at peak), the requirement is " +
+            "{2:0} RPM, {3:0.#} concurrent streams, {4:0} input tok/s, {5:0} output tok/s; " +
+            "currently can serve about {6:0.#} registered / {7:0.#} active users.",
+            target.ToString("N0", CultureInfo.InvariantCulture),
+            targetActive.ToString("N0", CultureInfo.InvariantCulture),
+            targetRpm, targetConcurrency, targetInput, targetOutput,
+            primary.MaxRegisteredUsers, primary.MaxActiveUsers);
+        var isContract = source.StartsWith(Loc.T("合同", "Contract"), StringComparison.Ordinal);
 
         switch (kind)
         {
             case "RPM":
-                return new BottleneckDetail("RPM", source,
+                return new BottleneckDetail(Loc.T("RPM", "RPM"), source,
                     $"{rpmLimit:0.#}", "req/min", $"{targetRpm:0.#} req/min", effect,
-                    source.StartsWith("合同", StringComparison.Ordinal)
-                        ? "RPM 是合同配额：向上游申请提高每分钟请求数，或按团队拆分多个 key。"
-                        : "RPM 受实测服务能力限制：增加实例、缩短请求时长，或提高并发以摊薄单请求等待。");
+                    isContract
+                        ? Loc.T("RPM 是合同配额：向上游申请提高每分钟请求数，或按团队拆分多个 key。",
+                            "RPM is a contract quota: request a higher requests-per-minute limit from the provider, or split keys across teams.")
+                        : Loc.T("RPM 受实测服务能力限制：增加实例、缩短请求时长，或提高并发以摊薄单请求等待。",
+                            "RPM is limited by measured service capacity: add instances, shorten request duration, or raise concurrency to amortize per-request wait time."));
             case "TPM":
-                return new BottleneckDetail("TPM", source,
+                return new BottleneckDetail(Loc.T("TPM", "TPM"), source,
                     $"{tpmLimit ?? 0:0}", "token/min", $"{targetTpm:0} token/min", effect,
-                    source.StartsWith("合同", StringComparison.Ordinal)
-                        ? "TPM 是合同配额：提高上游 TPM，或缩短输入/输出、提高缓存命中率来降低每请求 token。"
-                        : "TPM 受实测服务能力限制：增加实例或缩短上下文；单纯加 RPM 不会提高 TPM。");
+                    isContract
+                        ? Loc.T("TPM 是合同配额：提高上游 TPM，或缩短输入/输出、提高缓存命中率来降低每请求 token。",
+                            "TPM is a contract quota: increase the upstream TPM, or shorten input/output and improve cache hit rate to reduce tokens per request.")
+                        : Loc.T("TPM 受实测服务能力限制：增加实例或缩短上下文；单纯加 RPM 不会提高 TPM。",
+                            "TPM is limited by measured service capacity: add instances or shorten context; raising RPM alone will not increase TPM."));
             case "并发":
-                return new BottleneckDetail("并发", source,
-                    $"{concurrencyLimit:0.#}", "路", $"{targetConcurrency:0.#} 路", effect,
-                    source.StartsWith("合同", StringComparison.Ordinal)
-                        ? "并发是合同/服务上限：向上游申请提高并发路数，或让长请求错峰、缩短占用时长。"
-                        : "并发受实测服务能力限制：先用长请求重测 128/256/512 路，确认是合同上限还是服务上限。");
+                return new BottleneckDetail(Loc.T("并发", "Concurrency"), source,
+                    $"{concurrencyLimit:0.#}", Loc.T("路", "streams"),
+                    Loc.F("{0:0.#} 路", "{0:0.#} streams", targetConcurrency), effect,
+                    isContract
+                        ? Loc.T("并发是合同/服务上限：向上游申请提高并发路数，或让长请求错峰、缩短占用时长。",
+                            "Concurrency is a contract/service ceiling: request a higher concurrency limit from the provider, stagger long requests, or shorten occupancy time.")
+                        : Loc.T("并发受实测服务能力限制：先用长请求重测 128/256/512 路，确认是合同上限还是服务上限。",
+                            "Concurrency is limited by measured service capacity: re-test at 128/256/512 concurrent streams with long requests to determine whether the ceiling is contractual or service-side."));
             case "prefill 输入":
-                return new BottleneckDetail("prefill 输入", "实测 prefill 吞吐",
+                return new BottleneckDetail(Loc.T("prefill 输入", "Prefill Input"),
+                    Loc.T("实测 prefill 吞吐", "Measured prefill throughput"),
                     $"{prefillLimit ?? 0:0}", "tok/s", $"{targetInput:0} tok/s", effect,
-                    "prefill 受算力/输入长度限制：增加 prefill 实例、缩短检索上下文、开启前缀缓存，或做 P/D 分离。");
+                    Loc.T("prefill 受算力/输入长度限制：增加 prefill 实例、缩短检索上下文、开启前缀缓存，或做 P/D 分离。",
+                        "Prefill is limited by compute and input length: add prefill instances, shorten retrieved context, enable prefix caching, or separate P/D."));
             case "解码 输出":
-                return new BottleneckDetail("解码 输出", "实测 decode 吞吐",
+                return new BottleneckDetail(Loc.T("解码 输出", "Decode Output"),
+                    Loc.T("实测 decode 吞吐", "Measured decode throughput"),
                     $"{decodeLimit ?? 0:0}", "tok/s", $"{targetOutput:0} tok/s", effect,
-                    "decode 受显存带宽与批处理限制：增加 decode 实例、降低单路输出速度目标，或优化批处理。");
+                    Loc.T("decode 受显存带宽与批处理限制：增加 decode 实例、降低单路输出速度目标，或优化批处理。",
+                        "Decode is limited by memory bandwidth and batching: add decode instances, lower the per-stream output speed target, or optimize batching."));
             default:
                 return null;
         }
@@ -671,71 +765,125 @@ public static class ServiceAssessmentService
     {
         return new List<AssessmentMetric>
         {
-            new("容量", "实测安全并发", Num(safeConcurrency, "N1"), "并发",
-                "可同时承接更多长连接，适合多用户并发的流式请求。",
-                "同时承接能力有限，多用户并发时更容易排队等待。"),
-            new("容量", "实测安全 RPM", Num(safeRpm, "N0"), "req/min",
-                "每分钟能消化的请求多，适合高频短请求业务。",
-                "每分钟请求速率上限低，高频业务会较早被限流。"),
-            new("容量", "实测安全 TPM", Num(safeTpm, "N0"), "token/min",
-                "每分钟可处理的 token 多，适合长文本与大上下文业务。",
-                "token 吞吐上限低，长上下文场景会较早撞墙。"),
-            new("容量", "实测 RPM", Num(measuredRpm, "N0"), "req/min",
-                "压测时实际达成的请求速率高，说明速率承载不错。",
-                "压测实际达成的请求速率偏低，速率侧仍有裕量或受抽稀影响。"),
-            new("容量", "实测 TPM", Num(measuredTpm, "N0"), "token/min",
-                "实测 token 吞吐高，单位时间可承载更多内容。",
-                "实测 token 吞吐偏低，长文与大批量场景需留意。"),
+            new(Loc.T("容量", "Capacity"), Loc.T("实测安全并发", "Measured safe concurrency"), Num(safeConcurrency, "N1"),
+                Loc.T("并发", "concurrent streams"),
+                Loc.T("可同时承接更多长连接，适合多用户并发的流式请求。",
+                    "Can hold more long-lived connections simultaneously, suitable for multi-user concurrent streaming requests."),
+                Loc.T("同时承接能力有限，多用户并发时更容易排队等待。",
+                    "Limited simultaneous capacity; multi-user concurrency is more likely to queue.")),
+            new(Loc.T("容量", "Capacity"), Loc.T("实测安全 RPM", "Measured safe RPM"), Num(safeRpm, "N0"), "req/min",
+                Loc.T("每分钟能消化的请求多，适合高频短请求业务。",
+                    "Handles more requests per minute, suitable for high-frequency short-request workloads."),
+                Loc.T("每分钟请求速率上限低，高频业务会较早被限流。",
+                    "Lower request-rate ceiling per minute; high-frequency workloads will hit rate limits earlier.")),
+            new(Loc.T("容量", "Capacity"), Loc.T("实测安全 TPM", "Measured safe TPM"), Num(safeTpm, "N0"), "token/min",
+                Loc.T("每分钟可处理的 token 多，适合长文本与大上下文业务。",
+                    "Can process more tokens per minute, suitable for long-text and large-context workloads."),
+                Loc.T("token 吞吐上限低，长上下文场景会较早撞墙。",
+                    "Lower token throughput ceiling; long-context scenarios will hit the limit earlier.")),
+            new(Loc.T("容量", "Capacity"), Loc.T("实测 RPM", "Measured RPM"), Num(measuredRpm, "N0"), "req/min",
+                Loc.T("压测时实际达成的请求速率高，说明速率承载不错。",
+                    "High request rate actually achieved in the load test indicates solid rate capacity."),
+                Loc.T("压测实际达成的请求速率偏低，速率侧仍有裕量或受抽稀影响。",
+                    "Low request rate actually achieved in the load test; there may be headroom on the rate side or the result was affected by sparse sampling.")),
+            new(Loc.T("容量", "Capacity"), Loc.T("实测 TPM", "Measured TPM"), Num(measuredTpm, "N0"), "token/min",
+                Loc.T("实测 token 吞吐高，单位时间可承载更多内容。",
+                    "High measured token throughput; can carry more content per unit time."),
+                Loc.T("实测 token 吞吐偏低，长文与大批量场景需留意。",
+                    "Low measured token throughput; pay attention to long-text and high-volume scenarios.")),
 
-            new("体验", "首 Token P50", Num(ttftP50, "N0"), "ms",
-                "一半请求首字等待超过该值，用户会感到明显迟滞。",
-                "一半请求首字很快返回，交互起步更顺畅。"),
-            new("体验", "首 Token P90", Num(ttftP90, "N0"), "ms",
-                "九成请求首字等待不超过该值；生产常用的尾延迟口径。",
-                "九成请求首字都很快，交互体验稳定。"),
-            new("体验", "首 Token P95", Num(ttftP95, "N0"), "ms",
-                "峰值时首字明显变慢，尾部用户体验欠佳。",
-                "峰值时首字依然稳定，体验波动小。"),
-            new("体验", $"单流吞吐 P50（{Num(measuredConcurrency, "N1")} 路并发）", Num(tpsP50, "N1"), "tok/s",
-                "单条流式输出快，长回答阅读更连贯。",
-                "单条输出偏慢，长回答整体耗时更久。"),
-            new("体验", $"单流吞吐 P95（{Num(measuredConcurrency, "N1")} 路并发）", Num(tpsP95, "N1"), "tok/s",
-                "大多数请求单流输出都较快。",
-                "部分请求单流输出明显偏慢，尾部体验有落差。"),
-            new("体验", "输出 TPOT P50", Num(tpotP50, "N0"), "ms/token",
-                "每个 token 间隔长，吐字偏慢，长回答更耗时。",
-                "每个 token 间隔短，吐字快，阅读更流畅。"),
-            new("体验", "请求耗时 P90", Num(durationP90, "N0"), "ms",
-                "九成请求都能在此时间内完成，慢请求仍偏多。",
-                "绝大多数请求很快完成，尾部耗时可控。"),
+            new(Loc.T("体验", "Experience"), Loc.T("首 Token P50", "TTFT P50"), Num(ttftP50, "N0"), "ms",
+                Loc.T("一半请求首字等待超过该值，用户会感到明显迟滞。",
+                    "Half of requests wait longer than this for their first token; users will perceive noticeable lag."),
+                Loc.T("一半请求首字很快返回，交互起步更顺畅。",
+                    "Half of requests get their first token quickly; interaction starts more smoothly.")),
+            new(Loc.T("体验", "Experience"), Loc.T("首 Token P90", "TTFT P90"), Num(ttftP90, "N0"), "ms",
+                Loc.T("九成请求首字等待不超过该值；生产常用的尾延迟口径。",
+                    "90% of requests get their first token within this value; a common production tail-latency metric."),
+                Loc.T("九成请求首字都很快，交互体验稳定。",
+                    "90% of requests get their first token quickly; stable interactive experience.")),
+            new(Loc.T("体验", "Experience"), Loc.T("首 Token P95", "TTFT P95"), Num(ttftP95, "N0"), "ms",
+                Loc.T("峰值时首字明显变慢，尾部用户体验欠佳。",
+                    "At peak, first-token latency slows noticeably; tail user experience is poor."),
+                Loc.T("峰值时首字依然稳定，体验波动小。",
+                    "First-token latency remains stable at peak; little experience variance.")),
+            new(Loc.T("体验", "Experience"),
+                Loc.F("单流吞吐 P50（{0} 路并发）", "Single-Stream Throughput P50 ({0} concurrent)",
+                    Num(measuredConcurrency, "N1")),
+                Num(tpsP50, "N1"), "tok/s",
+                Loc.T("单条流式输出快，长回答阅读更连贯。",
+                    "Fast single-stream output; long responses read more smoothly."),
+                Loc.T("单条输出偏慢，长回答整体耗时更久。",
+                    "Slower single-stream output; long responses take longer overall.")),
+            new(Loc.T("体验", "Experience"),
+                Loc.F("单流吞吐 P95（{0} 路并发）", "Single-Stream Throughput P95 ({0} concurrent)",
+                    Num(measuredConcurrency, "N1")),
+                Num(tpsP95, "N1"), "tok/s",
+                Loc.T("大多数请求单流输出都较快。",
+                    "Most requests have fast single-stream output."),
+                Loc.T("部分请求单流输出明显偏慢，尾部体验有落差。",
+                    "Some requests have noticeably slower single-stream output; tail experience drops off.")),
+            new(Loc.T("体验", "Experience"), Loc.T("输出 TPOT P50", "TPOT P50"), Num(tpotP50, "N0"), "ms/token",
+                Loc.T("每个 token 间隔长，吐字偏慢，长回答更耗时。",
+                    "Long interval between tokens; slower output and longer time for long responses."),
+                Loc.T("每个 token 间隔短，吐字快，阅读更流畅。",
+                    "Short interval between tokens; faster output and smoother reading.")),
+            new(Loc.T("体验", "Experience"), Loc.T("请求耗时 P90", "Request Duration P90"), Num(durationP90, "N0"), "ms",
+                Loc.T("九成请求都能在此时间内完成，慢请求仍偏多。",
+                    "90% of requests complete within this time; slow requests are still fairly common."),
+                Loc.T("绝大多数请求很快完成，尾部耗时可控。",
+                    "The vast majority of requests complete quickly; tail latency is under control.")),
 
-            new("资源", "平均在途", Num(avgInflight, "N1"), "请求",
-                "同一时刻在途请求多，说明并发被较充分占用。",
-                "在途请求少，可能并发尚未被用满或到达速率偏低。"),
-            new("资源", "错误率", Num(errorRate, "N1"), "%",
-                "失败比例高，服务稳定性需重点关注。",
-                "失败比例低，调用整体稳定。"),
-            new("资源", "限流次数", Num(throttled, "N0"), "次",
-                "触发限流多，说明已打到速率或配额上限。",
-                "基本未触发限流，速率侧尚有余量。"),
-            new("资源", "实测输入吞吐", Num(measuredInputTps, "N1"), "tok/s",
-                "输入（prefill）吞吐高，长提示处理能力强。",
-                "输入吞吐偏低，长提示或大上下文处理会偏慢。"),
-            new("资源", "实测输出吞吐", Num(measuredOutputTps, "N1"), "tok/s",
-                "输出（解码）吞吐高，长回答生成能力强。",
-                "输出吞吐偏低，长回答批量生成会更慢。"),
-            new("资源", "平均输入 token", Num(avgInputTokens, "N0"), "token/请求",
-                "输入偏长，prefill 消耗高，长上下文场景需关注首字。",
-                "输入较短，prefill 压力小，更适合高频短问答。"),
-            new("资源", "平均输出 token", Num(avgOutputTokens, "N0"), "token/请求",
-                "输出偏长，decode 占用高，长回答场景更吃解码能力。",
-                "输出较短，decode 压力小，更适合短回答。"),
-            new("资源", "缓存口径", cacheMode, "",
-                "热缓存会显著提高 prefill 有效容量；冷缓存结果更保守。",
-                "冷缓存结果反映首次请求表现，不代表生产缓存命中后的能力。"),
-            new("资源", "prefill:decode 需求比", Num(demandRatio, "N1") + ":1", "",
-                "输入 token 远多于输出，prefill 更容易先成为瓶颈。",
-                "输出 token 相对更多，decode 更容易先成为瓶颈。"),
+            new(Loc.T("资源", "Resources"), Loc.T("平均在途", "Avg In-Flight"), Num(avgInflight, "N1"),
+                Loc.T("请求", "requests"),
+                Loc.T("同一时刻在途请求多，说明并发被较充分占用。",
+                    "Many in-flight requests at once indicates concurrency is well utilized."),
+                Loc.T("在途请求少，可能并发尚未被用满或到达速率偏低。",
+                    "Few in-flight requests; concurrency may not be fully used or arrival rate is low.")),
+            new(Loc.T("资源", "Resources"), Loc.T("错误率", "Error Rate"), Num(errorRate, "N1"), "%",
+                Loc.T("失败比例高，服务稳定性需重点关注。",
+                    "High failure ratio; service stability needs close attention."),
+                Loc.T("失败比例低，调用整体稳定。",
+                    "Low failure ratio; calls are generally stable.")),
+            new(Loc.T("资源", "Resources"), Loc.T("限流次数", "Throttled Count"), Num(throttled, "N0"),
+                Loc.T("次", "count"),
+                Loc.T("触发限流多，说明已打到速率或配额上限。",
+                    "Many throttles indicate the rate or quota ceiling has been reached."),
+                Loc.T("基本未触发限流，速率侧尚有余量。",
+                    "Almost no throttling; headroom remains on the rate side.")),
+            new(Loc.T("资源", "Resources"), Loc.T("实测输入吞吐", "Measured Input Throughput"), Num(measuredInputTps, "N1"), "tok/s",
+                Loc.T("输入（prefill）吞吐高，长提示处理能力强。",
+                    "High input (prefill) throughput; strong long-prompt handling."),
+                Loc.T("输入吞吐偏低，长提示或大上下文处理会偏慢。",
+                    "Low input throughput; long prompts or large contexts will be slower.")),
+            new(Loc.T("资源", "Resources"), Loc.T("实测输出吞吐", "Measured Output Throughput"), Num(measuredOutputTps, "N1"), "tok/s",
+                Loc.T("输出（解码）吞吐高，长回答生成能力强。",
+                    "High output (decode) throughput; strong long-response generation."),
+                Loc.T("输出吞吐偏低，长回答批量生成会更慢。",
+                    "Low output throughput; batch generation of long responses will be slower.")),
+            new(Loc.T("资源", "Resources"), Loc.T("平均输入 token", "Avg Input Tokens"), Num(avgInputTokens, "N0"),
+                Loc.T("token/请求", "token/request"),
+                Loc.T("输入偏长，prefill 消耗高，长上下文场景需关注首字。",
+                    "Longer input consumes more prefill; watch TTFT in long-context scenarios."),
+                Loc.T("输入较短，prefill 压力小，更适合高频短问答。",
+                    "Shorter input puts less pressure on prefill; better suited to high-frequency short Q&A.")),
+            new(Loc.T("资源", "Resources"), Loc.T("平均输出 token", "Avg Output Tokens"), Num(avgOutputTokens, "N0"),
+                Loc.T("token/请求", "token/request"),
+                Loc.T("输出偏长，decode 占用高，长回答场景更吃解码能力。",
+                    "Longer output consumes more decode; long-response scenarios demand more decode capability."),
+                Loc.T("输出较短，decode 压力小，更适合短回答。",
+                    "Shorter output puts less pressure on decode; better suited to short responses.")),
+            new(Loc.T("资源", "Resources"), Loc.T("缓存口径", "Cache Mode"), cacheMode, "",
+                Loc.T("热缓存会显著提高 prefill 有效容量；冷缓存结果更保守。",
+                    "Warm cache significantly increases effective prefill capacity; cold-cache results are more conservative."),
+                Loc.T("冷缓存结果反映首次请求表现，不代表生产缓存命中后的能力。",
+                    "Cold-cache results reflect first-request behavior and do not represent capability after production cache hits.")),
+            new(Loc.T("资源", "Resources"), Loc.T("prefill:decode 需求比", "prefill:decode Demand Ratio"),
+                Num(demandRatio, "N1") + ":1", "",
+                Loc.T("输入 token 远多于输出，prefill 更容易先成为瓶颈。",
+                    "Input tokens far exceed output tokens; prefill is more likely to become the bottleneck first."),
+                Loc.T("输出 token 相对更多，decode 更容易先成为瓶颈。",
+                    "Output tokens are relatively larger; decode is more likely to become the bottleneck first.")),
         };
     }
 
@@ -743,16 +891,31 @@ public static class ServiceAssessmentService
         IReadOnlyList<LevelResult> levels, AssessmentQuotaSnapshot? quota, int targetUsers, string intensityLabel)
     {
         if (levels.Count == 0)
-            return "未提供压测档位（无可用数据）；" + (quota is null ? "未做配额探测。" : "已结合配额探测。");
+            return Loc.T("未提供压测档位（无可用数据）；", "No load-test levels provided (no usable data); ") +
+                   (quota is null
+                       ? Loc.T("未做配额探测。", "quota probe not performed.")
+                       : Loc.T("已结合配额探测。", "quota probe included."));
 
         var minSuccess = levels.Min(l => l.Success);
         var sampleText = minSuccess >= 20
-            ? $"各档成功样本均 ≥20，样本充足（最小 {minSuccess} 个）"
-            : $"最小档成功样本仅 {minSuccess} 个，样本偏少";
-        var quotaText = quota is null ? "未做配额探测" : "已结合配额探测数据（仅作参考，不直接压容量）";
-        return $"共 {levels.Count} 个压测档位；{sampleText}；{quotaText}；" +
-               $"人数口径：{(targetUsers > 0 ? $"目标 {targetUsers} 名注册用户" : "目标人数自动档位（100/500/1000/2000）")}，" +
-               $"使用强度「{intensityLabel}」，按场景活跃比例与峰值系数折算；容量按输入档实测上限与输入/输出吞吐折算，不使用合同 RPM/TPM。";
+            ? Loc.F("各档成功样本均 ≥20，样本充足（最小 {0} 个）",
+                "All levels have ≥20 successful samples, sufficient sample size (minimum {0})", minSuccess)
+            : Loc.F("最小档成功样本仅 {0} 个，样本偏少",
+                "The smallest level has only {0} successful samples, sample size is low", minSuccess);
+        var quotaText = quota is null
+            ? Loc.T("未做配额探测", "Quota probe not performed")
+            : Loc.T("已结合配额探测数据（仅作参考，不直接压容量）",
+                "Quota probe data included (for reference only, not used directly to cap capacity)");
+        var targetText = targetUsers > 0
+            ? Loc.F("目标 {0} 名注册用户", "target {0} registered users", targetUsers)
+            : Loc.T("目标人数自动档位（100/500/1000/2000）", "automatic target tiers (100/500/1000/2000)");
+        return Loc.F(
+            "共 {0} 个压测档位；{1}；{2}；人数口径：{3}，使用强度「{4}」，按场景活跃比例与峰值系数折算；" +
+            "容量按输入档实测上限与输入/输出吞吐折算，不使用合同 RPM/TPM。",
+            "Total {0} load-test levels; {1}; {2}; user basis: {3}, usage intensity \"{4}\", " +
+            "converted by scenario active ratio and peak factor; capacity is derived from measured input-tier limits " +
+            "and input/output throughput, without using contract RPM/TPM.",
+            levels.Count, sampleText, quotaText, targetText, intensityLabel);
     }
 
     private static string? BuildWarning(
@@ -761,19 +924,27 @@ public static class ServiceAssessmentService
         var warnings = new List<string>();
         if (selected is null)
         {
-            warnings.Add("没有压测档位数据，无法评估服务能力");
+            warnings.Add(Loc.T("没有压测档位数据，无法评估服务能力",
+                "No load-test level data; unable to assess service capability"));
         }
         else
         {
             if (selected.Success < 20)
-                warnings.Add($"所选安全档成功样本仅 {selected.Success} 个（<20），结论仅供参考");
+                warnings.Add(Loc.F("所选安全档成功样本仅 {0} 个（<20），结论仅供参考",
+                    "The selected safe level has only {0} successful samples (<20); conclusions are for reference only",
+                    selected.Success));
             if (selected.Tpm is null)
-                warnings.Add("该档未返回 usage / token 统计，TPM 与按量场景折算不可用");
+                warnings.Add(Loc.T("该档未返回 usage / token 统计，TPM 与按量场景折算不可用",
+                    "This level returned no usage / token statistics; TPM and token-based scenario conversion are unavailable"));
             if (measuredAvgInput < 32)
-                warnings.Add($"本次压测平均输入仅 {measuredAvgInput:0.#} token，prefill 能力未纳入折算；" +
-                             "请用与目标场景匹配的输入负载（如 8K / 32K）复测");
+                warnings.Add(Loc.F(
+                    "本次压测平均输入仅 {0:0.#} token，prefill 能力未纳入折算；" +
+                    "请用与目标场景匹配的输入负载（如 8K / 32K）复测",
+                    "Average input in this load test is only {0:0.#} tokens; prefill capacity is not included in the conversion; " +
+                    "re-test with an input load matching the target scenario (e.g. 8K / 32K)",
+                    measuredAvgInput));
         }
-        return warnings.Count > 0 ? string.Join("；", warnings) : null;
+        return warnings.Count > 0 ? string.Join(Loc.T("；", "; "), warnings) : null;
     }
 
     private static string Num(double? value, string format)

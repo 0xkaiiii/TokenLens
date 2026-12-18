@@ -188,15 +188,15 @@ public static class QuotaReport
     {
         var sb = new StringBuilder();
         sb.AppendLine("<!DOCTYPE html>");
-        sb.AppendLine("<html lang=\"zh-CN\"><head><meta charset=\"utf-8\">");
+        sb.AppendLine($"<html lang=\"{Loc.T("zh-CN", "en")}\"><head><meta charset=\"utf-8\">");
         sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
-        sb.AppendLine("<title>配额与限流画像 · Token Lens</title>");
+        sb.AppendLine($"<title>{Loc.T("配额与限流画像", "Quota & Rate Limit Profile")} · Token Lens</title>");
         sb.Append("<style>").Append(Css).AppendLine("</style></head><body>");
         sb.AppendLine("<div class=\"page\">");
 
         AppendHero(sb, outcome, baseUrl, model, protocol, generatedAt);
         if (!string.IsNullOrEmpty(outcome.Error))
-            sb.Append("<div class=\"section\"><h2>预检失败</h2><p>")
+            sb.Append($"<div class=\"section\"><h2>{Loc.T("预检失败", "Precheck Failed")}</h2><p>")
               .Append(E(outcome.Error)).AppendLine("</p></div>");
 
         AppendConditions(sb, outcome);
@@ -207,7 +207,7 @@ public static class QuotaReport
         AppendStageDetails(sb, outcome);
         AppendTimeline(sb, outcome);
 
-        sb.Append($"<div class=\"footer\">{ReportBrand.FooterLine}（v{ReportBrand.Version}）· 配额与限流画像 · 生成于 ")
+        sb.Append($"<div class=\"footer\">{ReportBrand.FooterLine}（v{ReportBrand.Version}）· {Loc.T("配额与限流画像", "Quota & Rate Limit Profile")} · {Loc.T("生成于", "Generated at")} ")
           .Append(E(generatedAt.ToString("yyyy-MM-dd HH:mm:ss"))).AppendLine("</div>");
         sb.AppendLine("</div>").AppendLine(RefineScript).AppendLine("</body></html>");
         return sb.ToString();
@@ -217,33 +217,34 @@ public static class QuotaReport
         DateTime generatedAt)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("# 配额与限流画像 · Token Lens");
+        sb.AppendLine($"# {Loc.T("配额与限流画像", "Quota & Rate Limit Profile")} · Token Lens");
         sb.AppendLine();
-        sb.AppendLine($"- 端点：`{baseUrl}`");
-        sb.AppendLine($"- 模型：`{model}`");
-        sb.AppendLine($"- 协议：{protocol}");
-        sb.AppendLine($"- 生成时间：{generatedAt:yyyy-MM-dd HH:mm:ss}");
-        sb.AppendLine($"- 探测开始：{outcome.StartedAt:HH:mm:ss}，结束：{outcome.FinishedAt:HH:mm:ss}");
-        sb.AppendLine($"- 总请求数：{outcome.TotalRequests}");
-        if (outcome.Cancelled) sb.AppendLine("- 状态：已取消（结果不完整）");
-        if (!string.IsNullOrEmpty(outcome.Error)) sb.AppendLine($"- 错误：{outcome.Error}");
+        var sep = Loc.T("：", ": ");
+        sb.AppendLine($"- {Loc.T("端点", "Endpoint")}{sep}`{baseUrl}`");
+        sb.AppendLine($"- {Loc.T("模型", "Model")}{sep}`{model}`");
+        sb.AppendLine($"- {Loc.T("协议", "Protocol")}{sep}{protocol}");
+        sb.AppendLine($"- {Loc.T("生成时间", "Generated")}{sep}{generatedAt:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine($"- {Loc.T("探测开始", "Probe started")}{sep}{outcome.StartedAt:HH:mm:ss}{Loc.T("，结束：", ", ended: ")}{outcome.FinishedAt:HH:mm:ss}");
+        sb.AppendLine($"- {Loc.T("总请求数", "Total Requests")}{sep}{outcome.TotalRequests}");
+        if (outcome.Cancelled) sb.AppendLine($"- {Loc.T("状态", "Status")}{sep}{Loc.T("已取消（结果不完整）", "Cancelled (incomplete results)")}");
+        if (!string.IsNullOrEmpty(outcome.Error)) sb.AppendLine($"- {Loc.T("错误", "Error")}{sep}{outcome.Error}");
         sb.AppendLine();
 
-        sb.AppendLine("## 探测条件");
+        sb.AppendLine($"## {Loc.T("探测条件", "Probe Conditions")}");
         sb.AppendLine();
-        sb.AppendLine("| 项目 | 值 |");
+        sb.AppendLine($"| {Loc.T("项目", "Item")} | {Loc.T("值", "Value")} |");
         sb.AppendLine("| --- | --- |");
         foreach (var (k, v) in ConditionPairs(outcome))
             sb.AppendLine($"| {Md(k)} | {Md(v)} |");
         sb.AppendLine();
 
-        sb.AppendLine("## 各维度结果");
+        sb.AppendLine($"## {Loc.T("各维度结果", "Results by Dimension")}");
         sb.AppendLine();
-        sb.AppendLine("| 维度 | 最后成功档 | 首个 429 档 | 429 次数 | 限流行为 | 建议安全值 | Retry-After |");
+        sb.AppendLine($"| {Loc.T("维度", "Dimension")} | {Loc.T("最后成功档", "Last Success Level")} | {Loc.T("首个 429 档", "First 429 Level")} | {Loc.T("429 次数", "429 Count")} | {Loc.T("限流行为", "Throttle Behavior")} | {Loc.T("建议安全值", "Recommended Safe Value")} | Retry-After |");
         sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- |");
         if (outcome.Results.Count == 0)
         {
-            sb.AppendLine("| （无） | — | — | — | — | — | — |");
+            sb.AppendLine($"| {Loc.T("（无）", "(none)")} | — | — | — | — | — | — |");
         }
         else
         {
@@ -262,13 +263,13 @@ public static class QuotaReport
             if (r.Stages.Count == 0) continue;
             sb.AppendLine($"### {r.Name}");
             sb.AppendLine();
-            sb.AppendLine("| 档位 | 发出 | 成功 | 429 | 超时 | 平均延迟(ms) | RPM | TPM | 单流 tok/s | 状态 |");
+            sb.AppendLine($"| {Loc.T("档位", "Level")} | {Loc.T("发出", "Issued")} | {Loc.T("成功", "Success")} | 429 | {Loc.T("超时", "Timeout")} | {Loc.T("平均延迟(ms)", "Avg Latency (ms)")} | RPM | TPM | {Loc.T("单流 tok/s", "Stream tok/s")} | {Loc.T("状态", "Status")} |");
             sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
             foreach (var s in r.Stages)
             {
                 sb.AppendLine($"| {Md(s.Label)} | {s.Issued} | {s.Success} | {s.Throttled} | {s.Timeouts} | " +
                               $"{s.AvgLatencyMs:N0} | {s.PeakRpm:N0} | {s.PeakTpm:N0} | {s.AvgStreamTps:F1} | " +
-                              $"{(s.Tripped ? "触发限流" : "正常")} |");
+                              $"{(s.Tripped ? Loc.T("触发限流", "Throttled") : Loc.T("正常", "OK"))} |");
             }
             if (!string.IsNullOrWhiteSpace(r.Note))
             {
@@ -278,31 +279,40 @@ public static class QuotaReport
             sb.AppendLine();
         }
 
-        sb.AppendLine("## 429 行为说明");
+        sb.AppendLine($"## {Loc.T("429 行为说明", "429 Behavior Notes")}");
         sb.AppendLine();
         var tripped = outcome.Results.Where(r => r.Behavior != QuotaThrottleBehavior.NotTriggered).ToList();
         if (tripped.Count == 0)
         {
-            sb.AppendLine("所有维度在请求预算内均未触发 429，未观察到限流行为。");
+            sb.AppendLine(Loc.T("所有维度在请求预算内均未触发 429，未观察到限流行为。",
+                "No dimension triggered 429 within the request budget; no rate limiting behavior observed."));
         }
         else
         {
             foreach (var r in tripped)
             {
-                var retry = string.IsNullOrEmpty(r.RetryAfter) ? "" : $"，Retry-After≈{r.RetryAfter}";
-                sb.AppendLine($"- **{r.Name}**：{r.BehaviorName}，429 共 {r.Count429} 次" +
-                              (r.CountTimeout > 0 ? $"，超时 {r.CountTimeout} 次" : "") + retry + "。");
+                var retry = string.IsNullOrEmpty(r.RetryAfter) ? "" : Loc.F("，Retry-After≈{0}", ", Retry-After≈{0}", r.RetryAfter);
+                if (Loc.IsEnglish)
+                {
+                    sb.AppendLine($"- **{r.Name}**: {r.BehaviorName}, {r.Count429} total 429" +
+                                  (r.CountTimeout > 0 ? Loc.F(", {0} timeout(s)", ", {0} timeout(s)", r.CountTimeout) : "") + retry + ".");
+                }
+                else
+                {
+                    sb.AppendLine($"- **{r.Name}**：{r.BehaviorName}，429 共 {r.Count429} 次" +
+                                  (r.CountTimeout > 0 ? $"，超时 {r.CountTimeout} 次" : "") + retry + "。");
+                }
             }
         }
         sb.AppendLine();
 
-        sb.AppendLine("## 触发原因与错误归因");
+        sb.AppendLine($"## {Loc.T("触发原因与错误归因", "Trigger Causes & Error Attribution")}");
         sb.AppendLine();
-        sb.AppendLine("> 已观测 = 本次探测中出现 429/超时/错误；可能 = 需要额外探测或多 key 才能确认。");
+        sb.AppendLine($"> {Loc.T("已观测 = 本次探测中出现 429/超时/错误；可能 = 需要额外探测或多 key 才能确认。", "Observed = 429/timeout/error seen in this probe; Possible = requires extra probes or multiple keys to confirm.")}");
         sb.AppendLine();
         if (tripped.Count > 0)
         {
-            sb.AppendLine("| 来源维度 | 最后成功 | 首次触发 | 429 | 超时 | 行为 | Retry-After | 判断 |");
+            sb.AppendLine($"| {Loc.T("来源维度", "Source Dimension")} | {Loc.T("最后成功", "Last Success")} | {Loc.T("首次触发", "First Triggered")} | 429 | {Loc.T("超时", "Timeout")} | {Loc.T("行为", "Behavior")} | Retry-After | {Loc.T("判断", "Assessment")} |");
             sb.AppendLine("| --- | ---: | ---: | ---: | ---: | --- | --- | --- |");
             foreach (var r in tripped)
                 sb.AppendLine($"| {Md(r.Name)} | {Md(FmtMetric(r.Dimension, r.LastSuccessValue))} | {Md(FmtMetric(r.Dimension, r.First429Value))} | {r.Count429} | {r.CountTimeout} | {Md(r.BehaviorName)} | {Md(r.RetryAfter ?? "—")} | {Md(CauseOf(r.Dimension))} |");
@@ -314,55 +324,64 @@ public static class QuotaReport
             .ToList();
         if (errorGroups.Count > 0)
         {
-            sb.AppendLine("### 错误类型分布（按档位聚合）");
+            sb.AppendLine($"### {Loc.T("错误类型分布（按档位聚合）", "Error Type Distribution (Aggregated by Level)")}");
             sb.AppendLine();
-            sb.AppendLine("| 结果 | 档位次数 | 涉及维度 | 可能原因 |");
+            sb.AppendLine($"| {Loc.T("结果", "Outcome")} | {Loc.T("档位次数", "Level Count")} | {Loc.T("涉及维度", "Dimensions")} | {Loc.T("可能原因", "Possible Cause")} |");
             sb.AppendLine("| --- | ---: | --- | --- |");
             foreach (var g in errorGroups)
-                sb.AppendLine($"| {Md(g.Key)} | {g.Count()} | {Md(string.Join("、", g.Select(t => QuotaService.DimensionName(t.Dimension)).Distinct()))} | {Md(ErrorCauseOf(g.Key, g.First().StatusCode))} |");
+                sb.AppendLine($"| {Md(g.Key)} | {g.Count()} | {Md(string.Join(Loc.T("、", ", "), g.Select(t => QuotaService.DimensionName(t.Dimension)).Distinct()))} | {Md(ErrorCauseOf(g.Key, g.First().StatusCode))} |");
             sb.AppendLine();
         }
-        sb.AppendLine("### 可能原因清单");
+        sb.AppendLine($"### {Loc.T("可能原因清单", "Possible Causes Checklist")}");
         sb.AppendLine();
         foreach (var (text, observed) in PossibleCauses(outcome))
-            sb.AppendLine($"- {(observed ? "**已观测**" : "未验证")}：{text}");
+            sb.AppendLine($"- {Loc.T(observed ? "**已观测**" : "未验证", observed ? "**Observed**" : "Unverified")}{Loc.T("：", ": ")}{text}");
         sb.AppendLine();
-        sb.AppendLine("### 建议排查顺序");
+        sb.AppendLine($"### {Loc.T("建议排查顺序", "Recommended Investigation Order")}");
         sb.AppendLine();
-        sb.AppendLine("1. 先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发、突发哪一项先到顶。");
-        sb.AppendLine("2. 看 Retry-After：1–5 秒更像速率/突发桶；30–60 秒更像分钟窗口；更长可能是日/月额度。");
-        sb.AppendLine("3. 单 key 触发、其他 key 正常 → 单 key 配额；多模型同时触发 → 共享池或账号级配额。");
-        sb.AppendLine("4. 固定速率正常、固定并发触发 → 并发上限；短突发触发、稳态正常 → burst 桶。");
-        sb.AppendLine("5. 只有长上下文触发 → 上下文长度或 prefill 资源；检查 413/400 错误体。");
-        sb.AppendLine("6. 400/401/403/404/422 不是限流：分别检查参数、鉴权、模型名和协议兼容性。");
-        sb.AppendLine("7. 5xx/超时/连接重置：查上游过载、网关/WAF、区域路由和客户端超时。");
-        sb.AppendLine("8. 确认 429 后的自动重试是否放大了 RPM/TPM。");
+        sb.AppendLine(Loc.T(
+            "1. 先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发、突发哪一项先到顶。\n" +
+            "2. 看 Retry-After：1–5 秒更像速率/突发桶；30–60 秒更像分钟窗口；更长可能是日/月额度。\n" +
+            "3. 单 key 触发、其他 key 正常 → 单 key 配额；多模型同时触发 → 共享池或账号级配额。\n" +
+            "4. 固定速率正常、固定并发触发 → 并发上限；短突发触发、稳态正常 → burst 桶。\n" +
+            "5. 只有长上下文触发 → 上下文长度或 prefill 资源；检查 413/400 错误体。\n" +
+            "6. 400/401/403/404/422 不是限流：分别检查参数、鉴权、模型名和协议兼容性。\n" +
+            "7. 5xx/超时/连接重置：查上游过载、网关/WAF、区域路由和客户端超时。\n" +
+            "8. 确认 429 后的自动重试是否放大了 RPM/TPM。",
+            "1. Check which dimension hit 429 first: RPM, TPM, input/output TPM, concurrency, or burst.\n" +
+            "2. Check Retry-After: 1–5 s suggests a rate/burst bucket; 30–60 s suggests a per-minute window; longer may indicate daily/monthly quota.\n" +
+            "3. Triggered with a single key but other keys are fine → per-key quota; triggered across multiple models → shared pool or account-level quota.\n" +
+            "4. Fixed rate is fine but fixed concurrency triggers → concurrency cap; short bursts trigger but steady state is fine → burst bucket.\n" +
+            "5. Only long-context requests trigger → context length or prefill resources; inspect 413/400 error bodies.\n" +
+            "6. 400/401/403/404/422 are not rate limiting: check parameters, authentication, model name, and protocol compatibility respectively.\n" +
+            "7. 5xx/timeout/connection reset: check upstream overload, gateway/WAF, regional routing, and client timeout.\n" +
+            "8. Confirm whether automatic retries after 429 amplify RPM/TPM."));
         sb.AppendLine();
-        sb.AppendLine("### 扩展探测项（本次未执行）");
+        sb.AppendLine($"### {Loc.T("扩展探测项（本次未执行）", "Extended Probes (Not Run This Time)")}");
         sb.AppendLine();
-        sb.AppendLine("| 探测项 | 目的 | 建议 |");
+        sb.AppendLine($"| {Loc.T("探测项", "Probe")} | {Loc.T("目的", "Purpose")} | {Loc.T("建议", "Recommendation")} |");
         sb.AppendLine("| --- | --- | --- |");
         foreach (var (name, purpose, advice) in ExtendedProbes())
             sb.AppendLine($"| {Md(name)} | {Md(purpose)} | {Md(advice)} |");
         sb.AppendLine();
 
-        sb.AppendLine("## 建议安全包线");
+        sb.AppendLine($"## {Loc.T("建议安全包线", "Recommended Safe Envelope")}");
         sb.AppendLine();
-        sb.AppendLine("> 取各维度最后成功档 × 0.7，给突发与抖动留余量。");
+        sb.AppendLine($"> {Loc.T("取各维度最后成功档 × 0.7，给突发与抖动留余量。", "Takes each dimension's last successful level × 0.7 to leave headroom for bursts and jitter.")}");
         sb.AppendLine();
-        sb.AppendLine("| 指标 | 建议值 | 已知官方值 |");
+        sb.AppendLine($"| {Loc.T("指标", "Metric")} | {Loc.T("建议值", "Recommended")} | {Loc.T("已知官方值", "Known Official Value")} |");
         sb.AppendLine("| --- | --- | --- |");
         var env = outcome.SafeEnvelope;
         sb.AppendLine($"| RPM | {Md(FmtPlain(env.RecommendedRpm, "RPM"))} | {Md(env.KnownRpm?.ToString("N0") ?? "—")} |");
         sb.AppendLine($"| TPM | {Md(FmtPlain(env.RecommendedTpm, "TPM"))} | {Md(env.KnownTpm?.ToString("N0") ?? "—")} |");
-        sb.AppendLine($"| 输入 TPM | {Md(FmtPlain(env.RecommendedInputTpm, "TPM"))} | — |");
-        sb.AppendLine($"| 输出 TPM | {Md(FmtPlain(env.RecommendedOutputTpm, "TPM"))} | — |");
-        sb.AppendLine($"| 最大并发流 | {Md(FmtPlain(env.RecommendedConcurrency, "路"))} | — |");
+        sb.AppendLine($"| {Loc.T("输入 TPM", "Input TPM")} | {Md(FmtPlain(env.RecommendedInputTpm, "TPM"))} | — |");
+        sb.AppendLine($"| {Loc.T("输出 TPM", "Output TPM")} | {Md(FmtPlain(env.RecommendedOutputTpm, "TPM"))} | — |");
+        sb.AppendLine($"| {Loc.T("最大并发流", "Max Concurrent Streams")} | {Md(FmtPlain(env.RecommendedConcurrency, Loc.T("路", "streams")))} | — |");
         sb.AppendLine();
 
-        sb.AppendLine("## 探测时间线");
+        sb.AppendLine($"## {Loc.T("探测时间线", "Probe Timeline")}");
         sb.AppendLine();
-        sb.AppendLine("| 时间(s) | 维度 | 档位 | 结果 | 状态 | 延迟(ms) |");
+        sb.AppendLine($"| {Loc.T("时间(s)", "Time (s)")} | {Loc.T("维度", "Dimension")} | {Loc.T("档位", "Level")} | {Loc.T("结果", "Outcome")} | {Loc.T("状态", "Status")} | {Loc.T("延迟(ms)", "Latency (ms)")} |");
         sb.AppendLine("| --- | --- | --- | --- | --- | --- |");
         if (outcome.Timeline.Count == 0)
         {
@@ -378,7 +397,7 @@ public static class QuotaReport
         }
         sb.AppendLine();
         sb.AppendLine("---");
-        sb.AppendLine("Token Lens · 配额与限流画像");
+        sb.AppendLine($"Token Lens · {Loc.T("配额与限流画像", "Quota & Rate Limit Profile")}");
         return sb.ToString();
     }
 
@@ -389,21 +408,21 @@ public static class QuotaReport
     {
         sb.AppendLine("<div class=\"hero\">");
         sb.AppendLine(ReportBrand.HeroHtml);
-        sb.AppendLine("<h1>配额与限流画像</h1>");
-        sb.AppendLine("<div class=\"sub\">阶梯加压探测 · RPM / TPM / 并发 / 突发</div>");
+        sb.AppendLine($"<h1>{Loc.T("配额与限流画像", "Quota & Rate Limit Profile")}</h1>");
+        sb.AppendLine($"<div class=\"sub\">{Loc.T("阶梯加压探测 · RPM / TPM / 并发 / 突发", "Stepped Ramp Probe · RPM / TPM / Concurrency / Burst")}</div>");
         sb.Append("<div class=\"meta\">");
-        sb.Append("<span>端点 ").Append(E(baseUrl)).Append("</span>");
-        sb.Append("<span>模型 ").Append(E(model)).Append("</span>");
-        sb.Append("<span>协议 ").Append(E(protocol)).Append("</span>");
-        sb.Append("<span>请求 ").Append(outcome.TotalRequests).Append("</span>");
-        sb.Append("<span>耗时 ").Append(E(FormatDuration(outcome))).Append("</span>");
+        sb.Append($"<span>{Loc.T("端点", "Endpoint")} ").Append(E(baseUrl)).Append("</span>");
+        sb.Append($"<span>{Loc.T("模型", "Model")} ").Append(E(model)).Append("</span>");
+        sb.Append($"<span>{Loc.T("协议", "Protocol")} ").Append(E(protocol)).Append("</span>");
+        sb.Append($"<span>{Loc.T("请求", "Requests")} ").Append(outcome.TotalRequests).Append("</span>");
+        sb.Append($"<span>{Loc.T("耗时", "Duration")} ").Append(E(FormatDuration(outcome))).Append("</span>");
         sb.Append("<span>").Append(E(generatedAt.ToString("yyyy-MM-dd HH:mm:ss"))).Append("</span>");
         sb.AppendLine("</div></div>");
     }
 
     private static void AppendConditions(StringBuilder sb, QuotaOutcome outcome)
     {
-        sb.AppendLine("<div class=\"section\"><h2>探测条件</h2><div class=\"conds\">");
+        sb.AppendLine($"<div class=\"section\"><h2>{Loc.T("探测条件", "Probe Conditions")}</h2><div class=\"conds\">");
         foreach (var (k, v) in ConditionPairs(outcome))
         {
             sb.Append("<div class=\"cond\"><div class=\"k\">").Append(E(k)).Append("</div><div class=\"v\">")
@@ -412,20 +431,21 @@ public static class QuotaReport
         sb.AppendLine("</div></div>");
     }
 
-    private static string H(string name)
+    private static string H(string name, string en)
     {
         var plain = MetricGlossary.PlainFor(name);
-        if (plain.Length == 0) return E(name);
-        return $"<th>{E(name)}<span class=\"m-i\" title=\"{E(plain)}\" data-tip=\"{E(plain)}\">i</span></th>";
+        var display = Loc.T(name, en);
+        if (plain.Length == 0) return E(display);
+        return $"<th>{E(display)}<span class=\"m-i\" title=\"{E(plain)}\" data-tip=\"{E(plain)}\">i</span></th>";
     }
 
     private static void AppendSummary(StringBuilder sb, QuotaOutcome outcome)
     {
-        sb.AppendLine("<div class=\"section\"><h2>各维度结果</h2><div class=\"table-scroll\"><table>");
-        sb.AppendLine($"<thead><tr>{H("维度")}{H("最后成功档")}{H("首个 429 档")}{H("429 次数")}" +
-                      $"{H("限流行为")}{H("建议安全值")}{H("单流 tok/s")}{H("Retry-After")}</tr></thead><tbody>");
+        sb.AppendLine($"<div class=\"section\"><h2>{Loc.T("各维度结果", "Results by Dimension")}</h2><div class=\"table-scroll\"><table>");
+        sb.AppendLine($"<thead><tr>{H("维度", "Dimension")}{H("最后成功档", "Last Success Level")}{H("首个 429 档", "First 429 Level")}{H("429 次数", "429 Count")}" +
+                      $"{H("限流行为", "Throttle Behavior")}{H("建议安全值", "Recommended Safe Value")}{H("单流 tok/s", "Stream tok/s")}{H("Retry-After", "Retry-After")}</tr></thead><tbody>");
         if (outcome.Results.Count == 0)
-            sb.AppendLine("<tr><td colspan=\"8\" style=\"color:#9ca3af\">无结果</td></tr>");
+            sb.AppendLine($"<tr><td colspan=\"8\" style=\"color:#9ca3af\">{Loc.T("无结果", "No results")}</td></tr>");
         foreach (var r in outcome.Results)
         {
             var tagClass = r.Behavior switch
@@ -450,19 +470,20 @@ public static class QuotaReport
     private static void AppendStageDetails(StringBuilder sb, QuotaOutcome outcome)
     {
         if (outcome.Results.All(r => r.Stages.Count == 0)) return;
-        sb.AppendLine("<details class=\"fold\"><summary>分维度阶梯明细</summary><div class=\"section\"><h2>分维度阶梯明细</h2>");
+        var stageTitle = Loc.T("分维度阶梯明细", "Per-Dimension Stage Details");
+        sb.AppendLine($"<details class=\"fold\"><summary>{E(stageTitle)}</summary><div class=\"section\"><h2>{E(stageTitle)}</h2>");
         foreach (var r in outcome.Results)
         {
             if (r.Stages.Count == 0) continue;
             sb.Append("<h3>").Append(E(r.Name)).AppendLine("</h3>");
             sb.AppendLine("<div class=\"table-scroll\"><table>");
-            sb.AppendLine($"<thead><tr>{H("档位")}{H("发出")}{H("成功")}{H("429")}{H("超时")}" +
-                          $"{H("平均延迟(ms)")}{H("RPM")}{H("TPM")}{H("单流 tok/s")}{H("状态")}</tr></thead><tbody>");
+            sb.AppendLine($"<thead><tr>{H("档位", "Level")}{H("发出", "Issued")}{H("成功", "Success")}{H("429", "429")}{H("超时", "Timeout")}" +
+                          $"{H("平均延迟(ms)", "Avg Latency (ms)")}{H("RPM", "RPM")}{H("TPM", "TPM")}{H("单流 tok/s", "Stream tok/s")}{H("状态", "Status")}</tr></thead><tbody>");
             foreach (var s in r.Stages)
             {
                 var tag = s.Tripped
-                    ? "<span class=\"tag err\">触发限流</span>"
-                    : "<span class=\"tag ok\">正常</span>";
+                    ? $"<span class=\"tag err\">{Loc.T("触发限流", "Throttled")}</span>"
+                    : $"<span class=\"tag ok\">{Loc.T("正常", "OK")}</span>";
                 sb.Append("<tr><td class=\"num\">").Append(E(s.Label)).Append("</td>");
                 sb.Append("<td class=\"num\">").Append(s.Issued).Append("</td>");
                 sb.Append("<td class=\"num\">").Append(s.Success).Append("</td>");
@@ -483,27 +504,41 @@ public static class QuotaReport
 
     private static void AppendThrottleBehavior(StringBuilder sb, QuotaOutcome outcome)
     {
-        sb.AppendLine("<div class=\"section\"><h2>429 行为说明</h2>");
+        sb.AppendLine($"<div class=\"section\"><h2>{Loc.T("429 行为说明", "429 Behavior Notes")}</h2>");
         var tripped = outcome.Results.Where(r => r.Behavior != QuotaThrottleBehavior.NotTriggered).ToList();
         if (tripped.Count == 0)
         {
-            sb.AppendLine("<ul class=\"notes\"><li>所有维度在请求预算内均未触发 429，未观察到限流行为。</li></ul></div>");
+            sb.AppendLine($"<ul class=\"notes\"><li>{Loc.T("所有维度在请求预算内均未触发 429，未观察到限流行为。", "No dimension triggered 429 within the request budget; no rate limiting behavior observed.")}</li></ul></div>");
             return;
         }
 
         sb.AppendLine("<ul class=\"notes\">");
         foreach (var r in tripped)
         {
-            var retry = string.IsNullOrEmpty(r.RetryAfter) ? "" : $"，Retry-After ≈ {r.RetryAfter}";
-            sb.Append("<li><b>").Append(E(r.Name)).Append("</b>：").Append(E(r.BehaviorName))
-              .Append("，429 共 ").Append(r.Count429).Append(" 次");
-            if (r.CountTimeout > 0) sb.Append("，超时 ").Append(r.CountTimeout).Append(" 次");
-            sb.Append(E(retry)).Append("。</li>");
+            if (Loc.IsEnglish)
+            {
+                var retry = string.IsNullOrEmpty(r.RetryAfter) ? "" : Loc.F(", Retry-After ≈ {0}", ", Retry-After ≈ {0}", r.RetryAfter);
+                sb.Append("<li><b>").Append(E(r.Name)).Append("</b>: ").Append(E(r.BehaviorName))
+                  .Append($", {r.Count429} total 429");
+                if (r.CountTimeout > 0) sb.Append($", {r.CountTimeout} timeout(s)");
+                sb.Append(E(retry)).Append(".</li>");
+            }
+            else
+            {
+                var retry = string.IsNullOrEmpty(r.RetryAfter) ? "" : $"，Retry-After ≈ {r.RetryAfter}";
+                sb.Append("<li><b>").Append(E(r.Name)).Append("</b>：").Append(E(r.BehaviorName))
+                  .Append("，429 共 ").Append(r.Count429).Append(" 次");
+                if (r.CountTimeout > 0) sb.Append("，超时 ").Append(r.CountTimeout).Append(" 次");
+                sb.Append(E(retry)).Append("。</li>");
+            }
         }
         sb.AppendLine("</ul>");
         sb.AppendLine("<p style=\"color:#6b7280;font-size:12.5px\">" +
-                      "硬拒绝表示服务端立即返回 429（快速失败、无排队）；排队表示请求被挂起一段时间后才返回 429；" +
-                      "超时表示迟迟无响应，被客户端判为超时。</p>");
+                      Loc.T(
+                          "硬拒绝表示服务端立即返回 429（快速失败、无排队）；排队表示请求被挂起一段时间后才返回 429；" +
+                          "超时表示迟迟无响应，被客户端判为超时。",
+                          "Hard reject means the server returns 429 immediately (fast failure, no queueing); queueing means the request is held for a while before returning 429; " +
+                          "timeout means the request hangs without response until the client times out.") + "</p>");
         sb.AppendLine("</div>");
     }
 
@@ -512,19 +547,19 @@ public static class QuotaReport
         var tripped = outcome.Results
             .Where(r => r.Behavior != QuotaThrottleBehavior.NotTriggered)
             .ToList();
-        sb.AppendLine("<div class=\"section\"><h2>触发原因与错误归因</h2>");
-        sb.AppendLine("<p class=\"note-line\">先列本次已观测到的触发原因，再列可能但未验证的原因。已观测 = 本次探测中出现 429/超时/错误；可能 = 需要额外探测或多 key 才能确认。</p>");
+        sb.AppendLine($"<div class=\"section\"><h2>{Loc.T("触发原因与错误归因", "Trigger Causes & Error Attribution")}</h2>");
+        sb.AppendLine($"<p class=\"note-line\">{Loc.T("先列本次已观测到的触发原因，再列可能但未验证的原因。已观测 = 本次探测中出现 429/超时/错误；可能 = 需要额外探测或多 key 才能确认。", "Lists causes observed in this run first, then possible but unverified causes. Observed = 429/timeout/error seen in this probe; Possible = requires extra probes or multiple keys to confirm.")}</p>");
 
-        sb.AppendLine("<h3>已观测到的触发原因</h3>");
+        sb.AppendLine($"<h3>{Loc.T("已观测到的触发原因", "Observed Trigger Causes")}</h3>");
         if (tripped.Count == 0)
         {
-            sb.AppendLine("<p>本次请求预算内所有维度均未触发 429 或超时。</p>");
+            sb.AppendLine($"<p>{Loc.T("本次请求预算内所有维度均未触发 429 或超时。", "No dimension triggered 429 or timeout within the request budget.")}</p>");
         }
         else
         {
             sb.AppendLine("<div class=\"table-scroll\"><table><thead><tr>" +
-                          "<th>来源维度</th><th>最后成功</th><th>首次触发</th><th>429</th><th>超时</th>" +
-                          "<th>行为</th><th>Retry-After</th><th>判断</th></tr></thead><tbody>");
+                          $"<th>{Loc.T("来源维度", "Source Dimension")}</th><th>{Loc.T("最后成功", "Last Success")}</th><th>{Loc.T("首次触发", "First Triggered")}</th><th>429</th><th>{Loc.T("超时", "Timeout")}</th>" +
+                          $"<th>{Loc.T("行为", "Behavior")}</th><th>Retry-After</th><th>{Loc.T("判断", "Assessment")}</th></tr></thead><tbody>");
             foreach (var r in tripped)
             {
                 sb.AppendLine($"<tr><td class=\"dim-name\">{E(r.Name)}</td>" +
@@ -537,45 +572,54 @@ public static class QuotaReport
             sb.AppendLine("</tbody></table></div>");
         }
 
-        sb.AppendLine("<h3>错误类型分布（按档位聚合）</h3>");
+        sb.AppendLine($"<h3>{Loc.T("错误类型分布（按档位聚合）", "Error Type Distribution (Aggregated by Level)")}</h3>");
         var groups = outcome.Timeline
             .GroupBy(t => string.IsNullOrWhiteSpace(t.Outcome) ? $"HTTP {t.StatusCode}" : t.Outcome)
             .OrderByDescending(g => g.Count())
             .ToList();
         if (groups.Count == 0)
         {
-            sb.AppendLine("<p>没有可用的请求时间线。</p>");
+            sb.AppendLine($"<p>{Loc.T("没有可用的请求时间线。", "No request timeline available.")}</p>");
         }
         else
         {
-            sb.AppendLine("<div class=\"table-scroll\"><table><thead><tr><th>结果</th><th>档位次数</th><th>涉及维度</th><th>可能原因</th></tr></thead><tbody>");
+            sb.AppendLine($"<div class=\"table-scroll\"><table><thead><tr><th>{Loc.T("结果", "Outcome")}</th><th>{Loc.T("档位次数", "Level Count")}</th><th>{Loc.T("涉及维度", "Dimensions")}</th><th>{Loc.T("可能原因", "Possible Cause")}</th></tr></thead><tbody>");
             foreach (var g in groups)
             {
-                var dims = string.Join("、", g.Select(t => QuotaService.DimensionName(t.Dimension)).Distinct());
+                var dims = string.Join(Loc.T("、", ", "), g.Select(t => QuotaService.DimensionName(t.Dimension)).Distinct());
                 sb.AppendLine($"<tr><td>{E(g.Key)}</td><td class=\"num\">{g.Count()}</td>" +
                               $"<td>{E(dims)}</td><td>{E(ErrorCauseOf(g.Key, g.First().StatusCode))}</td></tr>");
             }
             sb.AppendLine("</tbody></table></div>");
         }
 
-        sb.AppendLine("<h3>可能原因清单</h3><ul class=\"notes\">");
+        sb.AppendLine($"<h3>{Loc.T("可能原因清单", "Possible Causes Checklist")}</h3><ul class=\"notes\">");
         foreach (var (text, observed) in PossibleCauses(outcome))
-            sb.AppendLine($"<li>{(observed ? "<span class=\"tag err\">已观测</span> " : "<span class=\"tag muted\">未验证</span> ")}{E(text)}</li>");
+            sb.AppendLine($"<li>{(observed ? $"<span class=\"tag err\">{Loc.T("已观测", "Observed")}</span> " : $"<span class=\"tag muted\">{Loc.T("未验证", "Unverified")}</span> ")}{E(text)}</li>");
         sb.AppendLine("</ul>");
 
-        sb.AppendLine("<h3>建议排查顺序</h3><ol class=\"notes\">" +
-                      "<li>先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发、突发哪一项先到顶。</li>" +
-                      "<li>看 Retry-After：1–5 秒更像速率/突发桶；30–60 秒更像分钟窗口；更长可能是日/月额度或账号级限制。</li>" +
-                      "<li>同一模型单 key 触发、其他 key 正常 → 单 key 配额；多模型同时触发 → 共享池或账号级配额。</li>" +
-                      "<li>固定速率正常、固定并发触发 → 并发/在途上限；短突发触发、稳态正常 → burst 桶。</li>" +
-                      "<li>只有长上下文请求触发 → 上下文长度或 prefill 资源；检查 413/400 错误体。</li>" +
-                      "<li>400/401/403/404/422 不是限流：分别检查参数、鉴权、模型名和协议兼容性。</li>" +
-                      "<li>5xx/超时/连接重置：查上游过载、网关/WAF、区域路由和客户端超时设置。</li>" +
-                      "<li>确认是否有重试放大：429 后的自动重试会继续消耗 RPM/TPM，形成二次限流。</li>" +
+        sb.AppendLine($"<h3>{Loc.T("建议排查顺序", "Recommended Investigation Order")}</h3><ol class=\"notes\">" +
+                      Loc.T(
+                          "<li>先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发、突发哪一项先到顶。</li>" +
+                          "<li>看 Retry-After：1–5 秒更像速率/突发桶；30–60 秒更像分钟窗口；更长可能是日/月额度或账号级限制。</li>" +
+                          "<li>同一模型单 key 触发、其他 key 正常 → 单 key 配额；多模型同时触发 → 共享池或账号级配额。</li>" +
+                          "<li>固定速率正常、固定并发触发 → 并发/在途上限；短突发触发、稳态正常 → burst 桶。</li>" +
+                          "<li>只有长上下文请求触发 → 上下文长度或 prefill 资源；检查 413/400 错误体。</li>" +
+                          "<li>400/401/403/404/422 不是限流：分别检查参数、鉴权、模型名和协议兼容性。</li>" +
+                          "<li>5xx/超时/连接重置：查上游过载、网关/WAF、区域路由和客户端超时设置。</li>" +
+                          "<li>确认是否有重试放大：429 后的自动重试会继续消耗 RPM/TPM，形成二次限流。</li>",
+                          "<li>Check which dimension hit 429 first: RPM, TPM, input/output TPM, concurrency, or burst.</li>" +
+                          "<li>Check Retry-After: 1–5 s suggests a rate/burst bucket; 30–60 s suggests a per-minute window; longer may indicate daily/monthly quota or account-level limits.</li>" +
+                          "<li>Same model triggers with one key but other keys are fine → per-key quota; triggers across multiple models → shared pool or account-level quota.</li>" +
+                          "<li>Fixed rate is fine but fixed concurrency triggers → concurrency/in-flight cap; short bursts trigger but steady state is fine → burst bucket.</li>" +
+                          "<li>Only long-context requests trigger → context length or prefill resources; inspect 413/400 error bodies.</li>" +
+                          "<li>400/401/403/404/422 are not rate limiting: check parameters, authentication, model name, and protocol compatibility respectively.</li>" +
+                          "<li>5xx/timeout/connection reset: check upstream overload, gateway/WAF, regional routing, and client timeout settings.</li>" +
+                          "<li>Confirm whether retries amplify load: automatic retries after 429 keep consuming RPM/TPM and cause secondary throttling.</li>") +
                       "</ol>");
 
-        sb.AppendLine("<h3>扩展探测项（本次未执行，可作为下一轮）</h3>");
-        sb.AppendLine("<div class=\"table-scroll\"><table><thead><tr><th>探测项</th><th>目的</th><th>建议</th></tr></thead><tbody>");
+        sb.AppendLine($"<h3>{Loc.T("扩展探测项（本次未执行，可作为下一轮）", "Extended Probes (Not Run This Time; Optional Next Round)")}</h3>");
+        sb.AppendLine($"<div class=\"table-scroll\"><table><thead><tr><th>{Loc.T("探测项", "Probe")}</th><th>{Loc.T("目的", "Purpose")}</th><th>{Loc.T("建议", "Recommendation")}</th></tr></thead><tbody>");
         foreach (var (name, purpose, advice) in ExtendedProbes())
             sb.AppendLine($"<tr><td>{E(name)}</td><td>{E(purpose)}</td><td>{E(advice)}</td></tr>");
         sb.AppendLine("</tbody></table></div>");
@@ -584,87 +628,87 @@ public static class QuotaReport
 
     private static string CauseOf(QuotaDimension dimension) => dimension switch
     {
-        QuotaDimension.Rpm => "RPM 配额或请求速率限流",
-        QuotaDimension.Tpm => "总 TPM（输入+输出）配额",
-        QuotaDimension.InputTpm => "输入 TPM / prefill 配额",
-        QuotaDimension.OutputTpm => "输出 TPM / decode 配额",
-        QuotaDimension.Concurrency => "并发流数或排队上限",
-        QuotaDimension.Burst => "突发桶 / 短窗口速率",
-        _ => "待确认",
+        QuotaDimension.Rpm => Loc.T("RPM 配额或请求速率限流", "RPM quota or request rate limiting"),
+        QuotaDimension.Tpm => Loc.T("总 TPM（输入+输出）配额", "Total TPM (input + output) quota"),
+        QuotaDimension.InputTpm => Loc.T("输入 TPM / prefill 配额", "Input TPM / prefill quota"),
+        QuotaDimension.OutputTpm => Loc.T("输出 TPM / decode 配额", "Output TPM / decode quota"),
+        QuotaDimension.Concurrency => Loc.T("并发流数或排队上限", "Concurrent stream count or queueing cap"),
+        QuotaDimension.Burst => Loc.T("突发桶 / 短窗口速率", "Burst bucket / short-window rate"),
+        _ => Loc.T("待确认", "To be confirmed"),
     };
 
     private static string ErrorCauseOf(string outcome, int status)
     {
         if (status == 429 || outcome.Contains("429", StringComparison.Ordinal))
-            return "限流：RPM/TPM/并发/突发或账号级配额";
-        if (status == 0 || outcome.Contains("超时", StringComparison.Ordinal))
-            return "超时：上游排队、过载、网络或客户端超时";
+            return Loc.T("限流：RPM/TPM/并发/突发或账号级配额", "Rate limiting: RPM/TPM/concurrency/burst or account-level quota");
+        if (status == 0 || outcome.Contains("超时", StringComparison.Ordinal) || outcome.Contains("Timeout", StringComparison.OrdinalIgnoreCase))
+            return Loc.T("超时：上游排队、过载、网络或客户端超时", "Timeout: upstream queueing, overload, network, or client timeout");
         if (status is 401 or 403)
-            return "鉴权/权限：key、模型权限或组织策略";
+            return Loc.T("鉴权/权限：key、模型权限或组织策略", "Authentication/authorization: key, model permission, or organization policy");
         if (status == 404)
-            return "模型或端点不存在，或协议路径不匹配";
+            return Loc.T("模型或端点不存在，或协议路径不匹配", "Model or endpoint does not exist, or protocol path mismatch");
         if (status == 413)
-            return "请求体/上下文超过上限";
+            return Loc.T("请求体/上下文超过上限", "Request body/context exceeds the limit");
         if (status is 400 or 422)
-            return "参数/协议不兼容或请求格式错误";
+            return Loc.T("参数/协议不兼容或请求格式错误", "Parameter/protocol incompatibility or malformed request");
         if (status >= 500)
-            return "上游服务或网关 5xx";
-        return "其他错误，需结合错误体判断";
+            return Loc.T("上游服务或网关 5xx", "Upstream service or gateway 5xx");
+        return Loc.T("其他错误，需结合错误体判断", "Other error; inspect the error body to determine");
     }
 
     private static IEnumerable<(string Text, bool Observed)> PossibleCauses(QuotaOutcome outcome)
     {
         var tripped = outcome.Results.Where(r => r.Behavior != QuotaThrottleBehavior.NotTriggered).ToList();
         bool Hit(QuotaDimension d) => tripped.Any(r => r.Dimension == d);
-        yield return ("RPM（每分钟请求数）到顶", Hit(QuotaDimension.Rpm));
-        yield return ("总 TPM（输入+输出）到顶", Hit(QuotaDimension.Tpm));
-        yield return ("输入 TPM / prefill 到顶", Hit(QuotaDimension.InputTpm));
-        yield return ("输出 TPM / decode 到顶", Hit(QuotaDimension.OutputTpm));
-        yield return ("并发流数或在途请求上限", Hit(QuotaDimension.Concurrency));
-        yield return ("突发桶/短窗口速率（稳态正常、瞬时触发）", Hit(QuotaDimension.Burst));
-        yield return ("日/月累计额度或预算耗尽（需要跨时间探测）", false);
-        yield return ("单 key / 单账号 / 单 IP 限流（需要多 key 对照）", false);
-        yield return ("模型级或共享池配额（多模型对照）", false);
-        yield return ("固定窗口与滑动窗口边界（整分钟附近触发）", false);
-        yield return ("缓存命中/未命中导致的有效 TPM 差异", false);
-        yield return ("上下文长度或请求体过大（413/400）", false);
-        yield return ("输出上限/截断（max_tokens 或 finish_reason=length）", false);
-        yield return ("鉴权/权限（401/403）", false);
-        yield return ("模型名/端点/协议不匹配（404/400/422）", false);
-        yield return ("上游 5xx、过载、超时或连接重置", outcome.Timeline.Any(t => t.StatusCode == 0 || t.StatusCode >= 500));
-        yield return ("网关/WAF/内容安全拦截", false);
-        yield return ("429 后自动重试放大 RPM/TPM", false);
-        yield return ("长流空闲超时或流式中断", false);
+        yield return (Loc.T("RPM（每分钟请求数）到顶", "RPM (requests per minute) exhausted"), Hit(QuotaDimension.Rpm));
+        yield return (Loc.T("总 TPM（输入+输出）到顶", "Total TPM (input + output) exhausted"), Hit(QuotaDimension.Tpm));
+        yield return (Loc.T("输入 TPM / prefill 到顶", "Input TPM / prefill exhausted"), Hit(QuotaDimension.InputTpm));
+        yield return (Loc.T("输出 TPM / decode 到顶", "Output TPM / decode exhausted"), Hit(QuotaDimension.OutputTpm));
+        yield return (Loc.T("并发流数或在途请求上限", "Concurrent stream count or in-flight request cap"), Hit(QuotaDimension.Concurrency));
+        yield return (Loc.T("突发桶/短窗口速率（稳态正常、瞬时触发）", "Burst bucket / short-window rate (steady state OK, instantaneous trigger)"), Hit(QuotaDimension.Burst));
+        yield return (Loc.T("日/月累计额度或预算耗尽（需要跨时间探测）", "Daily/monthly cumulative quota or budget exhausted (requires probing across time)"), false);
+        yield return (Loc.T("单 key / 单账号 / 单 IP 限流（需要多 key 对照）", "Per-key / per-account / per-IP rate limit (requires multi-key comparison)"), false);
+        yield return (Loc.T("模型级或共享池配额（多模型对照）", "Model-level or shared-pool quota (requires multi-model comparison)"), false);
+        yield return (Loc.T("固定窗口与滑动窗口边界（整分钟附近触发）", "Fixed-window vs sliding-window boundary (triggers near minute boundaries)"), false);
+        yield return (Loc.T("缓存命中/未命中导致的有效 TPM 差异", "Effective TPM difference from cache hit/miss"), false);
+        yield return (Loc.T("上下文长度或请求体过大（413/400）", "Context length or request body too large (413/400)"), false);
+        yield return (Loc.T("输出上限/截断（max_tokens 或 finish_reason=length）", "Output cap/truncation (max_tokens or finish_reason=length)"), false);
+        yield return (Loc.T("鉴权/权限（401/403）", "Authentication/authorization (401/403)"), false);
+        yield return (Loc.T("模型名/端点/协议不匹配（404/400/422）", "Model name/endpoint/protocol mismatch (404/400/422)"), false);
+        yield return (Loc.T("上游 5xx、过载、超时或连接重置", "Upstream 5xx, overload, timeout, or connection reset"), outcome.Timeline.Any(t => t.StatusCode == 0 || t.StatusCode >= 500));
+        yield return (Loc.T("网关/WAF/内容安全拦截", "Gateway/WAF/content safety blocking"), false);
+        yield return (Loc.T("429 后自动重试放大 RPM/TPM", "Auto-retry after 429 amplifying RPM/TPM"), false);
+        yield return (Loc.T("长流空闲超时或流式中断", "Long-stream idle timeout or stream interruption"), false);
     }
 
     private static IEnumerable<(string Name, string Purpose, string Advice)> ExtendedProbes()
     {
-        yield return ("上下文上限", "测 4K/16K/32K/64K/128K 输入是否被接受", "每档单请求，观察 413/400 与 TTFT");
-        yield return ("输出上限/截断", "测 1K/2K/4K/8K 输出是否被截断", "检查 finish_reason=length 与 400/422");
-        yield return ("多 key 分摊", "区分单 key 配额与账号/共享池配额", "准备 2–3 个 key，同模型同负载对照");
-        yield return ("日/月额度", "确认是否有累计预算", "隔时间窗口复测，或查账单/用量接口");
-        yield return ("限流响应头", "读取 x-ratelimit-remaining/reset", "优先用响应头而不是只靠 429 推断");
-        yield return ("缓存命中差异", "比较冷缓存/热缓存的 TPM 与 429", "固定前缀 + warmup 后复测");
-        yield return ("模型共享池", "多模型同时打，观察是否互相挤占", "同 key 下两个模型并行压测");
-        yield return ("窗口类型", "固定窗口 vs 滑动窗口", "在整分钟前后各打一轮");
-        yield return ("重试放大", "429 后自动重试是否加剧限流", "关闭客户端重试复测");
-        yield return ("长流超时", "超长流是否被网关切断", "单请求长输出 + 低速率");
+        yield return (Loc.T("上下文上限", "Context Cap"), Loc.T("测 4K/16K/32K/64K/128K 输入是否被接受", "Test whether 4K/16K/32K/64K/128K inputs are accepted"), Loc.T("每档单请求，观察 413/400 与 TTFT", "One request per level; watch 413/400 and TTFT"));
+        yield return (Loc.T("输出上限/截断", "Output Cap/Truncation"), Loc.T("测 1K/2K/4K/8K 输出是否被截断", "Test whether 1K/2K/4K/8K outputs are truncated"), Loc.T("检查 finish_reason=length 与 400/422", "Check finish_reason=length and 400/422"));
+        yield return (Loc.T("多 key 分摊", "Multi-key Split"), Loc.T("区分单 key 配额与账号/共享池配额", "Distinguish per-key quota from account/shared-pool quota"), Loc.T("准备 2–3 个 key，同模型同负载对照", "Prepare 2–3 keys; compare with the same model under the same load"));
+        yield return (Loc.T("日/月额度", "Daily/Monthly Quota"), Loc.T("确认是否有累计预算", "Confirm whether there is a cumulative budget"), Loc.T("隔时间窗口复测，或查账单/用量接口", "Re-test across time windows or check billing/usage APIs"));
+        yield return (Loc.T("限流响应头", "Rate Limit Headers"), Loc.T("读取 x-ratelimit-remaining/reset", "Read x-ratelimit-remaining/reset"), Loc.T("优先用响应头而不是只靠 429 推断", "Prefer response headers rather than inferring only from 429"));
+        yield return (Loc.T("缓存命中差异", "Cache Hit Difference"), Loc.T("比较冷缓存/热缓存的 TPM 与 429", "Compare TPM and 429 for cold vs warm cache"), Loc.T("固定前缀 + warmup 后复测", "Use a fixed prefix + warmup, then re-test"));
+        yield return (Loc.T("模型共享池", "Model Shared Pool"), Loc.T("多模型同时打，观察是否互相挤占", "Load multiple models simultaneously and observe contention"), Loc.T("同 key 下两个模型并行压测", "Stress two models in parallel under the same key"));
+        yield return (Loc.T("窗口类型", "Window Type"), Loc.T("固定窗口 vs 滑动窗口", "Fixed window vs sliding window"), Loc.T("在整分钟前后各打一轮", "Run one round before and after the minute boundary"));
+        yield return (Loc.T("重试放大", "Retry Amplification"), Loc.T("429 后自动重试是否加剧限流", "Whether auto-retry after 429 worsens throttling"), Loc.T("关闭客户端重试复测", "Re-test with client retries disabled"));
+        yield return (Loc.T("长流超时", "Long-stream Timeout"), Loc.T("超长流是否被网关切断", "Whether very long streams are cut off by the gateway"), Loc.T("单请求长输出 + 低速率", "Single long-output request + low rate"));
     }
 
     private static void AppendEnvelope(StringBuilder sb, QuotaOutcome outcome)
     {
         var env = outcome.SafeEnvelope;
-        sb.AppendLine("<div class=\"section\"><h2>建议安全包线</h2>");
+        sb.AppendLine($"<div class=\"section\"><h2>{Loc.T("建议安全包线", "Recommended Safe Envelope")}</h2>");
         sb.AppendLine("<p style=\"color:#6b7280;font-size:12.5px;margin-top:-4px\">" +
-                      "取各维度最后成功档 × 0.7，给突发与抖动留余量。</p>");
+                      Loc.T("取各维度最后成功档 × 0.7，给突发与抖动留余量。", "Takes each dimension's last successful level × 0.7 to leave headroom for bursts and jitter.") + "</p>");
         sb.AppendLine("<div class=\"envelope\">");
-        AppendEnv(sb, "RPM", env.RecommendedRpm, "RPM", "请求/分钟");
-        AppendEnv(sb, "TPM", env.RecommendedTpm, "TPM", "输入 + 输出 token/分钟");
-        AppendEnv(sb, "输入 TPM", env.RecommendedInputTpm, "TPM", "输入 token/分钟");
-        AppendEnv(sb, "输出 TPM", env.RecommendedOutputTpm, "TPM", "输出 token/分钟");
-        AppendEnv(sb, "最大并发流", env.RecommendedConcurrency, "路", "同时进行的流式请求");
-        AppendEnv(sb, "官方参照", null, "", env.KnownRpm is null && env.KnownTpm is null
-            ? "未提供已知官方值"
+        AppendEnv(sb, "RPM", env.RecommendedRpm, "RPM", Loc.T("请求/分钟", "requests/minute"));
+        AppendEnv(sb, "TPM", env.RecommendedTpm, "TPM", Loc.T("输入 + 输出 token/分钟", "input + output tokens/minute"));
+        AppendEnv(sb, Loc.T("输入 TPM", "Input TPM"), env.RecommendedInputTpm, "TPM", Loc.T("输入 token/分钟", "input tokens/minute"));
+        AppendEnv(sb, Loc.T("输出 TPM", "Output TPM"), env.RecommendedOutputTpm, "TPM", Loc.T("输出 token/分钟", "output tokens/minute"));
+        AppendEnv(sb, Loc.T("最大并发流", "Max Concurrent Streams"), env.RecommendedConcurrency, Loc.T("路", "streams"), Loc.T("同时进行的流式请求", "simultaneous streaming requests"));
+        AppendEnv(sb, Loc.T("官方参照", "Official Reference"), null, "", env.KnownRpm is null && env.KnownTpm is null
+            ? Loc.T("未提供已知官方值", "No known official values provided")
             : $"RPM {(env.KnownRpm?.ToString("N0") ?? "—")} · TPM {(env.KnownTpm?.ToString("N0") ?? "—")}");
         sb.AppendLine("</div></div>");
     }
@@ -681,12 +725,13 @@ public static class QuotaReport
 
     private static void AppendTimeline(StringBuilder sb, QuotaOutcome outcome)
     {
-        sb.AppendLine("<details class=\"fold\"><summary>探测时间线</summary><div class=\"section\"><h2>探测时间线</h2><div class=\"table-scroll\"><table>");
-        sb.AppendLine("<thead><tr><th>时间(s)</th><th>维度</th><th>档位</th><th>结果</th>" +
-                      "<th>状态</th><th>延迟(ms)</th></tr></thead><tbody>");
+        var timelineTitle = Loc.T("探测时间线", "Probe Timeline");
+        sb.AppendLine($"<details class=\"fold\"><summary>{E(timelineTitle)}</summary><div class=\"section\"><h2>{E(timelineTitle)}</h2><div class=\"table-scroll\"><table>");
+        sb.AppendLine($"<thead><tr><th>{Loc.T("时间(s)", "Time (s)")}</th><th>{Loc.T("维度", "Dimension")}</th><th>{Loc.T("档位", "Level")}</th><th>{Loc.T("结果", "Outcome")}</th>" +
+                      $"<th>{Loc.T("状态", "Status")}</th><th>{Loc.T("延迟(ms)", "Latency (ms)")}</th></tr></thead><tbody>");
         if (outcome.Timeline.Count == 0)
         {
-            sb.AppendLine("<tr><td colspan=\"6\" style=\"color:#9ca3af\">无记录</td></tr>");
+            sb.AppendLine($"<tr><td colspan=\"6\" style=\"color:#9ca3af\">{Loc.T("无记录", "No records")}</td></tr>");
         }
         else
         {
@@ -713,18 +758,18 @@ public static class QuotaReport
     private static IEnumerable<(string Key, string Value)> ConditionPairs(QuotaOutcome outcome)
     {
         var o = outcome.Options;
-        var dims = string.Join("、", ProbeOrderName(o.Dimensions));
-        yield return ("探测维度", dims.Length == 0 ? "无" : dims);
-        yield return ("每维度请求预算", $"{o.MaxRequestsPerProbe}");
-        yield return ("速率阶梯", $"{o.StartRate:0.#} → {o.MaxRate:0.#} req/s");
-        yield return ("每档保持", $"{o.RampHoldSeconds} s（受预算约束压缩）");
-        yield return ("并发上限", $"{o.MaxConcurrent} 路");
-        yield return ("每请求输入/输出", $"{o.InputTokens} / {o.OutputTokens} token");
-        yield return ("遇首个 429", o.StopOnFirst429 ? "立即结束该维度" : "继续加压");
-        yield return ("档间冷却", $"{o.CooldownMs} ms");
-        yield return ("总请求数", outcome.TotalRequests.ToString("N0"));
-        yield return ("探测耗时", FormatDuration(outcome));
-        yield return ("状态", outcome.Cancelled ? "已取消（结果不完整）" : "完成");
+        var dims = string.Join(Loc.T("、", ", "), ProbeOrderName(o.Dimensions));
+        yield return (Loc.T("探测维度", "Probed Dimensions"), dims.Length == 0 ? Loc.T("无", "None") : dims);
+        yield return (Loc.T("每维度请求预算", "Request Budget per Dimension"), $"{o.MaxRequestsPerProbe}");
+        yield return (Loc.T("速率阶梯", "Rate Ladder"), $"{o.StartRate:0.#} → {o.MaxRate:0.#} req/s");
+        yield return (Loc.T("每档保持", "Hold per Level"), Loc.F("{0} s（受预算约束压缩）", "{0} s (compressed by request budget)", o.RampHoldSeconds));
+        yield return (Loc.T("并发上限", "Concurrency Cap"), Loc.F("{0} 路", "{0} streams", o.MaxConcurrent));
+        yield return (Loc.T("每请求输入/输出", "Input/Output per Request"), $"{o.InputTokens} / {o.OutputTokens} token");
+        yield return (Loc.T("遇首个 429", "On First 429"), o.StopOnFirst429 ? Loc.T("立即结束该维度", "Stop Dimension Immediately") : Loc.T("继续加压", "Continue Ramping"));
+        yield return (Loc.T("档间冷却", "Cooldown Between Levels"), $"{o.CooldownMs} ms");
+        yield return (Loc.T("总请求数", "Total Requests"), outcome.TotalRequests.ToString("N0"));
+        yield return (Loc.T("探测耗时", "Probe Duration"), FormatDuration(outcome));
+        yield return (Loc.T("状态", "Status"), outcome.Cancelled ? Loc.T("已取消（结果不完整）", "Cancelled (incomplete results)") : Loc.T("完成", "Completed"));
     }
 
     private static IEnumerable<string> ProbeOrderName(QuotaDimension dimensions)
@@ -740,8 +785,10 @@ public static class QuotaReport
     private static string FormatDuration(QuotaOutcome outcome)
     {
         var seconds = (outcome.FinishedAt - outcome.StartedAt).TotalSeconds;
-        if (seconds < 1) return "<1 秒";
-        return seconds < 60 ? $"{seconds:F0} 秒" : $"{seconds / 60:F1} 分钟";
+        if (seconds < 1) return Loc.T("<1 秒", "<1 s");
+        return seconds < 60
+            ? Loc.F("{0:F0} 秒", "{0:F0} s", seconds)
+            : Loc.F("{0:F1} 分钟", "{0:F1} min", seconds / 60);
     }
 
     private static string FmtMetric(QuotaDimension dimension, double? value)

@@ -78,12 +78,14 @@ public static class ApiClient
             return hit.Routes;
 
         var routes = new List<RouteTarget>();
-        var direct = new RouteTarget(DirectHttp, "直连");
+        var direct = new RouteTarget(DirectHttp, Loc.T("直连", "Direct"));
         var mode = (RouteMode ?? "auto").Trim().ToLowerInvariant();
         var sys = ReadSystemProxy();
         // 系统代理在每次选路时重新构造：EasyConnect 等客户端可能在程序启动后才写注册表
         var sysClient = sys.Enabled ? BuildSystemProxyClient(sys.Server) : null;
-        var sysRoute = sysClient is null ? null : new RouteTarget(sysClient, $"系统代理({sys.Server})");
+        var sysRoute = sysClient is null
+            ? null
+            : new RouteTarget(sysClient, Loc.F("系统代理({0})", "System proxy ({0})", sys.Server));
 
         if (mode == "direct")
         {
@@ -139,9 +141,11 @@ public static class ApiClient
         foreach (var probe in await Task.WhenAll(probes))
         {
             if (probe.Kind == "HTTP")
-                found.Add(new RouteTarget(GetHttpProxyClient(probe.Port), $"本地 HTTP 代理 127.0.0.1:{probe.Port}"));
+                found.Add(new RouteTarget(GetHttpProxyClient(probe.Port),
+                    Loc.F("本地 HTTP 代理 127.0.0.1:{0}", "Local HTTP proxy 127.0.0.1:{0}", probe.Port)));
             else if (probe.Kind == "SOCKS5")
-                found.Add(new RouteTarget(GetSocksClient(probe.Port), $"本地 SOCKS5 代理 127.0.0.1:{probe.Port}"));
+                found.Add(new RouteTarget(GetSocksClient(probe.Port),
+                    Loc.F("本地 SOCKS5 代理 127.0.0.1:{0}", "Local SOCKS5 proxy 127.0.0.1:{0}", probe.Port)));
         }
         return found;
     }
@@ -264,7 +268,7 @@ public static class ApiClient
         while (offset < buffer.Length)
         {
             var read = await stream.ReadAsync(buffer.AsMemory(offset), ct).ConfigureAwait(false);
-            if (read == 0) throw new IOException("代理连接被关闭");
+            if (read == 0) throw new IOException(Loc.T("代理连接被关闭", "Proxy connection closed"));
             offset += read;
         }
     }
@@ -351,12 +355,15 @@ public static class ApiClient
                     await stream.WriteAsync(new byte[] { 5, 1, 0 }, ct).ConfigureAwait(false);
                     var greet = new byte[2];
                     await ReadExactAsync(stream, greet, ct).ConfigureAwait(false);
-                    if (greet[0] != 5 || greet[1] != 0) throw new IOException("SOCKS5 代理拒绝无认证连接");
+                    if (greet[0] != 5 || greet[1] != 0) throw new IOException(
+                        Loc.T("SOCKS5 代理拒绝无认证连接", "SOCKS5 proxy rejected unauthenticated connection"));
                     await stream.WriteAsync(
                         BuildSocksConnect(context.DnsEndPoint.Host, context.DnsEndPoint.Port), ct).ConfigureAwait(false);
                     var head = new byte[4];
                     await ReadExactAsync(stream, head, ct).ConfigureAwait(false);
-                    if (head[1] != 0) throw new IOException($"SOCKS5 代理连接目标失败（code={head[1]}）");
+                    if (head[1] != 0) throw new IOException(
+                        Loc.F("SOCKS5 代理连接目标失败（code={0}）",
+                            "SOCKS5 proxy failed to connect to target (code={0})", head[1]));
                     await SkipSocksAddressAsync(stream, head[3], ct).ConfigureAwait(false);
                     return stream;
                 }
@@ -411,7 +418,7 @@ public static class ApiClient
                 if ((int)response.StatusCode == 407 && i + 1 < routes.Count)
                 {
                     response.Dispose();
-                    last = new HttpRequestException("代理要求认证");
+                    last = new HttpRequestException(Loc.T("代理要求认证", "Proxy authentication required"));
                     continue;
                 }
                 if (i > 0)
@@ -427,8 +434,10 @@ public static class ApiClient
             }
         }
         if (last is OperationCanceledException && !ct.IsCancellationRequested)
-            throw new HttpRequestException("连接目标超时（20 秒内未建立连接）", last);
-        throw last ?? new HttpRequestException("无法连接目标地址");
+            throw new HttpRequestException(
+                Loc.T("连接目标超时（20 秒内未建立连接）", "Connection to target timed out (not established within 20 seconds)"),
+                last);
+        throw last ?? new HttpRequestException(Loc.T("无法连接目标地址", "Unable to connect to target address"));
     }
 
     private static bool IsConnectFailure(Exception ex, CancellationToken ct) => ex switch
@@ -449,23 +458,30 @@ public static class ApiClient
     public static async Task<string> DiagnoseAsync(Uri uri, CancellationToken ct = default)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"目标：{uri.Host}:{uri.Port}" + (IsIntranetHost(uri.Host) ? "（私网地址）" : ""));
+        sb.AppendLine(Loc.F("目标：{0}:{1}", "Target: {0}:{1}", uri.Host, uri.Port) +
+                      (IsIntranetHost(uri.Host) ? Loc.T("（私网地址）", " (private address)") : ""));
 
         var routes = await GetRoutesAsync(uri, ct);
-        sb.AppendLine("自动选路：" + string.Join(" → ", routes.Select(r => r.Label)));
+        sb.AppendLine(Loc.T("自动选路：", "Auto route: ") + string.Join(" → ", routes.Select(r => r.Label)));
 
         var directMs = await TimedTcpConnectAsync(uri.Host, uri.Port, 1500, ct);
         sb.AppendLine(directMs is null
-            ? $"· 直连 TCP {uri.Host}:{uri.Port}：失败（1.5 秒内无响应）"
-            : $"· 直连 TCP {uri.Host}:{uri.Port}：成功（{directMs:F0} ms）");
+            ? Loc.F("· 直连 TCP {0}:{1}：失败（1.5 秒内无响应）",
+                "· Direct TCP {0}:{1}: failed (no response within 1.5 s)", uri.Host, uri.Port)
+            : Loc.F("· 直连 TCP {0}:{1}：成功（{2:F0} ms）",
+                "· Direct TCP {0}:{1}: succeeded ({2:F0} ms)", uri.Host, uri.Port, directMs.GetValueOrDefault()));
 
         var sys = ReadSystemProxy();
-        sb.AppendLine(sys.Enabled ? $"· 系统代理：已开启 {sys.Server}" : "· 系统代理：未开启");
+        sb.AppendLine(sys.Enabled
+            ? Loc.F("· 系统代理：已开启 {0}", "· System proxy: enabled {0}", sys.Server)
+            : Loc.T("· 系统代理：未开启", "· System proxy: disabled"));
 
         var proxies = await DiscoverLocalProxiesAsync(uri, ct);
         sb.AppendLine(proxies.Count == 0
-            ? "· 本地代理端口：未发现能到达该地址的 HTTP / SOCKS5 代理"
-            : "· 本地代理端口：" + string.Join("、", proxies.Select(p => p.Label)));
+            ? Loc.T("· 本地代理端口：未发现能到达该地址的 HTTP / SOCKS5 代理",
+                "· Local proxy ports: no HTTP / SOCKS5 proxy found that can reach this address")
+            : Loc.T("· 本地代理端口：", "· Local proxy ports: ") +
+              string.Join(Loc.T("、", ", "), proxies.Select(p => p.Label)));
 
         IPAddress? target = null;
         if (IPAddress.TryParse(uri.Host, out var parsed))
@@ -481,16 +497,19 @@ public static class ApiClient
             }
             catch
             {
-                sb.AppendLine("· DNS 解析：失败");
+                sb.AppendLine(Loc.T("· DNS 解析：失败", "· DNS resolution: failed"));
             }
         }
 
         var adapters = NetworkDiagnostics.GetAdapters();
         var vpnAdapters = adapters.Where(a => a.IsVpn).ToList();
         sb.AppendLine(vpnAdapters.Count == 0
-            ? "· VPN 网卡：未检测到"
-            : "· VPN 网卡：" + string.Join("；", vpnAdapters.Select(a =>
-                $"{a.Name}（{a.Status}，{(a.Subnets.Count == 0 ? "无 IPv4 地址" : string.Join("、", a.Subnets))}）")));
+            ? Loc.T("· VPN 网卡：未检测到", "· VPN adapters: none detected")
+            : Loc.T("· VPN 网卡：", "· VPN adapters: ") + string.Join(Loc.T("；", "; "), vpnAdapters.Select(a =>
+                Loc.F("{0}（{1}，{2}）", "{0} ({1}, {2})", a.Name, a.Status,
+                    a.Subnets.Count == 0
+                        ? Loc.T("无 IPv4 地址", "no IPv4 address")
+                        : string.Join(Loc.T("、", ", "), a.Subnets)))));
 
         var viaVpn = false;
         if (target is not null)
@@ -498,43 +517,55 @@ public static class ApiClient
             var route = NetworkDiagnostics.FindBestRoute(target);
             if (route is null)
             {
-                sb.AppendLine("· 路由匹配：系统里没有到该地址的路由");
+                sb.AppendLine(Loc.T("· 路由匹配：系统里没有到该地址的路由",
+                    "· Route match: no route to this address in the system"));
             }
             else
             {
                 var adapter = NetworkDiagnostics.AdapterNameForInterface(route.Interface);
                 viaVpn = adapter is not null && NetworkDiagnostics.IsVpnAdapter(adapter, adapter);
-                sb.AppendLine($"· 路由匹配：{route}" + (adapter is null ? "" : $"；出口网卡 {adapter}"));
+                sb.AppendLine(Loc.F("· 路由匹配：{0}", "· Route match: {0}", route) +
+                              (adapter is null ? "" : Loc.F("；出口网卡 {0}", "; egress adapter {0}", adapter)));
             }
         }
 
         sb.AppendLine();
         if (directMs is not null)
         {
-            sb.AppendLine("结论：目标端口可以直连。若请求仍失败，请检查 API Key、协议（OpenAI / Anthropic）与模型名。");
+            sb.AppendLine(Loc.T("结论：目标端口可以直连。若请求仍失败，请检查 API Key、协议（OpenAI / Anthropic）与模型名。",
+                "Conclusion: the target port is directly reachable. If requests still fail, check the API key, protocol (OpenAI / Anthropic), and model name."));
         }
         else if (viaVpn)
         {
-            sb.AppendLine("结论：流量已经进入 VPN 隧道，但目标端口没有响应。");
-            sb.AppendLine("处理：确认目标服务已启动并监听该端口；让 VPN 管理员放通该地址/端口（公司防火墙或安全组）。");
+            sb.AppendLine(Loc.T("结论：流量已经进入 VPN 隧道，但目标端口没有响应。",
+                "Conclusion: traffic enters the VPN tunnel, but the target port does not respond."));
+            sb.AppendLine(Loc.T("处理：确认目标服务已启动并监听该端口；让 VPN 管理员放通该地址/端口（公司防火墙或安全组）。",
+                "Action: confirm the target service is running and listening on that port; ask the VPN administrator to allow this address/port (corporate firewall or security group)."));
         }
         else
         {
-            sb.AppendLine("结论：该地址走的是普通网络出口，没有进入 VPN 隧道——这不是本程序的代理设置问题。");
-            sb.AppendLine("处理建议：");
-            sb.AppendLine("1) 让 VPN 管理员把该地址所在网段加入隧道（WireGuard 改 AllowedIPs；EasyConnect 需在资源授权里放通该 IP 段）；");
-            sb.AppendLine("2) 若浏览器能打开而本程序不能：EasyConnect 代理模式下请用客户端自带的“诊断修复工具”修复虚拟网卡，"
-                          + "或保持 EasyConnect 的本地代理端口开启——本程序会自动探测 7890 / 1080 / 8888 等端口；");
-            sb.AppendLine("3) 或改用隧道内可直接访问的服务地址（例如 10.x 网段）。");
+            sb.AppendLine(Loc.T("结论：该地址走的是普通网络出口，没有进入 VPN 隧道——这不是本程序的代理设置问题。",
+                "Conclusion: this address uses the regular network egress and does not enter the VPN tunnel — this is not an issue with this app's proxy settings."));
+            sb.AppendLine(Loc.T("处理建议：", "Suggestions:"));
+            sb.AppendLine(Loc.T(
+                "1) 让 VPN 管理员把该地址所在网段加入隧道（WireGuard 改 AllowedIPs；EasyConnect 需在资源授权里放通该 IP 段）；",
+                "1) Ask the VPN administrator to route this address's subnet into the tunnel (for WireGuard, update AllowedIPs; for EasyConnect, allow this IP range in resource authorization);"));
+            sb.AppendLine(Loc.T(
+                "2) 若浏览器能打开而本程序不能：EasyConnect 代理模式下请用客户端自带的“诊断修复工具”修复虚拟网卡，" +
+                "或保持 EasyConnect 的本地代理端口开启——本程序会自动探测 7890 / 1080 / 8888 等端口；",
+                "2) If a browser can open it but this app cannot: in EasyConnect proxy mode, repair the virtual adapter with the client's built-in \"Diagnostic Repair Tool\", or keep EasyConnect's local proxy port open — this app automatically probes ports such as 7890 / 1080 / 8888;"));
+            sb.AppendLine(Loc.T("3) 或改用隧道内可直接访问的服务地址（例如 10.x 网段）。",
+                "3) Or switch to a service address directly reachable inside the tunnel (for example, a 10.x subnet)."));
         }
 
-        var activeVpn = vpnAdapters.Where(a => a.Status == "已连接").ToList();
+        var activeVpn = vpnAdapters.Where(a => a.IsConnected).ToList();
         if (!viaVpn && activeVpn.Count > 0)
         {
             sb.AppendLine();
-            sb.AppendLine("提示：已连接但未被使用的 VPN 网卡：" +
-                          string.Join("、", activeVpn.Select(a => a.Name)) +
-                          "。若目标属于该 VPN，说明它没有下发对应网段的路由。");
+            sb.AppendLine(Loc.T("提示：已连接但未被使用的 VPN 网卡：", "Note: connected but unused VPN adapters: ") +
+                          string.Join(Loc.T("、", ", "), activeVpn.Select(a => a.Name)) +
+                          Loc.T("。若目标属于该 VPN，说明它没有下发对应网段的路由。",
+                              ". If the target belongs to this VPN, it has not pushed a route for the corresponding subnet."));
         }
         return sb.ToString().TrimEnd();
     }
@@ -609,6 +640,19 @@ public static class ApiClient
             return "网络/协议错误";
         return "其他错误";
     }
+
+    /// <summary>错误分类内部键（ClassifyError 返回值保持中文稳定键）的本地化展示文案。</summary>
+    public static string ErrorKindDisplay(string kind) => !Loc.IsEnglish ? kind : kind switch
+    {
+        "鉴权失败" => "Authentication Failed",
+        "限流或额度不足" => "Rate Limited or Quota Exhausted",
+        "模型不存在" => "Model Not Found",
+        "网络超时" => "Network Timeout",
+        "服务端错误" => "Server Error",
+        "网络/协议错误" => "Network/Protocol Error",
+        "其他错误" => "Other Error",
+        _ => kind,
+    };
 
     public static bool IsNonTextModel(string model)
     {
@@ -740,7 +784,7 @@ public static class ApiClient
             if (result.StatusCode is not (400 or 404 or 405 or 415 or 422))
                 break;
         }
-        return last ?? new StreamResult { Model = model, Error = "请求失败" };
+        return last ?? new StreamResult { Model = model, Error = Loc.T("请求失败", "Request failed") };
     }
 
     private static async Task<StreamResult> StreamAttemptAsync(string baseUrl, string apiKey, string model,
@@ -772,12 +816,12 @@ public static class ApiClient
         }
         catch (OperationCanceledException)
         {
-            result.Error = "网络请求超时";
+            result.Error = Loc.T("网络请求超时", "Network request timed out");
             return result;
         }
         catch (Exception ex)
         {
-            result.Error = $"网络请求失败：{ex.Message}";
+            result.Error = Loc.F("网络请求失败：{0}", "Network request failed: {0}", ex.Message);
             return result;
         }
 
@@ -899,7 +943,7 @@ public static class ApiClient
             {
                 if (content.Length == 0)
                 {
-                    result.Error = "网络请求超时";
+                    result.Error = Loc.T("网络请求超时", "Network request timed out");
                     return result;
                 }
             }
@@ -907,7 +951,7 @@ public static class ApiClient
             {
                 if (content.Length == 0)
                 {
-                    result.Error = $"读取流式响应失败：{ex.Message}";
+                    result.Error = Loc.F("读取流式响应失败：{0}", "Failed to read streaming response: {0}", ex.Message);
                     return result;
                 }
             }
@@ -923,8 +967,12 @@ public static class ApiClient
             if (string.IsNullOrWhiteSpace(result.Output) && reasoning.Length == 0)
             {
                 result.Error = result.ReasoningTokens is > 0
-                    ? $"仅返回思考内容（reasoning_tokens={result.ReasoningTokens}，finish={result.FinishReason ?? "—"}），无正文"
-                    : $"接口没有返回任何内容（HTTP 200，收到 {result.ChunkCount} 个 SSE 事件，finish={result.FinishReason ?? "—"}）";
+                    ? Loc.F("仅返回思考内容（reasoning_tokens={0}，finish={1}），无正文",
+                        "Only reasoning content returned (reasoning_tokens={0}, finish={1}), no answer text",
+                        result.ReasoningTokens, result.FinishReason ?? "—")
+                    : Loc.F("接口没有返回任何内容（HTTP 200，收到 {0} 个 SSE 事件，finish={1}）",
+                        "API returned no content (HTTP 200, received {0} SSE events, finish={1})",
+                        result.ChunkCount, result.FinishReason ?? "—");
                 return result;
             }
 

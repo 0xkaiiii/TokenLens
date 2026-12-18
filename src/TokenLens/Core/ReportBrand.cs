@@ -9,7 +9,7 @@ namespace MultimodalTool.Core;
 internal static class ReportBrand
 {
     public const string Name = "Token Lens";
-    public const string Tagline = "大模型 API 测试与测评台";
+    public static string Tagline => Loc.T("大模型 API 测试与测评台", "LLM API Testing & Evaluation Workbench");
 
     private static readonly Lazy<string> LogoDataUri = new(LoadLogo, LazyThreadSafetyMode.ExecutionAndPublication);
 

@@ -21,8 +21,8 @@ internal static class PdfExporter
     {
         var dialog = new SaveFileDialog
         {
-            Title = "导出 PDF 报告",
-            Filter = "PDF 文件|*.pdf|所有文件|*.*",
+            Title = Loc.T("导出 PDF 报告", "Export PDF Report"),
+            Filter = Loc.T("PDF 文件|*.pdf|所有文件|*.*", "PDF Files|*.pdf|All Files|*.*"),
             FileName = Path.ChangeExtension(defaultName, ".pdf"),
             DefaultExt = ".pdf",
             AddExtension = true,
@@ -37,8 +37,9 @@ internal static class PdfExporter
         if (browser is null)
         {
             MessageBox.Show(owner,
-                "未找到 Microsoft Edge 或 Chrome，无法导出 PDF。\n请安装 Edge 后重试，或使用「导出 HTML」后在浏览器中打印。",
-                "无法导出 PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Loc.T("未找到 Microsoft Edge 或 Chrome，无法导出 PDF。\n请安装 Edge 后重试，或使用「导出 HTML」后在浏览器中打印。",
+                    "Microsoft Edge or Chrome was not found, so the PDF cannot be exported.\nInstall Edge and retry, or use \"Export HTML\" and print from a browser."),
+                Loc.T("无法导出 PDF", "Unable to Export PDF"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -72,7 +73,8 @@ internal static class PdfExporter
             psi.ArgumentList.Add(new Uri(tempHtml).AbsoluteUri);
 
             using var process = Process.Start(psi);
-            if (process is null) throw new InvalidOperationException("无法启动 Edge 打印进程。");
+            if (process is null) throw new InvalidOperationException(
+                Loc.T("无法启动 Edge 打印进程。", "Unable to start the Edge printing process."));
             var stderrTask = process.StandardError.ReadToEndAsync();
             var stdoutTask = process.StandardOutput.ReadToEndAsync();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -83,7 +85,8 @@ internal static class PdfExporter
             catch (OperationCanceledException)
             {
                 try { process.Kill(entireProcessTree: true); } catch { }
-                throw new TimeoutException("PDF 生成超时（90 秒），请重试。");
+                throw new TimeoutException(
+                    Loc.T("PDF 生成超时（90 秒），请重试。", "PDF generation timed out (90 seconds); please retry."));
             }
 
             var err = await stderrTask;
@@ -93,19 +96,23 @@ internal static class PdfExporter
             if (!await WaitForPdfAsync(pdfPath, TimeSpan.FromSeconds(20)))
             {
                 var detail = string.IsNullOrWhiteSpace(err)
-                    ? (string.IsNullOrWhiteSpace(stdout) ? $"退出码 {process.ExitCode}" : stdout.Trim())
+                    ? (string.IsNullOrWhiteSpace(stdout)
+                        ? Loc.F("退出码 {0}", "Exit code {0}", process.ExitCode)
+                        : stdout.Trim())
                     : err.Trim();
                 if (process.ExitCode != 0 && !detail.Contains(process.ExitCode.ToString(), StringComparison.Ordinal))
-                    detail = $"退出码 {process.ExitCode}：{detail}";
-                throw new InvalidOperationException("Edge 未能生成 PDF：" + detail);
+                    detail = Loc.F("退出码 {0}：{1}", "Exit code {0}: {1}", process.ExitCode, detail);
+                throw new InvalidOperationException(
+                    Loc.F("Edge 未能生成 PDF：{0}", "Edge failed to generate the PDF: {0}", detail));
             }
 
-            status($"PDF 已保存：{pdfPath}");
+            status(Loc.F("PDF 已保存：{0}", "PDF saved: {0}", pdfPath));
         }
         catch (Exception ex)
         {
-            status("PDF 导出失败");
-            MessageBox.Show(owner, ex.Message, "导出 PDF 失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            status(Loc.T("PDF 导出失败", "PDF export failed"));
+            MessageBox.Show(owner, ex.Message, Loc.T("导出 PDF 失败", "PDF Export Failed"),
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

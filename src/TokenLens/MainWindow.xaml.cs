@@ -36,15 +36,23 @@ public partial class MainWindow : Window
     private string BuildBenchReasoningLabel(IReadOnlyList<string> models,
         IReadOnlyDictionary<string, ModelCapability>? capabilities = null)
     {
-        if (_benchOfficialReasoning) return "对标官方（按各模型官方默认口径，不额外干预强度）";
+        if (_benchOfficialReasoning)
+            return Loc.T("对标官方（按各模型官方默认口径，不额外干预强度）",
+                "Official-aligned (uses each model's official defaults without overriding effort)");
         if (_benchReasoningOn != true)
-            return (_benchReasoningOn == false ? "关闭" : "按模型默认（不干预）") + "；思考强度不干预";
+            return (_benchReasoningOn == false ? Loc.T("关闭", "Off") : Loc.T("按模型默认（不干预）", "Model default (no override)"))
+                   + Loc.T("；思考强度不干预", "; reasoning effort not overridden");
         var level = BenchEffortBox.SelectedIndex switch
         {
-            1 => "低", 2 => "中", 3 => "高", 4 => "最高", _ => "默认",
+            1 => Loc.T("低", "Low"),
+            2 => Loc.T("中", "Medium"),
+            3 => Loc.T("高", "High"),
+            4 => Loc.T("最高", "Max"),
+            _ => Loc.T("默认", "Default"),
         };
         if (_benchEffort is null)
-            return "开启；强度 官方默认（DeepSeek high / Kimi K3 max / GLM max / OpenAI medium）";
+            return Loc.T("开启；强度 官方默认（DeepSeek high / Kimi K3 max / GLM max / OpenAI medium）",
+                "On; effort Official default (DeepSeek high / Kimi K3 max / GLM max / OpenAI medium)");
         var pairs = models
             .Select(m =>
             {
@@ -58,8 +66,10 @@ public partial class MainWindow : Window
             .Distinct()
             .ToList();
         return pairs.Count > 0
-            ? $"开启；强度 {level}（{string.Join("、", pairs)}）"
-            : $"开启；强度 {level}（所选模型未识别到强度参数，未下发）";
+            ? Loc.F("开启；强度 {0}（{1}）", "On; effort {0} ({1})",
+                level, string.Join(Loc.T("、", ", "), pairs))
+            : Loc.F("开启；强度 {0}（所选模型未识别到强度参数，未下发）",
+                "On; effort {0} (no effort parameter recognized for the selected models; not sent)", level);
     }
 
     /// <summary>
@@ -82,7 +92,7 @@ public partial class MainWindow : Window
         }
         if (todo.Count == 0) return result;
 
-        status?.Invoke($"正在实测模型能力（0/{todo.Count}）…");
+        status?.Invoke(Loc.F("正在实测模型能力（0/{0}）…", "Probing model capabilities (0/{0})…", todo.Count));
         var done = 0;
         var gate = new SemaphoreSlim(3);
         var tasks = todo.Select(async model =>
@@ -91,7 +101,8 @@ public partial class MainWindow : Window
             try
             {
                 var index = Interlocked.Increment(ref done);
-                status?.Invoke($"正在实测模型能力（{index}/{todo.Count}）：{model}");
+                status?.Invoke(Loc.F("正在实测模型能力（{0}/{1}）：{2}",
+                    "Probing model capabilities ({0}/{1}): {2}", index, todo.Count, model));
                 var hypothesis = ModelCapabilityRegistry.Resolve(model);
                 var entry = await CapabilityProbe.ProbeAsync(baseUrl, apiKey, model, proto,
                     hypothesis, ct);
@@ -119,17 +130,17 @@ public partial class MainWindow : Window
             {
                 var mode = p.Cap.Mode switch
                 {
-                    ThinkingMode.Always => "强制思考",
-                    ThinkingMode.Optional when p.Cap.DefaultOn == true => "可关闭（默认开）",
-                    ThinkingMode.Optional => "可关闭（默认关）",
-                    ThinkingMode.None => "无思考",
-                    _ => "未判定",
+                    ThinkingMode.Always => Loc.T("强制思考", "Forced thinking"),
+                    ThinkingMode.Optional when p.Cap.DefaultOn == true => Loc.T("可关闭（默认开）", "Can disable (on by default)"),
+                    ThinkingMode.Optional => Loc.T("可关闭（默认关）", "Can disable (off by default)"),
+                    ThinkingMode.None => Loc.T("无思考", "No thinking"),
+                    _ => Loc.T("未判定", "Undetermined"),
                 };
                 return $"{p.Model}={mode}";
             })
             .Distinct()
             .ToList();
-        return parts.Count > 0 ? "实测：" + string.Join("、", parts) : "";
+        return parts.Count > 0 ? Loc.T("实测：", "Probed: ") + string.Join(Loc.T("、", ", "), parts) : "";
     }
 
     /// <summary>只有显式「开启」推理时强度才有意义；关闭 / 按模型默认 / 对标官方都不下发强度。</summary>
@@ -137,9 +148,36 @@ public partial class MainWindow : Window
     {
         BenchEffortBox.IsEnabled = BenchReasoningBox.SelectedIndex == 1;
         BenchEffortBox.ToolTip = BenchEffortBox.IsEnabled
-            ? "思考强度（按厂商映射：DeepSeek low/high/max，Kimi K3 low/high/max，GLM low/high/max，OpenAI low/medium/high/xhigh）；选「默认」则用官方默认档。"
-            : "仅在「推理」选择「开启」时可调；关闭或按模型默认时不干预强度。";
+            ? Loc.T("思考强度（按厂商映射：DeepSeek low/high/max，Kimi K3 low/high/max，GLM low/high/max，OpenAI low/medium/high/xhigh）；选「默认」则用官方默认档。",
+                "Reasoning effort (mapped by vendor: DeepSeek low/high/max, Kimi K3 low/high/max, GLM low/high/max, OpenAI low/medium/high/xhigh); choose 'Default' to use the official default level.")
+            : Loc.T("仅在「推理」选择「开启」时可调；关闭或按模型默认时不干预强度。",
+                "Available only when Reasoning is set to On; effort is not overridden when Off or Model default.");
     }
+
+    private static string[] CreateStressTierItems() => new[]
+    {
+        Loc.T("自动识别", "Auto-detect"),
+        Loc.T("极速档 · flash/lite/mini", "Turbo · flash/lite/mini"),
+        Loc.T("标准档", "Standard"),
+        Loc.T("旗舰档 · pro/plus/max", "Flagship · pro/plus/max"),
+        Loc.T("验收标准 99.9%", "Acceptance 99.9%"),
+    };
+
+    private static string[] CreateStressReasoningItems() => new[]
+    {
+        Loc.T("关闭（默认）", "Off (default)"),
+        Loc.T("开启", "On"),
+        Loc.T("自动判断", "Auto"),
+        Loc.T("对标官方", "Official-aligned"),
+    };
+
+    private static string[] CreateBenchReasoningItems() => new[]
+    {
+        Loc.T("关闭（默认）", "Off (default)"),
+        Loc.T("开启", "On"),
+        Loc.T("按模型默认", "Model default"),
+        Loc.T("对标官方", "Official-aligned"),
+    };
 
     private void ApplyBenchProfile(BenchmarkService.BenchProfile profile, bool setMaxTokens)
     {
@@ -266,6 +304,7 @@ public partial class MainWindow : Window
     private List<string> _gatewayHistory = new();
     private List<string> _keyHistory = new();
     private bool _historyForApiKey;
+    private bool _chatBusy;
 
     /// <summary>连接条历史记录下拉中的一行。</summary>
     public sealed class ConnectionHistoryItem
@@ -277,6 +316,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UpdateSidebarWidth();
         // XAML 解析时 Checked 早于参数控件创建，初始化完成后按当前选中项应用一次视图
         BenchView_Changed(this, new RoutedEventArgs());
         NavTest.SelectedIndex = 0;
@@ -329,13 +369,9 @@ public partial class MainWindow : Window
         GenSecondsBox.SelectedIndex = 1;
 
         _perfBaselines = config.PerfBaselines ?? new Dictionary<string, PerfBaseline>();
-        StressTierBox.ItemsSource = new[]
-        {
-            "自动识别", "极速档 · flash/lite/mini", "标准档", "旗舰档 · pro/plus/max",
-            "验收标准 99.9%",
-        };
+        StressTierBox.ItemsSource = CreateStressTierItems();
         StressTierBox.SelectedIndex = 0;
-        StressReasoningBox.ItemsSource = new[] { "关闭（默认）", "开启", "自动判断", "对标官方" };
+        StressReasoningBox.ItemsSource = CreateStressReasoningItems();
         StressReasoningBox.SelectedIndex = (config.StressReasoningMode ?? "off").ToLowerInvariant() switch
         {
             "on" => 1,
@@ -344,7 +380,7 @@ public partial class MainWindow : Window
             _ => 0,
         };
         StressRoundsBox.Text = Math.Max(1, config.StressRounds).ToString();
-        BenchReasoningBox.ItemsSource = new[] { "关闭（默认）", "开启", "按模型默认", "对标官方" };
+        BenchReasoningBox.ItemsSource = CreateBenchReasoningItems();
         BenchReasoningBox.SelectedIndex = (config.BenchReasoningMode ?? "off").ToLowerInvariant() switch
         {
             "on" => 1,
@@ -391,7 +427,7 @@ public partial class MainWindow : Window
         {
             NavTest.SelectedIndex = 0;
         }
-        StatusBar.Text = "就绪";
+        StatusBar.Text = Loc.T("就绪", "Ready");
         VersionText.Text = $"Token Lens v{ReportBrand.Version}";
         UpdateThemeGlyph();
 
@@ -951,6 +987,7 @@ public partial class MainWindow : Window
             ApplyBackdrop();
             UpdateThemeGlyph();
         };
+        Loc.Changed += (_, _) => OnLanguageChanged();
 
         var tabArg = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--tab="));
         if (tabArg is not null)
@@ -990,11 +1027,18 @@ public partial class MainWindow : Window
         if (shotArg is not null)
         {
             var path = shotArg[7..].Trim('"');
+            var switchLangArg = Environment.GetCommandLineArgs()
+                .FirstOrDefault(a => a.StartsWith("--switch-lang=", StringComparison.Ordinal));
             Loaded += async (_, _) =>
             {
                 await Task.Delay(900);
                 try
                 {
+                    if (switchLangArg is not null)
+                    {
+                        Loc.Apply(switchLangArg["--switch-lang=".Length..], persist: false);
+                        await Task.Delay(500);
+                    }
                     if (dialogArg == "--dialog=models")
                     {
                         var dlg = new ModelPickerWindow(_models) { Owner = this };
@@ -1014,8 +1058,8 @@ public partial class MainWindow : Window
                     else if (dialogArg is "--dialog=help-bench" or "--dialog=help-stress")
                     {
                         var dlg = dialogArg == "--dialog=help-bench"
-                            ? new HelpDialog("指标说明 · 快速摸底", MetricGlossary.BenchmarkHelp, this)
-                            : new HelpDialog("指标说明 · 场景与容量", MetricGlossary.StressHelp, this);
+                            ? new HelpDialog(Loc.T("指标说明 · 快速摸底", "Metrics Guide · Quick Check"), MetricGlossary.BenchmarkHelp, this)
+                            : new HelpDialog(Loc.T("指标说明 · 场景与容量", "Metrics Guide · Scenarios & Capacity"), MetricGlossary.StressHelp, this);
                         dlg.Show();
                         await Task.Delay(600);
                         CaptureElementToFile(path, dlg.DialogRoot);
@@ -1099,6 +1143,143 @@ public partial class MainWindow : Window
         }
     }
 
+    // ------------------------------------------------------------------ 语言
+    private void OpenLanguageMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var menu = new ContextMenu
+        {
+            PlacementTarget = button,
+            Placement = PlacementMode.Bottom,
+        };
+        var systemName = Loc.SystemPrefersChinese() ? "简体中文" : "English";
+        AddLanguageItem(menu, Loc.ModeSystem,
+            Loc.F("跟随系统（{0}）", "Follow system ({0})", systemName));
+        AddLanguageItem(menu, Loc.ModeChinese, "简体中文");
+        AddLanguageItem(menu, Loc.ModeEnglish, "English");
+        menu.IsOpen = true;
+    }
+
+    private void AddLanguageItem(ContextMenu menu, string mode, string label)
+    {
+        var item = new MenuItem
+        {
+            Header = (Loc.Mode == mode ? "✓ " : "   ") + label,
+            Tag = mode,
+        };
+        item.Click += (_, _) => ChangeLanguage(mode);
+        menu.Items.Add(item);
+    }
+
+    private void ChangeLanguage(string mode)
+    {
+        Loc.Apply(mode);
+        try { ConfigStore.Save(CollectConfig()); } catch { /* 保存失败不阻断切换 */ }
+    }
+
+    /// <summary>语言切换后刷新代码里动态赋值的文案（XAML 静态文案由 {loc:T} 绑定自动刷新）。</summary>
+    private void OnLanguageChanged()
+    {
+        UpdateSidebarWidth();
+        UpdateConnectionSummary();
+        UpdateConnectionHistoryTexts();
+        RelocalizeComboBox(StressTierBox, CreateStressTierItems());
+        RelocalizeComboBox(StressReasoningBox, CreateStressReasoningItems());
+        RelocalizeComboBox(BenchReasoningBox, CreateBenchReasoningItems());
+        RelocalizeComboBox(BenchEffortBox, ReasoningControl.EffortOptions);
+        RelocalizeProfileCombos();
+        RelocalizeScenarios();
+        UpdateModelSelectionLabel();
+        UpdateScenarioSelectionLabel();
+        UpdateStressBaselineLabel();
+        UpdateOfficialLabel();
+        UpdateBenchEffortState();
+        UpdateBenchLoadModeText();
+        UpdateBenchAdvancedToggleText();
+        UpdateBenchNetworkText();
+        BenchView_Changed(this, new RoutedEventArgs());
+        RefreshAssessmentLanguage();
+        RefreshQuotaLanguage();
+        RefreshCalculatorLanguage();
+        RefreshHistoryLanguage();
+        RefreshStressGridLanguage();
+        var busy = _chatBusy
+                   || !BenchStartButton.IsEnabled || !BenchLoadStartButton.IsEnabled
+                   || !StressStartButton.IsEnabled || !GenStartButton.IsEnabled
+                   || !AuthStartButton.IsEnabled;
+        if (!busy) StatusBar.Text = Loc.T("就绪", "Ready");
+    }
+
+    /// <summary>英文导航标签更长，侧边栏适当加宽避免截断。</summary>
+    private void UpdateSidebarWidth()
+    {
+        if (SidebarColumn is not null)
+            SidebarColumn.Width = new GridLength(Loc.IsEnglish ? 236 : 216);
+    }
+
+    private static void RelocalizeComboBox(ComboBox box, string[] items)
+    {
+        if (box is null) return;
+        var index = box.SelectedIndex;
+        box.ItemsSource = items;
+        if (index >= 0 && index < items.Length) box.SelectedIndex = index;
+    }
+
+    /// <summary>本地化基准档位下拉，保留选择但不改动用户填写的输出上限。</summary>
+    private void RelocalizeProfileCombos()
+    {
+        if (BenchProfileBox is not null)
+        {
+            var index = BenchProfileBox.SelectedIndex;
+            var wasInit = _initializing;
+            _initializing = true;
+            BenchProfileBox.ItemsSource = BenchmarkService.Profiles;
+            if (index >= 0 && index < BenchProfileBox.Items.Count) BenchProfileBox.SelectedIndex = index;
+            _initializing = wasInit;
+            if (BenchProfileBox.SelectedItem is BenchmarkService.BenchProfile profile)
+                ApplyBenchProfile(profile, setMaxTokens: false);
+        }
+        if (AssessmentProfileBox is not null)
+        {
+            var index = AssessmentProfileBox.SelectedIndex;
+            AssessmentProfileBox.ItemsSource = BenchmarkService.Profiles;
+            if (index >= 0 && index < AssessmentProfileBox.Items.Count) AssessmentProfileBox.SelectedIndex = index;
+        }
+    }
+
+    /// <summary>重建场景名称/描述（按 Key 匹配保留勾选与单项参数覆盖）。</summary>
+    private void RelocalizeScenarios()
+    {
+        if (_scenarios.Count == 0) return;
+        var previous = _scenarios.ToDictionary(s => s.Scenario.Key, s => s);
+        _scenarios.Clear();
+        foreach (var scenario in StressService.DefaultScenarios())
+        {
+            if (previous.TryGetValue(scenario.Key, out var old))
+            {
+                scenario.Selected = old.Scenario.Selected;
+                scenario.RepeatOverride = old.Scenario.RepeatOverride;
+                scenario.ConcurrencyOverride = old.Scenario.ConcurrencyOverride;
+                scenario.MaxTokensOverride = old.Scenario.MaxTokensOverride;
+                scenario.DurationSeconds = old.Scenario.DurationSeconds;
+                _scenarios.Add(new ScenarioItem { Scenario = scenario, IsSelected = old.IsSelected });
+            }
+            else
+            {
+                _scenarios.Add(new ScenarioItem { Scenario = scenario, IsSelected = scenario.EnabledByDefault });
+            }
+        }
+    }
+
+    /// <summary>语言切换后刷新深度压测结果表的表头与分组列（保留已有数据行）。</summary>
+    private void RefreshStressGridLanguage()
+    {
+        if (StressGrid is null) return;
+        BuildStressGrid();
+        if (_stressResults is { Count: > 0 })
+            StressGrid.ItemsSource = _stressResults.Select(ToStressRow).ToList();
+    }
+
     // ------------------------------------------------------------------ 主题
     private void ToggleTheme_Click(object sender, RoutedEventArgs e)
     {
@@ -1167,7 +1348,25 @@ public partial class MainWindow : Window
     {
         var show = BenchAdvancedRow.Visibility != Visibility.Visible;
         BenchAdvancedRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        BenchAdvancedToggle.Content = show ? "收起高级参数 ▴" : "高级参数 ▾";
+        UpdateBenchAdvancedToggleText();
+    }
+
+    private void UpdateBenchAdvancedToggleText()
+    {
+        if (BenchAdvancedToggle is null || BenchAdvancedRow is null) return;
+        BenchAdvancedToggle.Content = BenchAdvancedRow.Visibility == Visibility.Visible
+            ? Loc.T("收起高级参数 ▴", "Hide advanced options ▴")
+            : Loc.T("高级参数 ▾", "Advanced options ▾");
+    }
+
+    private void UpdateBenchNetworkText()
+    {
+        if (BenchNetworkText is null || _benchLatency is null) return;
+        BenchNetworkText.Text = _benchLatency.Success
+            ? Loc.F("网络质量：平均 RTT {0:F0} ms · 抖动 {1:F0} ms · 最小/最大 {2:F0}/{3:F0} ms",
+                "Network quality: avg RTT {0:F0} ms · jitter {1:F0} ms · min/max {2:F0}/{3:F0} ms",
+                _benchLatency.Avg, _benchLatency.Jitter, _benchLatency.Min, _benchLatency.Max)
+            : Loc.T("网络质量：探测失败", "Network quality: probe failed");
     }
 
     // ------------------------------------------------------------------ 基础
@@ -1197,19 +1396,20 @@ public partial class MainWindow : Window
         try
         {
             ConfigStore.Save(CollectConfig());
-            StatusBar.Text = "连接配置已保存";
+            StatusBar.Text = Loc.T("连接配置已保存", "Connection settings saved");
             if (SaveConnectionButton is not null)
             {
-                SaveConnectionButton.Content = "已保存";
+                SaveConnectionButton.Content = Loc.T("已保存", "Saved");
                 await Task.Delay(1500);
                 if (SaveConnectionButton is not null && IsLoaded)
-                    SaveConnectionButton.Content = "保存";
+                    SaveConnectionButton.Content = Loc.T("保存", "Save");
             }
         }
         catch (Exception ex)
         {
-            StatusBar.Text = "连接配置保存失败";
-            MessageBox.Show(this, $"保存连接配置失败：{ex.Message}", "保存失败",
+            StatusBar.Text = Loc.T("连接配置保存失败", "Failed to save connection settings");
+            MessageBox.Show(this, Loc.F("保存连接配置失败：{0}", "Failed to save connection settings: {0}", ex.Message),
+                Loc.T("保存失败", "Save Failed"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -1222,8 +1422,8 @@ public partial class MainWindow : Window
         var protocol = ProtocolBox.SelectedIndex switch
         {
             1 => "Anthropic",
-            2 => "自动识别",
-            _ => "OpenAI 兼容",
+            2 => Loc.T("自动识别", "Auto"),
+            _ => Loc.T("OpenAI 兼容", "OpenAI Compatible"),
         };
         var hasKey = ApiKeyBox.Password.Length > 0;
         var host = gateway;
@@ -1231,13 +1431,15 @@ public partial class MainWindow : Window
             host = uri.Host;
         if (string.IsNullOrWhiteSpace(gateway))
         {
-            ConnectionSummary.Text = "未配置连接";
-            ConnectionHint.Text = "点击右侧配置端点与 API Key";
+            ConnectionSummary.Text = Loc.T("未配置连接", "No connection configured");
+            ConnectionHint.Text = Loc.T("点击右侧配置端点与 API Key", "Click to configure endpoint and API Key on the right");
         }
         else
         {
             ConnectionSummary.Text = string.IsNullOrWhiteSpace(host) ? gateway : host;
-            ConnectionHint.Text = $"{protocol} · {(hasKey ? "API Key 已配置" : "缺少 API Key")}";
+            ConnectionHint.Text = $"{protocol} · " + (hasKey
+                ? Loc.T("API Key 已配置", "API Key configured")
+                : Loc.T("缺少 API Key", "API Key missing"));
         }
         ConnectionDot.Fill = (Brush)FindResource(
             !string.IsNullOrWhiteSpace(gateway) && hasKey ? "OkBrush" : "WarnBrush");
@@ -1251,7 +1453,8 @@ public partial class MainWindow : Window
         _ => "openai",
     };
     private string ResolvedProtocol => Protocol == "anthropic" ? "anthropic" : "openai";
-    private string ProtocolLabel => Protocol == "anthropic" ? "Anthropic" : Protocol == "auto" ? "自动识别" : "OpenAI 兼容";
+    private string ProtocolLabel => Protocol == "anthropic" ? "Anthropic"
+        : Protocol == "auto" ? Loc.T("自动识别", "Auto") : Loc.T("OpenAI 兼容", "OpenAI Compatible");
 
     // ------------------------------------------------------------------ 连接信息历史
     private void GatewayHistory_Click(object sender, RoutedEventArgs e)
@@ -1269,9 +1472,7 @@ public partial class MainWindow : Window
         if (forApiKey) _keyHistory = merged;
         else _gatewayHistory = merged;
 
-        ConnectionHistoryTitle.Text = forApiKey
-            ? "API Key 历史（仅保存在本机，列表中只显示首尾字符）"
-            : "Base URL 历史";
+        UpdateConnectionHistoryTexts();
         var items = merged.Select(v => new ConnectionHistoryItem
         {
             Value = v,
@@ -1284,6 +1485,17 @@ public partial class MainWindow : Window
         ConnectionHistoryEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         ConnectionHistoryPopup.PlacementTarget = anchor;
         ConnectionHistoryPopup.IsOpen = true;
+    }
+
+    private void UpdateConnectionHistoryTexts()
+    {
+        if (ConnectionHistoryTitle is null) return;
+        ConnectionHistoryTitle.Text = _historyForApiKey
+            ? Loc.T("API Key 历史（仅保存在本机，列表中只显示首尾字符）",
+                "API Key history (stored locally only; only leading and trailing characters are shown)")
+            : Loc.T("Base URL 历史", "Base URL history");
+        if (ConnectionHistoryEmpty is not null)
+            ConnectionHistoryEmpty.Text = Loc.T("暂无历史记录", "No history yet");
     }
 
     private void ConnectionHistory_Selected(object sender, SelectionChangedEventArgs e)
@@ -1330,7 +1542,7 @@ public partial class MainWindow : Window
     /// <summary>历史里的 Key 只显示首尾 4 位，避免整串密钥出现在屏幕上。</summary>
     private static string MaskKey(string key)
     {
-        if (string.IsNullOrEmpty(key)) return "（空）";
+        if (string.IsNullOrEmpty(key)) return Loc.T("（空）", "(empty)");
         if (key.Length <= 10) return "••••" + key[^Math.Min(4, key.Length)..];
         return key[..4] + "••••••••" + key[^4..];
     }
@@ -1395,6 +1607,7 @@ public partial class MainWindow : Window
         GenSeconds = GenSecondsBox.SelectedItem is int seconds ? seconds : 5,
         GenOutDir = GenOutDirBox.Text.Trim(),
         Theme = ThemeManager.Mode,
+        Language = Loc.PersistedMode,
         PerfBaselines = _perfBaselines,
         GatewayHistory = MergeHistory(_gatewayHistory, Gateway, StringComparer.OrdinalIgnoreCase),
         ApiKeyHistory = MergeHistory(_keyHistory, ApiKeyBox.Password, StringComparer.Ordinal),
@@ -1420,15 +1633,15 @@ public partial class MainWindow : Window
     private void CopyChatOutput_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(ChatOutputBox.Text)) return;
-        try { Clipboard.SetText(ChatOutputBox.Text); StatusBar.Text = "已复制模型输出"; }
-        catch { StatusBar.Text = "复制失败"; }
+        try { Clipboard.SetText(ChatOutputBox.Text); StatusBar.Text = Loc.T("已复制模型输出", "Model output copied"); }
+        catch { StatusBar.Text = Loc.T("复制失败", "Copy failed"); }
     }
 
     private void CopyGenLog_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(GenLogBox.Text)) return;
-        try { Clipboard.SetText(GenLogBox.Text); StatusBar.Text = "已复制运行日志"; }
-        catch { StatusBar.Text = "复制失败"; }
+        try { Clipboard.SetText(GenLogBox.Text); StatusBar.Text = Loc.T("已复制运行日志", "Run log copied"); }
+        catch { StatusBar.Text = Loc.T("复制失败", "Copy failed"); }
     }
 
     // ------------------------------------------------------------------ 多模态对话
@@ -1436,8 +1649,10 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择文件（可取消后发送纯文本）",
-            Filter = "支持的文件|*.mp4;*.mov;*.avi;*.mkv;*.webm;*.flv;*.wmv;*.m4v;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.wma;*.amr;*.txt;*.md;*.json;*.csv;*.log;*.xml;*.yaml;*.yml|所有文件|*.*",
+            Title = Loc.T("选择文件（可取消后发送纯文本）", "Select file (cancel to send plain text)"),
+            Filter = Loc.T(
+                "支持的文件|*.mp4;*.mov;*.avi;*.mkv;*.webm;*.flv;*.wmv;*.m4v;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.wma;*.amr;*.txt;*.md;*.json;*.csv;*.log;*.xml;*.yaml;*.yml|所有文件|*.*",
+                "Supported files|*.mp4;*.mov;*.avi;*.mkv;*.webm;*.flv;*.wmv;*.m4v;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg;*.wma;*.amr;*.txt;*.md;*.json;*.csv;*.log;*.xml;*.yaml;*.yml|All files|*.*"),
         };
         if (Directory.Exists(SampleAssets.ExeSamplesDir))
             dialog.InitialDirectory = SampleAssets.ExeSamplesDir;
@@ -1451,23 +1666,24 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter a Base URL"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         if (string.IsNullOrWhiteSpace(ApiKeyBox.Password))
         {
-            MessageBox.Show(this, "请填写 API Key", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 API Key", "Please enter an API Key"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         var model = ChatModelBox.Text.Trim() is { Length: > 0 } m ? m : GenModelBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(model))
         {
-            MessageBox.Show(this, "请填写模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写模型", "Please enter a model"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
         ChatOutputBox.Clear();
-        ChatStatus.Text = "正在请求…";
+        ChatStatus.Text = Loc.T("正在请求…", "Requesting…");
+        _chatBusy = true;
         try
         {
             var (messages, system) = BuildChatMessages(ChatPromptBox.Text, ChatFileBox.Text);
@@ -1476,19 +1692,25 @@ public partial class MainWindow : Window
             if (result.Ok)
             {
                 ChatOutputBox.Text = result.Output;
-                ChatStatus.Text = $"完成 · TTFT {result.Ttft:F0} ms · {result.Tokens} tokens · " +
-                                  $"{result.Tps:F1} tok/s · {result.Elapsed / 1000:F2} s";
+                ChatStatus.Text = Loc.F(
+                    "完成 · TTFT {0:F0} ms · {1} tokens · {2:F1} tok/s · {3:F2} s",
+                    "Done · TTFT {0:F0} ms · {1} tokens · {2:F1} tok/s · {3:F2} s",
+                    result.Ttft, result.Tokens, result.Tps, result.Elapsed / 1000);
             }
             else
             {
-                ChatStatus.Text = "请求失败";
-                ChatOutputBox.Text = result.Error ?? "未知错误";
+                ChatStatus.Text = Loc.T("请求失败", "Request failed");
+                ChatOutputBox.Text = result.Error ?? Loc.T("未知错误", "Unknown error");
             }
         }
         catch (Exception ex)
         {
-            ChatStatus.Text = "请求失败";
+            ChatStatus.Text = Loc.T("请求失败", "Request failed");
             ChatOutputBox.Text = ex.Message;
+        }
+        finally
+        {
+            _chatBusy = false;
         }
     }
 
@@ -1500,25 +1722,28 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter a Base URL"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         ApiClient.InvalidateRoutes();
-        StatusBar.Text = "正在拉取模型列表…";
+        StatusBar.Text = Loc.T("正在拉取模型列表…", "Fetching model list…");
         try
         {
             var models = await ApiClient.FetchModelsAsync(Gateway, ApiKeyBox.Password, ResolvedProtocol);
             // 手动刷新以服务端列表为准：当前选中项若已不在新列表里，自动换成本类别的默认模型
             var switched = LoadModels(models, alignSelection: true);
-            StatusBar.Text = $"已加载 {models.Count} 个模型" +
-                             $"（对话 {ChatModelBox.Items.Count} · 文生图 {ModelCountOf(ModelKind.Image)} · 文生视频 {ModelCountOf(ModelKind.Video)}）" +
-                             (switched ? "；原选中模型不在新列表，已自动切换" : "");
+            StatusBar.Text = Loc.F("已加载 {0} 个模型", "Loaded {0} models", models.Count) +
+                             Loc.F("（对话 {0} · 文生图 {1} · 文生视频 {2}）",
+                                 " (Chat {0} · Text-to-Image {1} · Text-to-Video {2})",
+                                 ChatModelBox.Items.Count, ModelCountOf(ModelKind.Image), ModelCountOf(ModelKind.Video)) +
+                             (switched ? Loc.T("；原选中模型不在新列表，已自动切换",
+                                 "; previously selected model is not in the new list and was switched automatically") : "");
             try { ConfigStore.Save(CollectConfig()); } catch { /* 保存失败不影响拉取 */ }
         }
         catch (Exception ex)
         {
-            StatusBar.Text = "拉取模型失败";
-            MessageBox.Show(this, await NetworkErrorHintAsync(ex), "拉取模型失败",
+            StatusBar.Text = Loc.T("拉取模型失败", "Failed to fetch models");
+            MessageBox.Show(this, await NetworkErrorHintAsync(ex), Loc.T("拉取模型失败", "Failed to Fetch Models"),
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1549,11 +1774,12 @@ public partial class MainWindow : Window
         {
             var models = await ApiClient.FetchModelsAsync(Gateway, ApiKeyBox.Password, ResolvedProtocol);
             LoadModels(models);
-            StatusBar.Text = $"已加载 {models.Count} 个模型";
+            StatusBar.Text = Loc.F("已加载 {0} 个模型", "Loaded {0} models", models.Count);
         }
         catch
         {
-            StatusBar.Text = "就绪（模型列表拉取失败，可点「拉取模型」重试）";
+            StatusBar.Text = Loc.T("就绪（模型列表拉取失败，可点「拉取模型」重试）",
+                "Ready (failed to fetch models; click 'Fetch Models' to retry)");
         }
     }
 
@@ -1609,8 +1835,8 @@ public partial class MainWindow : Window
 
     private void UpdateModelSelectionLabel()
     {
-        BenchModelsBox.Text = $"待测模型 · {_models.Count(m => m.IsSelected)}";
-        BenchModelsBox.ToolTip = "点击打开待测模型选择弹窗";
+        BenchModelsBox.Text = Loc.F("待测模型 · {0}", "Models to test · {0}", _models.Count(m => m.IsSelected));
+        BenchModelsBox.ToolTip = Loc.T("点击打开待测模型选择弹窗", "Click to open the model picker");
     }
 
     private void OpenScenarioPicker_Click(object sender, RoutedEventArgs e)
@@ -1622,8 +1848,10 @@ public partial class MainWindow : Window
 
     private void UpdateScenarioSelectionLabel()
     {
-        StressScenariosButton.Content = $"选择测试项 · {_scenarios.Count(s => s.IsSelected)}";
-        StressScenariosButton.ToolTip = "打开测试项选择弹窗；选中一行可设置单项重复 / 并发 / 输出";
+        StressScenariosButton.Content = Loc.F("选择测试项 · {0}", "Select scenarios · {0}",
+            _scenarios.Count(s => s.IsSelected));
+        StressScenariosButton.ToolTip = Loc.T("打开测试项选择弹窗；选中一行可设置单项重复 / 并发 / 输出",
+            "Open the scenario picker; select a row to set per-scenario repeat / concurrency / output");
     }
 
     private int ModelCountOf(ModelKind kind) => _allModelNames.Count(m => GenService.Classify(m) == kind);
@@ -1715,7 +1943,7 @@ public partial class MainWindow : Window
 
     private void BrowseGenOutDir_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "选择生成结果保存目录" };
+        var dialog = new OpenFolderDialog { Title = Loc.T("选择生成结果保存目录", "Select output folder") };
         if (dialog.ShowDialog(this) == true)
             GenOutDirBox.Text = dialog.FolderName;
     }
@@ -1731,19 +1959,19 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter a Base URL"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         var model = GenModelBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(model))
         {
-            MessageBox.Show(this, "请填写或拉取模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写或拉取模型", "Please enter or fetch a model"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         var prompt = GenPromptBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(prompt))
         {
-            MessageBox.Show(this, "请填写提示词", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写提示词", "Please enter a prompt"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
@@ -1754,10 +1982,11 @@ public partial class MainWindow : Window
         GenStopButton.IsEnabled = true;
         GenReportButton.IsEnabled = false;
         GenLogBox.Clear();
-        LogGen($"开始{(video ? "文生视频" : "文生图")}：{model}");
-        LogGen($"输出目录：{outDir}");
-        GenStatus.Text = "正在调用生成接口…";
-        StatusBar.Text = "正在生成…";
+        LogGen(Loc.F("开始{0}：{1}", "Starting {0}: {1}",
+            video ? Loc.T("文生视频", "text-to-video") : Loc.T("文生图", "text-to-image"), model));
+        LogGen(Loc.F("输出目录：{0}", "Output directory: {0}", outDir));
+        GenStatus.Text = Loc.T("正在调用生成接口…", "Calling generation API…");
+        StatusBar.Text = Loc.T("正在生成…", "Generating…");
         try
         {
             var result = video
@@ -1769,12 +1998,12 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            GenStatus.Text = "已取消";
+            GenStatus.Text = Loc.T("已取消", "Canceled");
         }
         catch (Exception ex)
         {
-            GenStatus.Text = "生成失败";
-            LogGen($"生成失败：{ex.Message}");
+            GenStatus.Text = Loc.T("生成失败", "Generation failed");
+            LogGen(Loc.F("生成失败：{0}", "Generation failed: {0}", ex.Message));
         }
         finally
         {
@@ -1790,15 +2019,16 @@ public partial class MainWindow : Window
         try
         {
             var files = SampleAssets.Export(SampleAssets.ExeSamplesDir);
-            LogGen($"已导出 {files.Count} 个示例素材到 {SampleAssets.ExeSamplesDir}");
+            LogGen(Loc.F("已导出 {0} 个示例素材到 {1}", "Exported {0} sample assets to {1}",
+                files.Count, SampleAssets.ExeSamplesDir));
             foreach (var file in files) LogGen($"  {file}");
-            GenStatus.Text = $"示例素材已导出：{files.Count} 个文件";
+            GenStatus.Text = Loc.F("示例素材已导出：{0} 个文件", "Sample assets exported: {0} files", files.Count);
             try { Process.Start("explorer.exe", SampleAssets.ExeSamplesDir); } catch { /* 打开目录失败不阻断 */ }
         }
         catch (Exception ex)
         {
-            GenStatus.Text = "导出示例素材失败";
-            LogGen($"导出示例素材失败：{ex.Message}");
+            GenStatus.Text = Loc.T("导出示例素材失败", "Failed to export sample assets");
+            LogGen(Loc.F("导出示例素材失败：{0}", "Failed to export sample assets: {0}", ex.Message));
         }
     }
 
@@ -1811,36 +2041,40 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusBar.Text = $"打开素材目录失败：{ex.Message}";
+            StatusBar.Text = Loc.F("打开素材目录失败：{0}", "Failed to open samples folder: {0}", ex.Message);
         }
     }
 
     private void StopGen_Click(object sender, RoutedEventArgs e)
     {
         _genCts?.Cancel();
-        LogGen("正在停止…（等待当前请求返回）");
+        LogGen(Loc.T("正在停止…（等待当前请求返回）", "Stopping… (waiting for the current request to finish)"));
     }
 
     private void FinishGen(GenResult result)
     {
         _lastGenResult = result;
         GenReportButton.IsEnabled = true;
-        var kind = result.Kind == "video" ? "文生视频" : "文生图";
+        var kind = result.Kind == "video"
+            ? Loc.T("文生视频", "text-to-video")
+            : Loc.T("文生图", "text-to-image");
         if (result.Ok)
         {
-            LogGen($"{kind}完成，耗时 {result.ElapsedMs / 1000:F2}s，HTTP {result.StatusCode}");
-            foreach (var file in result.Files) LogGen($"已保存：{file}");
-            foreach (var url in result.Urls) LogGen($"原始链接：{url}");
-            GenStatus.Text = $"{kind}完成，共 {result.Files.Count} 个文件";
+            LogGen(Loc.F("{0}完成，耗时 {1:F2}s，HTTP {2}", "{0} completed in {1:F2}s, HTTP {2}",
+                kind, result.ElapsedMs / 1000, result.StatusCode));
+            foreach (var file in result.Files) LogGen(Loc.F("已保存：{0}", "Saved: {0}", file));
+            foreach (var url in result.Urls) LogGen(Loc.F("原始链接：{0}", "Source URL: {0}", url));
+            GenStatus.Text = Loc.F("{0}完成，共 {1} 个文件", "{0} completed, {1} file(s)", kind, result.Files.Count);
             if (result.Files.Count > 0) ShowGenPreview(result.Files[0]);
             _genHistory.Add(result);
             GenCompareButton.IsEnabled = GenPdfButton.IsEnabled = GenClearHistoryButton.IsEnabled = true;
-            LogGen($"已加入对比记录（共 {_genHistory.Count} 条），可点「对比报告」导出");
+            LogGen(Loc.F("已加入对比记录（共 {0} 条），可点「对比报告」导出",
+                "Added to comparison history ({0} entries); click 'Compare Report' to export", _genHistory.Count));
         }
         else
         {
-            LogGen($"{kind}失败：{result.Error}");
-            GenStatus.Text = $"{kind}失败";
+            LogGen(Loc.F("{0}失败：{1}", "{0} failed: {1}", kind, result.Error));
+            GenStatus.Text = Loc.F("{0}失败", "{0} failed", kind);
         }
     }
 
@@ -1869,53 +2103,62 @@ public partial class MainWindow : Window
     private void ExportGenReport_Click(object sender, RoutedEventArgs e)
     {
         if (_lastGenResult is null) return;
-        var kind = _lastGenResult.Kind == "video" ? "文生视频" : "文生图";
-        var path = Save(this, "导出 Markdown 报告", "Markdown 文件|*.md|所有文件|*.*",
-            $"{kind}报告_{DateTime.Now:yyyyMMdd_HHmmss}.md");
+        var kind = _lastGenResult.Kind == "video"
+            ? Loc.T("文生视频", "text-to-video")
+            : Loc.T("文生图", "text-to-image");
+        var path = Save(this, Loc.T("导出 Markdown 报告", "Export Markdown Report"),
+            Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"),
+            Loc.F("{0}报告_{1}.md", "{0}-report_{1}.md", kind, DateTime.Now.ToString("yyyyMMdd_HHmmss")));
         if (string.IsNullOrWhiteSpace(path)) return;
         var sb = new StringBuilder();
-        sb.AppendLine($"# 多模态测试报告（{kind}）").AppendLine();
-        sb.AppendLine($"- 生成时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        sb.AppendLine($"- 模型：`{_lastGenResult.Model}`");
-        sb.AppendLine($"- 结果：{(_lastGenResult.Ok ? "成功" : "失败")}");
-        sb.AppendLine($"- 耗时：{_lastGenResult.ElapsedMs / 1000:F2} s");
-        if (_lastGenResult.TaskId.Length > 0) sb.AppendLine($"- 任务 ID：`{_lastGenResult.TaskId}`");
-        if (_lastGenResult.Error.Length > 0) sb.AppendLine($"- 错误：{_lastGenResult.Error}");
-        foreach (var file in _lastGenResult.Files) sb.AppendLine($"- 文件：`{file}`");
+        sb.AppendLine(Loc.F("# 多模态测试报告（{0}）", "# Multimodal Test Report ({0})", kind)).AppendLine();
+        sb.AppendLine(Loc.F("- 生成时间：{0}", "- Generated at: {0}", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")));
+        sb.AppendLine(Loc.F("- 模型：`{0}`", "- Model: `{0}`", _lastGenResult.Model));
+        sb.AppendLine(Loc.F("- 结果：{0}", "- Result: {0}",
+            _lastGenResult.Ok ? Loc.T("成功", "Success") : Loc.T("失败", "Failed")));
+        sb.AppendLine(Loc.F("- 耗时：{0:F2} s", "- Elapsed: {0:F2} s", _lastGenResult.ElapsedMs / 1000));
+        if (_lastGenResult.TaskId.Length > 0) sb.AppendLine(Loc.F("- 任务 ID：`{0}`", "- Task ID: `{0}`", _lastGenResult.TaskId));
+        if (_lastGenResult.Error.Length > 0) sb.AppendLine(Loc.F("- 错误：{0}", "- Error: {0}", _lastGenResult.Error));
+        foreach (var file in _lastGenResult.Files) sb.AppendLine(Loc.F("- 文件：`{0}`", "- File: `{0}`", file));
         File.WriteAllText(path, sb.ToString());
-        GenStatus.Text = $"报告已保存：{path}";
+        GenStatus.Text = Loc.F("报告已保存：{0}", "Report saved: {0}", path);
     }
 
     private void ExportGenCompare_Click(object sender, RoutedEventArgs e)
     {
         if (_genHistory.Count == 0)
         {
-            MessageBox.Show(this, "还没有生成记录，先跑一次生成再导出对比报告", "提示");
+            MessageBox.Show(this, Loc.T("还没有生成记录，先跑一次生成再导出对比报告",
+                "No generation records yet. Run a generation before exporting the comparison report."), Loc.T("提示", "Notice"));
             return;
         }
-        var path = Save(this, "导出对比报告", "HTML 文件|*.html|所有文件|*.*",
-            $"多模态对比报告_{DateTime.Now:yyyyMMdd_HHmmss}.html");
+        var path = Save(this, Loc.T("导出对比报告", "Export Comparison Report"),
+            Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"),
+            Loc.F("多模态对比报告_{0}.html", "Multimodal-Comparison-Report_{0}.html", DateTime.Now.ToString("yyyyMMdd_HHmmss")));
         if (string.IsNullOrWhiteSpace(path)) return;
         try
         {
-            GenStatus.Text = "正在生成对比报告…";
+            GenStatus.Text = Loc.T("正在生成对比报告…", "Generating comparison report…");
             var html = Reports.GenCompareHtml(Gateway, _genHistory, DateTime.Now);
             File.WriteAllText(path, html, Encoding.UTF8);
-            SaveHistoryEntry("多模态对比", $"{_genHistory.Count} 条生成记录",
+            SaveHistoryEntry(Loc.T("多模态对比", "Multimodal Comparison"),
+                Loc.F("{0} 条生成记录", "{0} generation records", _genHistory.Count),
                 string.Join(", ", _genHistory.Select(x => x.Model).Distinct().Take(5)),
-                Gateway, ProtocolLabel, _genHistory.Any(x => x.Ok) ? "成功" : "失败",
-                $"成功 {_genHistory.Count(x => x.Ok)} / {_genHistory.Count} 条生成记录",
+                Gateway, ProtocolLabel, _genHistory.Any(x => x.Ok) ? Loc.T("成功", "Success") : Loc.T("失败", "Failed"),
+                Loc.F("成功 {0} / {1} 条生成记录", "{0} succeeded / {1} generation records", _genHistory.Count(x => x.Ok), _genHistory.Count),
                 html, new { time = DateTime.Now, base_url = Gateway, protocol = ProtocolLabel, results = _genHistory });
-            GenStatus.Text = $"对比报告已保存：{path}";
-            LogGen($"对比报告已导出（{_genHistory.Count} 条记录）：{path}");
-            if (MessageBox.Show(this, $"报告已保存，包含 {_genHistory.Count} 条生成记录。\n是否立即打开？",
-                    "导出完成", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            GenStatus.Text = Loc.F("对比报告已保存：{0}", "Comparison report saved: {0}", path);
+            LogGen(Loc.F("对比报告已导出（{0} 条记录）：{1}", "Comparison report exported ({0} records): {1}", _genHistory.Count, path));
+            if (MessageBox.Show(this,
+                    Loc.F("报告已保存，包含 {0} 条生成记录。\n是否立即打开？",
+                        "Report saved with {0} generation records.\nOpen it now?", _genHistory.Count),
+                    Loc.T("导出完成", "Export Complete"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            GenStatus.Text = "对比报告导出失败";
-            MessageBox.Show(this, ex.Message, "导出失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            GenStatus.Text = Loc.T("对比报告导出失败", "Failed to export comparison report");
+            MessageBox.Show(this, ex.Message, Loc.T("导出失败", "Export Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -1923,7 +2166,8 @@ public partial class MainWindow : Window
     {
         if (_genHistory.Count == 0)
         {
-            MessageBox.Show(this, "还没有生成记录，先跑一次生成再导出对比报告", "提示");
+            MessageBox.Show(this, Loc.T("还没有生成记录，先跑一次生成再导出对比报告",
+                "No generation records yet. Run a generation before exporting the comparison report."), Loc.T("提示", "Notice"));
             return;
         }
         GenPdfButton.IsEnabled = false;
@@ -1931,7 +2175,7 @@ public partial class MainWindow : Window
         {
             var html = Reports.GenCompareHtml(Gateway, _genHistory, DateTime.Now);
             await PdfExporter.ExportAsync(this, html,
-                $"多模态对比报告_{DateTime.Now:yyyyMMdd_HHmmss}.pdf", msg =>
+                Loc.F("多模态对比报告_{0}.pdf", "Multimodal-Comparison-Report_{0}.pdf", DateTime.Now.ToString("yyyyMMdd_HHmmss")), msg =>
                 {
                     GenStatus.Text = msg;
                     LogGen(msg);
@@ -1946,12 +2190,13 @@ public partial class MainWindow : Window
     private void ClearGenHistory_Click(object sender, RoutedEventArgs e)
     {
         if (_genHistory.Count == 0) return;
-        if (MessageBox.Show(this, $"确定清空当前的 {_genHistory.Count} 条生成记录？", "清空记录",
+        if (MessageBox.Show(this, Loc.F("确定清空当前的 {0} 条生成记录？", "Clear all {0} generation records?", _genHistory.Count),
+                Loc.T("清空记录", "Clear History"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _genHistory.Clear();
         GenCompareButton.IsEnabled = GenPdfButton.IsEnabled = GenClearHistoryButton.IsEnabled = false;
-        GenStatus.Text = "对比记录已清空";
-        LogGen("已清空对比记录");
+        GenStatus.Text = Loc.T("对比记录已清空", "Comparison history cleared");
+        LogGen(Loc.T("已清空对比记录", "Comparison history cleared"));
     }
 
     // ------------------------------------------------------------------ 性能测评
@@ -1960,13 +2205,21 @@ public partial class MainWindow : Window
         BenchGrid.Columns.Clear();
         foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
         {
-            ("模型", "模型", 190, ""),
-            ("首 Token (ms)", "首Token", 105, MetricGlossary.Ttft),
-            ("生成速率 (tok/s)", "生成速率", 125, "输出 token ÷ 端到端耗时，含首包等待，适合评价整体体验。"),
+            (Loc.T("模型", "Model"), "模型", 190, ""),
+            (Loc.T("首 Token (ms)", "TTFT (ms)"), "首Token", 105, MetricGlossary.Ttft),
+            (Loc.T("生成速率 (tok/s)", "Generation Rate (tok/s)"), "生成速率", 125,
+                Loc.T("输出 token ÷ 端到端耗时，含首包等待，适合评价整体体验。",
+                    "Output tokens ÷ end-to-end time, including time to first token; reflects overall experience.")),
             ("TPOT (ms)", "每Token", 90, MetricGlossary.Tpot),
-            ("Tokens", "Tokens", 80, "本次响应的输出 token 数（优先取接口 usage，缺失时按字数估算）。"),
-            ("官方口径", "官方口径", 220, "厂商公开发布的推理开关、输入模态与吞吐，仅作背景信息，不参与判定。"),
-            ("状态", "状态", 160, "成功 / 截断（max_tokens 或 finish_reason=length）/ 失败原因。"),
+            ("Tokens", "Tokens", 80,
+                Loc.T("本次响应的输出 token 数（优先取接口 usage，缺失时按字数估算）。",
+                    "Output tokens for this response (prefers API usage; falls back to a character-based estimate when missing).")),
+            (Loc.T("官方口径", "Official Profile"), "官方口径", 220,
+                Loc.T("厂商公开发布的推理开关、输入模态与吞吐，仅作背景信息，不参与判定。",
+                    "Vendor-published reasoning switch, input modalities, and throughput; for reference only, not part of evaluation.")),
+            (Loc.T("状态", "Status"), "状态", 160,
+                Loc.T("成功 / 截断（max_tokens 或 finish_reason=length）/ 失败原因。",
+                    "Success / truncated (max_tokens or finish_reason=length) / failure reason.")),
         })
         {
             BenchGrid.Columns.Add(new DataGridTextColumn
@@ -1984,28 +2237,56 @@ public partial class MainWindow : Window
         BenchLoadGrid.Columns.Clear();
         foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
         {
-            ("模型", "模型", 170, ""),
-            ("模式", "模式", 110, "固定并发 / 固定速率 / 自动阶梯。"),
-            ("并发", "并发", 60, "该档位的并发数；固定速率模式下为最大在途上限。"),
-            ("请求/成功", "请求成功", 90, "总请求数 / 成功数；HTTP 200 但无任何输出按失败计。"),
-            ("成功率", "成功率", 70, "成功数 ÷ 总请求数。"),
-            ("QPS", "QPS", 70, "总请求数 ÷ 墙钟（全部完成口径，含最后一个慢请求的尾流）。"),
-            ("RPM", "RPM", 75, "成功请求数 ÷ 墙钟 × 60；不足 60 秒为折算值。"),
-            ("TPM", "TPM", 85, "（输入 + 输出 token）÷ 墙钟 × 60，对应厂商限流/计费口径；接口未返回 usage 时显示 —。"),
-            ("输出 TPM", "输出TPM", 85, "仅 completion token ÷ 墙钟 × 60，反映纯生成吞吐。"),
-            ("输出 tok/s", "输出速率", 95, "所有成功响应的输出 token 总量 ÷ 墙钟，反映并发下的聚合吞吐。"),
+            (Loc.T("模型", "Model"), "模型", 170, ""),
+            (Loc.T("模式", "Mode"), "模式", 110,
+                Loc.T("固定并发 / 固定速率 / 自动阶梯。", "Fixed concurrency / fixed rate / auto ladder.")),
+            (Loc.T("并发", "Concurrency"), "并发", 60,
+                Loc.T("该档位的并发数；固定速率模式下为最大在途上限。",
+                    "Concurrency for this level; in fixed-rate mode it is the max in-flight limit.")),
+            (Loc.T("请求/成功", "Requests/Success"), "请求成功", 90,
+                Loc.T("总请求数 / 成功数；HTTP 200 但无任何输出按失败计。",
+                    "Total requests / successes; HTTP 200 with no output counts as failure.")),
+            (Loc.T("成功率", "Success Rate"), "成功率", 70,
+                Loc.T("成功数 ÷ 总请求数。", "Successes ÷ total requests.")),
+            ("QPS", "QPS", 70,
+                Loc.T("总请求数 ÷ 墙钟（全部完成口径，含最后一个慢请求的尾流）。",
+                    "Total requests ÷ wall-clock time (all-completed basis, including the tail of the last slow request).")),
+            ("RPM", "RPM", 75,
+                Loc.T("成功请求数 ÷ 墙钟 × 60；不足 60 秒为折算值。",
+                    "Successful requests ÷ wall-clock time × 60; values under 60 s are extrapolated.")),
+            ("TPM", "TPM", 85,
+                Loc.T("（输入 + 输出 token）÷ 墙钟 × 60，对应厂商限流/计费口径；接口未返回 usage 时显示 —。",
+                    "(Input + output tokens) ÷ wall-clock time × 60, matching the vendor rate-limit/billing basis; shows — when the API returns no usage.")),
+            (Loc.T("输出 TPM", "Output TPM"), "输出TPM", 85,
+                Loc.T("仅 completion token ÷ 墙钟 × 60，反映纯生成吞吐。",
+                    "Completion tokens only ÷ wall-clock time × 60, reflecting pure generation throughput.")),
+            (Loc.T("输出 tok/s", "Output tok/s"), "输出速率", 95,
+                Loc.T("所有成功响应的输出 token 总量 ÷ 墙钟，反映并发下的聚合吞吐。",
+                    "Total output tokens of all successful responses ÷ wall-clock time, reflecting aggregate throughput under concurrency.")),
             ("TTFT P50", "TTFT_P50", 88, MetricGlossary.Ttft),
-            ("TTFT P90", "TTFT_P90", 88, MetricGlossary.Ttft + " P90 是生产常用的尾延迟口径。"),
-            ("TTFT P95", "TTFT_P95", 88, MetricGlossary.Ttft + " P95 用于观察并发下的尾延迟。"),
-            ("TTFT P99", "TTFT_P99", 88, MetricGlossary.Ttft + " P99。"),
+            ("TTFT P90", "TTFT_P90", 88, MetricGlossary.Ttft + Loc.T(" P90 是生产常用的尾延迟口径。", " P90 is a commonly used production tail-latency metric.")),
+            ("TTFT P95", "TTFT_P95", 88, MetricGlossary.Ttft + Loc.T(" P95 用于观察并发下的尾延迟。", " P95 is used to observe tail latency under concurrency.")),
+            ("TTFT P99", "TTFT_P99", 88, MetricGlossary.Ttft + Loc.T(" P99。", " P99.")),
             ("TPOT P50", "TPOT_P50", 88, MetricGlossary.Tpot),
-            ("单请求 tok/s", "单请求速率", 100, "单个请求的解码速率中位数，对比基础测评可看并发衰减。"),
-            ("TPS P95", "TPS_P95", 80, "单流解码速率 P95；样本 <20 时显示 —。用于合同口径的平均 vs P95 对比。"),
-            ("TPS P99", "TPS_P99", 80, "单流解码速率 P99；样本 <100 时显示 —。"),
-            ("平均在途", "平均在途", 80, "平均同时在线请求数 = Σ单请求耗时 ÷ 墙钟，反映长连接占用。"),
-            ("时长 P90", "时长_P90", 90, "单请求端到端耗时 P90；样本 <20 时显示 —。"),
-            ("限流", "限流", 55, "HTTP 429 或显式限流错误的次数。"),
-            ("错误", "错误", 160, "该档位的失败类型与次数；成功时为空。"),
+            (Loc.T("单请求 tok/s", "Per-request tok/s"), "单请求速率", 100,
+                Loc.T("单个请求的解码速率中位数，对比基础测评可看并发衰减。",
+                    "Median per-request decode rate; compare with Quick Check results to see concurrency degradation.")),
+            ("TPS P95", "TPS_P95", 80,
+                Loc.T("单流解码速率 P95；样本 <20 时显示 —。用于合同口径的平均 vs P95 对比。",
+                    "Single-stream decode rate P95; shows — when samples < 20. Used for average vs P95 comparisons in contracts.")),
+            ("TPS P99", "TPS_P99", 80,
+                Loc.T("单流解码速率 P99；样本 <100 时显示 —。",
+                    "Single-stream decode rate P99; shows — when samples < 100.")),
+            (Loc.T("平均在途", "Avg In-flight"), "平均在途", 80,
+                Loc.T("平均同时在线请求数 = Σ单请求耗时 ÷ 墙钟，反映长连接占用。",
+                    "Average concurrent in-flight requests = Σ per-request elapsed ÷ wall-clock time; reflects long-lived connection usage.")),
+            (Loc.T("时长 P90", "Duration P90"), "时长_P90", 90,
+                Loc.T("单请求端到端耗时 P90；样本 <20 时显示 —。",
+                    "Per-request end-to-end duration P90; shows — when samples < 20.")),
+            (Loc.T("限流", "Throttled"), "限流", 55,
+                Loc.T("HTTP 429 或显式限流错误的次数。", "Count of HTTP 429 or explicit rate-limit errors.")),
+            (Loc.T("错误", "Errors"), "错误", 160,
+                Loc.T("该档位的失败类型与次数；成功时为空。", "Failure types and count for this level; empty when successful.")),
         })
         {
             BenchLoadGrid.Columns.Add(new DataGridTextColumn
@@ -2076,10 +2357,10 @@ public partial class MainWindow : Window
     }
 
     private void ShowBenchMetricHelp_Click(object sender, RoutedEventArgs e)
-        => new HelpDialog("指标说明 · 快速摸底", MetricGlossary.BenchmarkHelp, this).ShowDialog();
+        => new HelpDialog(Loc.T("指标说明 · 快速摸底", "Metrics Guide · Quick Check"), MetricGlossary.BenchmarkHelp, this).ShowDialog();
 
     private void ShowStressMetricHelp_Click(object sender, RoutedEventArgs e)
-        => new HelpDialog("指标说明 · 场景与容量", MetricGlossary.StressHelp, this).ShowDialog();
+        => new HelpDialog(Loc.T("指标说明 · 场景与容量", "Metrics Guide · Scenarios & Capacity"), MetricGlossary.StressHelp, this).ShowDialog();
 
     /// <summary>在「基础测评」与「并发压测」两个视图间切换：参数、按钮、结果表各自独立。</summary>
     private void BenchView_Changed(object sender, RoutedEventArgs e)
@@ -2100,16 +2381,20 @@ public partial class MainWindow : Window
         BenchLoadStartButton.Visibility = load ? Visibility.Visible : Visibility.Collapsed;
         BenchGrid.Visibility = load ? Visibility.Collapsed : Visibility.Visible;
         BenchLoadGrid.Visibility = load ? Visibility.Visible : Visibility.Collapsed;
-        BenchPageTitle.Text = load ? "负载压测" : "快速摸底";
-        BenchEmptyTitle.Text = load ? "还没有压测结果" : "还没有摸底结果";
+        BenchPageTitle.Text = load ? Loc.T("负载压测", "Load Test") : Loc.T("快速摸底", "Quick Check");
+        BenchEmptyTitle.Text = load ? Loc.T("还没有压测结果", "No load test results yet") : Loc.T("还没有摸底结果", "No quick check results yet");
         BenchEmptyBody.Text = load
-            ? "选择模型后，点击「开始并发测试」。"
-            : "选择模型后，点击「开始摸底」。";
+            ? Loc.T("选择模型后，点击「开始并发测试」。", "Select a model, then click 'Start Concurrency Test'.")
+            : Loc.T("选择模型后，点击「开始摸底」。", "Select a model, then click 'Start Quick Check'.");
         BenchPageSubtitle.Text = load
-            ? "固定并发 / 速率 / 阶梯 / 突发 / 混合负载下的容量与时延"
-            : "快速摸底多个模型的连通性、首 Token 与生成速率";
-        BenchCrumbCurrent.Text = load ? "综合压测 / 负载压测" : "快速摸底";
-        BenchResultTitle.Text = load ? "并发压测结果" : "摸底结果";
+            ? Loc.T("固定并发 / 速率 / 阶梯 / 突发 / 混合负载下的容量与时延",
+                "Capacity and latency under fixed concurrency / rate / ladder / burst / mixed load")
+            : Loc.T("快速摸底多个模型的连通性、首 Token 与生成速率",
+                "Quickly check connectivity, first-token latency, and generation rate across models");
+        BenchCrumbCurrent.Text = load
+            ? Loc.T("综合压测 / 负载压测", "Load Testing / Load Test")
+            : Loc.T("快速摸底", "Quick Check");
+        BenchResultTitle.Text = load ? Loc.T("并发压测结果", "Concurrency Load Test Results") : Loc.T("摸底结果", "Quick Check Results");
         BenchEmptyState.Visibility = (load ? _loadResults is null : _benchResults is null)
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -2133,12 +2418,13 @@ public partial class MainWindow : Window
         var models = _models.Where(m => m.IsSelected).Select(m => m.Name).ToList();
         if (models.Count == 0)
         {
-            MessageBox.Show(this, "请先拉取并选择待测模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请先拉取并选择待测模型", "Please fetch and select models to test first"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter a Base URL"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
@@ -2148,7 +2434,8 @@ public partial class MainWindow : Window
         var task = profile.Task;
 
         _benchProfileName = profile.Name;
-        _benchProfileDetail = $"{profile.InputTokens / 1000.0:0.#}K 输入 · ≤{profile.MaxTokens} 输出";
+        _benchProfileDetail = Loc.F("{0:0.#}K 输入 · ≤{1} 输出", "{0:0.#}K input · ≤{1} output",
+            profile.InputTokens / 1000.0, profile.MaxTokens);
         _benchAgent = profile.Key.StartsWith("agent", StringComparison.Ordinal);
         _benchOfficialReasoning = BenchReasoningBox.SelectedIndex == 3;
         _benchReasoningOn = BenchReasoningBox.SelectedIndex switch { 0 => false, 1 => true, _ => (bool?)null };
@@ -2171,18 +2458,18 @@ public partial class MainWindow : Window
         BenchStopButton.IsEnabled = true;
         SetBenchViewEnabled(false);
         BenchHtmlButton.IsEnabled = BenchPdfButton.IsEnabled = BenchMdButton.IsEnabled = BenchRawButton.IsEnabled = false;
-        BenchStatus.Text = "正在探测网络…";
+        BenchStatus.Text = Loc.T("正在探测网络…", "Probing network…");
         _loadResults = null;
         BenchGrid.ItemsSource = null;
         BenchLoadGrid.ItemsSource = null;
         BenchEmptyState.Visibility = Visibility.Visible;
         BenchGrid.Visibility = Visibility.Visible;
         BenchLoadGrid.Visibility = Visibility.Collapsed;
-        BenchResultTitle.Text = "测评结果";
+        BenchResultTitle.Text = Loc.T("测评结果", "Test Results");
         BenchProgressBar.IsIndeterminate = true;
         BenchProgressBar.Value = 0;
-        BenchProgressText.Text = "正在探测网络质量…";
-        BenchEtaText.Text = "估算中";
+        BenchProgressText.Text = Loc.T("正在探测网络质量…", "Probing network quality…");
+        BenchEtaText.Text = Loc.T("估算中", "Estimating");
 
         // 控件属性只能在 UI 线程读取，先进后台会抛「调用线程无法访问此对象」
         var gateway = Gateway;
@@ -2193,10 +2480,7 @@ public partial class MainWindow : Window
         {
             _benchLatency = await Task.Run(() => ApiClient.ProbeLatencyAsync(gateway, apiKey,
                 proto, 10, _benchCts.Token), _benchCts.Token);
-            BenchNetworkText.Text = _benchLatency.Success
-                ? $"网络质量：平均 RTT {_benchLatency.Avg:F0} ms · 抖动 {_benchLatency.Jitter:F0} ms · " +
-                  $"最小/最大 {_benchLatency.Min:F0}/{_benchLatency.Max:F0} ms"
-                : "网络质量：探测失败";
+            UpdateBenchNetworkText();
 
             // 用户发起测试后才做能力实测（不在拉取模型时偷偷发请求）
             _benchCapabilities = await ResolveCapabilitiesAsync(models, gateway, apiKey, proto,
@@ -2204,19 +2488,20 @@ public partial class MainWindow : Window
             _benchReasoningLabel = BuildBenchReasoningLabel(models, _benchCapabilities);
             var capabilityNote = DescribeCapabilities(
                 models.Select(m => (m, _benchCapabilities[m])));
-            if (capabilityNote.Length > 0) _benchReasoningLabel += "；" + capabilityNote;
+            if (capabilityNote.Length > 0) _benchReasoningLabel += Loc.T("；", "; ") + capabilityNote;
             _benchReasoningNote = _benchReasoningOn == false
-                ? string.Join("；", models.Select(m => _benchCapabilities[m])
+                ? string.Join(Loc.T("；", "; "), models.Select(m => _benchCapabilities[m])
                     .Where(c => c.ForcedThinking).Select(c => c.FamilyLabel).Distinct()
-                    .Select(l => $"{l} 无法关闭推理，已用最低推理强度"))
+                    .Select(l => Loc.F("{0} 无法关闭推理，已用最低推理强度",
+                        "{0} cannot disable reasoning; lowest reasoning effort used", l)))
                 : "";
 
-            BenchStatus.Text = $"正在测评 {models.Count} 个模型…";
+            BenchStatus.Text = Loc.F("正在测评 {0} 个模型…", "Testing {0} models…", models.Count);
             _benchStartedAt = DateTime.Now;
-            SetBenchProgress(0, models.Count, "等待首个模型返回…");
+            SetBenchProgress(0, models.Count, Loc.T("等待首个模型返回…", "Waiting for the first model to respond…"));
             var progress = new Progress<(string Model, StreamResult? Result, int Done, int Total)>(p =>
             {
-                BenchStatus.Text = $"已完成 {p.Done}/{p.Total}：{p.Model}";
+                BenchStatus.Text = Loc.F("已完成 {0}/{1}：{2}", "Completed {0}/{1}: {2}", p.Done, p.Total, p.Model);
                 SetBenchProgress(p.Done, p.Total, p.Model);
             });
             var results = await BenchmarkService.RunBatchAsync(gateway, apiKey, models,
@@ -2237,48 +2522,56 @@ public partial class MainWindow : Window
                 官方口径 = ShortOfficial(r.Model),
                 状态 = r.Ok
                     ? ((r.ContentChars == 0 && r.ReasoningChars > 0
-                            ? "成功（仅思考）"
-                            : r.Truncated ? "成功（截断）" : "成功")
-                        + (r.MaxTokens is int mt && mt > _benchMaxTokens ? $" · 预算→{mt}" : "")
+                            ? Loc.T("成功（仅思考）", "Success (thinking only)")
+                            : r.Truncated ? Loc.T("成功（截断）", "Success (truncated)") : Loc.T("成功", "Success"))
+                        + (r.MaxTokens is int mt && mt > _benchMaxTokens
+                            ? Loc.F(" · 预算→{0}", " · budget→{0}", mt) : "")
                         + (r.ReasoningChars > 0
-                            ? (_benchReasoningOn == false ? " · 仍含思考（关不掉）" : " · 含思考")
+                            ? (_benchReasoningOn == false
+                                ? Loc.T(" · 仍含思考（关不掉）", " · still includes thinking (cannot disable)")
+                                : Loc.T(" · 含思考", " · includes thinking"))
                             : ""))
-                    : ApiClient.Truncate(r.Error ?? "失败", 80),
+                    : ApiClient.Truncate(r.Error ?? Loc.T("失败", "Failed"), 80),
             }).ToList();
             BenchProgressBar.IsIndeterminate = false;
             BenchProgressBar.Value = BenchProgressBar.Maximum;
-            BenchProgressText.Text = $"完成 {results.Count}/{results.Count}";
-            BenchEtaText.Text = $"总用时 {FormatDuration(DateTime.Now - _benchStartedAt)}";
-            BenchStatus.Text = $"测评完成：成功 {results.Count(r => r.Ok)} / {results.Count}"
-                + (_benchReasoningNote.Length > 0 ? $"（{_benchReasoningNote}）" : "");
+            BenchProgressText.Text = Loc.F("完成 {0}/{1}", "Completed {0}/{1}", results.Count, results.Count);
+            BenchEtaText.Text = Loc.F("总用时 {0}", "Total time {0}", FormatDuration(DateTime.Now - _benchStartedAt));
+            BenchStatus.Text = Loc.F("测评完成：成功 {0} / {1}", "Assessment complete: {0} / {1} succeeded",
+                    results.Count(r => r.Ok), results.Count)
+                + (_benchReasoningNote.Length > 0 ? Loc.F("（{0}）", " ({0})", _benchReasoningNote) : "");
             UpdateBenchExportState();
             var okCount = results.Count(r => r.Ok);
             var avgTtft = results.Where(r => r.Ttft.HasValue).Select(r => r.Ttft!.Value)
                 .DefaultIfEmpty(double.NaN).Average();
             var avgTps = results.Where(r => r.Tps.HasValue).Select(r => r.Tps!.Value)
                 .DefaultIfEmpty(double.NaN).Average();
-            SaveHistoryEntry("快速摸底", $"{models.Count} 个模型", string.Join(", ", models),
+            SaveHistoryEntry(Loc.T("快速摸底", "Quick Check"),
+                Loc.F("{0} 个模型", "{0} models", models.Count), string.Join(", ", models),
                 gateway, ProtocolLabel,
-                okCount == results.Count ? "成功" : okCount > 0 ? "部分失败" : "失败",
-                $"成功 {okCount}/{results.Count} · 平均首 Token {(double.IsNaN(avgTtft) ? "—" : $"{avgTtft:F0} ms")} · 平均 {avgTps:F1} tok/s",
+                okCount == results.Count ? Loc.T("成功", "Success")
+                    : okCount > 0 ? Loc.T("部分失败", "Partial Failure") : Loc.T("失败", "Failed"),
+                Loc.F("成功 {0}/{1} · 平均首 Token {2} · 平均 {3:F1} tok/s",
+                    "{0}/{1} succeeded · avg first token {2} · avg {3:F1} tok/s",
+                    okCount, results.Count, double.IsNaN(avgTtft) ? "—" : $"{avgTtft:F0} ms", avgTps),
                 BuildBenchReportHtml(),
                 new { kind = "quick", time = _benchTime, base_url = gateway, protocol = ProtocolLabel,
                     concurrency = _benchConcurrency, repeat = _benchRepeat, max_tokens = _benchMaxTokens, results });
         }
         catch (OperationCanceledException)
         {
-            BenchStatus.Text = "已停止";
+            BenchStatus.Text = Loc.T("已停止", "Stopped");
             BenchProgressBar.IsIndeterminate = false;
-            BenchProgressText.Text = "已停止";
-            BenchEtaText.Text = $"已用 {FormatDuration(DateTime.Now - _benchStartedAt)}";
+            BenchProgressText.Text = Loc.T("已停止", "Stopped");
+            BenchEtaText.Text = Loc.F("已用 {0}", "Elapsed {0}", FormatDuration(DateTime.Now - _benchStartedAt));
         }
         catch (Exception ex)
         {
-            BenchStatus.Text = "测评失败";
+            BenchStatus.Text = Loc.T("测评失败", "Assessment failed");
             BenchProgressBar.IsIndeterminate = false;
-            BenchProgressText.Text = "测评失败";
-            BenchEtaText.Text = $"已用 {FormatDuration(DateTime.Now - _benchStartedAt)}";
-            MessageBox.Show(this, ex.Message, "测评失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            BenchProgressText.Text = Loc.T("测评失败", "Assessment failed");
+            BenchEtaText.Text = Loc.F("已用 {0}", "Elapsed {0}", FormatDuration(DateTime.Now - _benchStartedAt));
+            MessageBox.Show(this, ex.Message, Loc.T("测评失败", "Assessment Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -2292,10 +2585,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BenchLoadMode_Changed(object sender, SelectionChangedEventArgs e)
+    private void BenchLoadMode_Changed(object sender, SelectionChangedEventArgs e) => UpdateBenchLoadModeText();
+
+    private void UpdateBenchLoadModeText()
     {
         if (BenchLoadRoundsPanel is null || BenchLoadRatePanel is null || BenchLoadTotalPanel is null
-            || BenchLoadBurstPanel is null || BenchLoadConcurrencyLabel is null || BenchLoadHint is null)
+            || BenchLoadBurstPanel is null || BenchLoadConcurrencyLabel is null || BenchLoadHint is null
+            || BenchLoadModeBox is null)
             return;
         var mode = BenchLoadModeBox.SelectedIndex;
         var rateMode = mode is 1 or 3 or 4;
@@ -2304,14 +2600,19 @@ public partial class MainWindow : Window
         BenchLoadRatePanel.Visibility = rateMode ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadTotalPanel.Visibility = mode is 1 or 4 ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadBurstPanel.Visibility = burstMode ? Visibility.Visible : Visibility.Collapsed;
-        BenchLoadConcurrencyLabel.Text = rateMode ? "最大在途" : "并发";
+        BenchLoadConcurrencyLabel.Text = rateMode ? Loc.T("最大在途", "Max In-flight") : Loc.T("并发", "Concurrency");
         BenchLoadHint.Text = mode switch
         {
-            1 => "泊松到达；实际在途超过上限时排队，墙钟包含未完成的尾流",
-            2 => "1→2→4…直到所选并发；成功率 <95%、触发限流或 P95 超基线 5 倍时自动停止",
-            3 => "从 0 线性爬升到目标速率并保持；观察突发限速、429 与排队情况",
-            4 => "30% 轻量对话 + 40% 标准负载 + 30% Agent 4K，按权重随机混合",
-            _ => "固定请求数：并发 × 轮次；针对当前选中的单个模型执行",
+            1 => Loc.T("泊松到达；实际在途超过上限时排队，墙钟包含未完成的尾流",
+                "Poisson arrivals; requests queue when in-flight exceeds the limit; wall-clock time includes unfinished tails"),
+            2 => Loc.T("1→2→4…直到所选并发；成功率 <95%、触发限流或 P95 超基线 5 倍时自动停止",
+                "1→2→4… up to the selected concurrency; stops automatically if success rate < 95%, rate limiting occurs, or P95 exceeds 5× baseline"),
+            3 => Loc.T("从 0 线性爬升到目标速率并保持；观察突发限速、429 与排队情况",
+                "Ramp linearly from 0 to the target rate and hold; observe burst throttling, 429s, and queueing"),
+            4 => Loc.T("30% 轻量对话 + 40% 标准负载 + 30% Agent 4K，按权重随机混合",
+                "30% light chat + 40% standard load + 30% Agent 4K, randomly mixed by weight"),
+            _ => Loc.T("固定请求数：并发 × 轮次；针对当前选中的单个模型执行",
+                "Fixed request count: concurrency × rounds; runs against the currently selected single model"),
         };
     }
 
@@ -2321,13 +2622,14 @@ public partial class MainWindow : Window
         var model = BenchLoadModelBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(model))
         {
-            MessageBox.Show(this, "请先拉取并选择待测模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请先拉取并选择待测模型", "Please fetch and select a model to test first"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         var models = new List<string> { model };
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter a Base URL"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
@@ -2392,16 +2694,21 @@ public partial class MainWindow : Window
         {
             var shape = mode switch
             {
-                LoadMode.Rate => $"按 {rate:0.#} req/s 发 {totalRequests} 个请求",
-                LoadMode.Ladder => $"阶梯并发 {string.Join("→", levels)}（每级 {rounds} 轮）",
-                LoadMode.Burst => $"从 0 爬升到 {rate:0.#} req/s（{burstRamp:0.#}s），保持 {burstHold:0.#}s",
-                LoadMode.Mixed => $"按 30/40/30 混合负载发 {totalRequests} 个请求（最大在途 {concurrency}）",
-                _ => $"每个模型 {concurrency} 路 × {rounds} 轮",
+                LoadMode.Rate => Loc.F("按 {0:0.#} req/s 发 {1} 个请求", "{1} requests at {0:0.#} req/s", rate, totalRequests),
+                LoadMode.Ladder => Loc.F("阶梯并发 {0}（每级 {1} 轮）", "Ladder concurrency {0} ({1} rounds per level)",
+                    string.Join("→", levels), rounds),
+                LoadMode.Burst => Loc.F("从 0 爬升到 {0:0.#} req/s（{1:0.#}s），保持 {2:0.#}s",
+                    "Ramp from 0 to {0:0.#} req/s ({1:0.#}s), hold {2:0.#}s", rate, burstRamp, burstHold),
+                LoadMode.Mixed => Loc.F("按 30/40/30 混合负载发 {0} 个请求（最大在途 {1}）",
+                    "Send {0} requests with 30/40/30 mixed load (max in-flight {1})", totalRequests, concurrency),
+                _ => Loc.F("每个模型 {0} 路 × {1} 轮", "{0} concurrent streams × {1} rounds per model", concurrency, rounds),
             };
             var ok = MessageBox.Show(this,
-                $"将对 {model} 执行压测：{shape}，共约 {planned} 个请求。\n" +
-                "高并发可能触发上游 429 限流或产生较多费用，是否继续？",
-                "确认并发测试", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+                Loc.F("将对 {0} 执行压测：{1}，共约 {2} 个请求。\n", "Load test on {0}: {1}, about {2} requests total.\n",
+                    model, shape, planned) +
+                Loc.T("高并发可能触发上游 429 限流或产生较多费用，是否继续？",
+                    "High concurrency may trigger upstream 429 rate limits or incur higher costs. Continue?"),
+                Loc.T("确认并发测试", "Confirm Concurrency Test"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
             if (!ok) return;
         }
 
@@ -2416,7 +2723,8 @@ public partial class MainWindow : Window
         _benchSystem = profile.System ?? "";
         _benchAgent = profile.Key.StartsWith("agent", StringComparison.Ordinal);
         _benchProfileName = profile.Name;
-        _benchProfileDetail = $"{profile.InputTokens / 1000.0:0.#}K 输入 · ≤{profile.MaxTokens} 输出";
+        _benchProfileDetail = Loc.F("{0:0.#}K 输入 · ≤{1} 输出", "{0:0.#}K input · ≤{1} output",
+            profile.InputTokens / 1000.0, profile.MaxTokens);
         var runPrompt = BenchmarkService.BuildRunPrompt(profile, profile.Task);
 
         _loadConcurrency = concurrency;
@@ -2437,12 +2745,12 @@ public partial class MainWindow : Window
         BenchEmptyState.Visibility = Visibility.Visible;
         BenchGrid.Visibility = Visibility.Collapsed;
         BenchLoadGrid.Visibility = Visibility.Visible;
-        BenchResultTitle.Text = "并发压测结果";
+        BenchResultTitle.Text = Loc.T("并发压测结果", "Concurrency Load Test Results");
         BenchProgressBar.IsIndeterminate = true;
         BenchProgressBar.Value = 0;
-        BenchProgressText.Text = "正在探测网络质量…";
-        BenchEtaText.Text = "估算中";
-        BenchStatus.Text = "正在探测网络…";
+        BenchProgressText.Text = Loc.T("正在探测网络质量…", "Probing network quality…");
+        BenchEtaText.Text = Loc.T("估算中", "Estimating");
+        BenchStatus.Text = Loc.T("正在探测网络…", "Probing network…");
         BenchHtmlButton.IsEnabled = BenchPdfButton.IsEnabled = BenchMdButton.IsEnabled = BenchRawButton.IsEnabled = false;
 
         var gateway = Gateway;
@@ -2453,35 +2761,36 @@ public partial class MainWindow : Window
         {
             _benchLatency = await Task.Run(() => ApiClient.ProbeLatencyAsync(gateway, apiKey,
                 proto, 10, _benchCts.Token), _benchCts.Token);
-            BenchNetworkText.Text = _benchLatency.Success
-                ? $"网络质量：平均 RTT {_benchLatency.Avg:F0} ms · 抖动 {_benchLatency.Jitter:F0} ms · " +
-                  $"最小/最大 {_benchLatency.Min:F0}/{_benchLatency.Max:F0} ms"
-                : "网络质量：探测失败";
+            UpdateBenchNetworkText();
 
             // 用户发起测试后才做能力实测
-            BenchStatus.Text = "正在识别模型推理口径…";
+            BenchStatus.Text = Loc.T("正在识别模型推理口径…", "Identifying model reasoning profiles…");
             _benchCapabilities = await ResolveCapabilitiesAsync(models, gateway, apiKey, proto,
                 text => BenchStatus.Text = text, _benchCts.Token);
             _benchReasoningLabel = BuildBenchReasoningLabel(models, _benchCapabilities);
             var capabilityNote = DescribeCapabilities(
                 models.Select(m => (m, _benchCapabilities[m])));
-            if (capabilityNote.Length > 0) _benchReasoningLabel += "；" + capabilityNote;
+            if (capabilityNote.Length > 0) _benchReasoningLabel += Loc.T("；", "; ") + capabilityNote;
 
             _benchStartedAt = DateTime.Now;
-            SetBenchProgress(0, planned, "等待首批响应…");
+            SetBenchProgress(0, planned, Loc.T("等待首批响应…", "Waiting for the first batch of responses…"));
             var shapeText = mode switch
             {
-                LoadMode.Rate => $"按 {rate:0.#} req/s 发 {totalRequests} 个请求（最大在途 {concurrency}）",
-                LoadMode.Ladder => $"阶梯并发 {string.Join("→", levels)}",
-                LoadMode.Burst => $"0→{rate:0.#} req/s（爬升 {burstRamp:0.#}s，保持 {burstHold:0.#}s）",
-                LoadMode.Mixed => $"混合负载 {totalRequests} 个请求（30/40/30）",
-                _ => $"{concurrency} 路并发 × {rounds} 轮",
+                LoadMode.Rate => Loc.F("按 {0:0.#} req/s 发 {1} 个请求（最大在途 {2}）",
+                    "{1} requests at {0:0.#} req/s (max in-flight {2})", rate, totalRequests, concurrency),
+                LoadMode.Ladder => Loc.F("阶梯并发 {0}", "Ladder concurrency {0}", string.Join("→", levels)),
+                LoadMode.Burst => Loc.F("0→{0:0.#} req/s（爬升 {1:0.#}s，保持 {2:0.#}s）",
+                    "0→{0:0.#} req/s (ramp {1:0.#}s, hold {2:0.#}s)", rate, burstRamp, burstHold),
+                LoadMode.Mixed => Loc.F("混合负载 {0} 个请求（30/40/30）",
+                    "Mixed load: {0} requests (30/40/30)", totalRequests),
+                _ => Loc.F("{0} 路并发 × {1} 轮", "{0} concurrent streams × {1} rounds", concurrency, rounds),
             };
-            BenchStatus.Text = $"正在并发测试 {model}：{shapeText}…";
+            BenchStatus.Text = Loc.F("正在并发测试 {0}：{1}…", "Concurrency testing {0}: {1}…", model, shapeText);
             var progress = new Progress<(string Model, int Done, int Total, int ModelIndex, int ModelCount)>(p =>
             {
                 var doneAll = (p.ModelIndex - 1) * perModel + p.Done;
-                BenchStatus.Text = $"模型 {p.ModelIndex}/{p.ModelCount}：{p.Model}（{p.Done}/{p.Total}）";
+                BenchStatus.Text = Loc.F("模型 {0}/{1}：{2}（{3}/{4}）", "Model {0}/{1}: {2} ({3}/{4})",
+                    p.ModelIndex, p.ModelCount, p.Model, p.Done, p.Total);
                 SetBenchProgress(doneAll, planned, p.Model);
             });
 
@@ -2521,37 +2830,44 @@ public partial class MainWindow : Window
             }).ToList();
             BenchProgressBar.IsIndeterminate = false;
             BenchProgressBar.Value = BenchProgressBar.Maximum;
-            BenchProgressText.Text = $"完成 {outcome.Levels.Count} 个档位";
-            BenchEtaText.Text = $"总用时 {FormatDuration(DateTime.Now - _benchStartedAt)}";
+            BenchProgressText.Text = Loc.F("完成 {0} 个档位", "Completed {0} levels", outcome.Levels.Count);
+            BenchEtaText.Text = Loc.F("总用时 {0}", "Total time {0}", FormatDuration(DateTime.Now - _benchStartedAt));
             BenchStatus.Text = (outcome.StopReason.Length > 0
-                    ? $"并发测试完成（{outcome.StopReason}）"
-                    : "并发测试完成")
-                + "：" + string.Join("；", outcome.Levels.Select(r =>
-                    $"{r.Model} {(r.Rate is null ? $"并发 {r.Concurrency}" : $"{r.Rate:0.#} req/s")} · " +
-                    $"成功率 {r.SuccessRate:F0}% · QPS {r.Qps:F2}"));
+                    ? Loc.F("并发测试完成（{0}）", "Concurrency test complete ({0})", outcome.StopReason)
+                    : Loc.T("并发测试完成", "Concurrency test complete"))
+                + Loc.T("：", ": ") + string.Join(Loc.T("；", "; "), outcome.Levels.Select(r =>
+                    Loc.F("{0} {1} · 成功率 {2:F0}% · QPS {3:F2}",
+                        "{0} {1} · success rate {2:F0}% · QPS {3:F2}",
+                        r.Model,
+                        r.Rate is null
+                            ? Loc.F("并发 {0}", "concurrency {0}", r.Concurrency)
+                            : Loc.F("{0:0.#} req/s", "{0:0.#} req/s", r.Rate),
+                        r.SuccessRate, r.Qps)));
             UpdateBenchExportState();
-            SaveHistoryEntry("负载压测", model, model,
+            SaveHistoryEntry(Loc.T("负载压测", "Load Test"), model, model,
                 gateway, ProtocolLabel,
-                outcome.Levels.Any(r => r.Throttled > 0 || r.Failed > 0) ? "部分失败" : "成功",
-                $"档位 {outcome.Levels.Count} · 成功 {outcome.Levels.Sum(r => r.Success)}/{outcome.Levels.Sum(r => r.Planned)}" +
-                (string.IsNullOrWhiteSpace(outcome.StopReason) ? "" : $" · 停止：{outcome.StopReason}"),
+                outcome.Levels.Any(r => r.Throttled > 0 || r.Failed > 0)
+                    ? Loc.T("部分失败", "Partial Failure") : Loc.T("成功", "Success"),
+                Loc.F("档位 {0} · 成功 {1}/{2}", "Levels {0} · succeeded {1}/{2}",
+                        outcome.Levels.Count, outcome.Levels.Sum(r => r.Success), outcome.Levels.Sum(r => r.Planned)) +
+                (string.IsNullOrWhiteSpace(outcome.StopReason) ? "" : Loc.F(" · 停止：{0}", " · stopped: {0}", outcome.StopReason)),
                 BuildBenchReportHtml(),
                 new { kind = "load", time = _loadTime, base_url = gateway, protocol = ProtocolLabel,
                     options, results = outcome.Levels, stop_reason = outcome.StopReason });
         }
         catch (OperationCanceledException)
         {
-            BenchStatus.Text = "已停止";
+            BenchStatus.Text = Loc.T("已停止", "Stopped");
             BenchProgressBar.IsIndeterminate = false;
-            BenchProgressText.Text = "已停止";
-            BenchEtaText.Text = $"已用 {FormatDuration(DateTime.Now - _benchStartedAt)}";
+            BenchProgressText.Text = Loc.T("已停止", "Stopped");
+            BenchEtaText.Text = Loc.F("已用 {0}", "Elapsed {0}", FormatDuration(DateTime.Now - _benchStartedAt));
         }
         catch (Exception ex)
         {
-            BenchStatus.Text = "并发测试失败";
+            BenchStatus.Text = Loc.T("并发测试失败", "Concurrency test failed");
             BenchProgressBar.IsIndeterminate = false;
-            BenchEtaText.Text = $"已用 {FormatDuration(DateTime.Now - _benchStartedAt)}";
-            MessageBox.Show(this, ex.Message, "并发测试失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            BenchEtaText.Text = Loc.F("已用 {0}", "Elapsed {0}", FormatDuration(DateTime.Now - _benchStartedAt));
+            MessageBox.Show(this, ex.Message, Loc.T("并发测试失败", "Concurrency Test Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -2568,13 +2884,13 @@ public partial class MainWindow : Window
     private void StopBench_Click(object sender, RoutedEventArgs e)
     {
         _benchCts?.Cancel();
-        BenchStatus.Text = "正在停止…";
+        BenchStatus.Text = Loc.T("正在停止…", "Stopping…");
     }
 
     private string BenchReportName(string ext)
         => _benchViewIsLoad
-            ? $"模型并发测试报告_{_loadTime:yyyyMMdd_HHmmss}{ext}"
-            : $"快速摸底报告_{_benchTime:yyyyMMdd_HHmmss}{ext}";
+            ? Loc.F("模型并发测试报告_{0:yyyyMMdd_HHmmss}{1}", "Concurrency-Test-Report_{0:yyyyMMdd_HHmmss}{1}", _loadTime, ext)
+            : Loc.F("快速摸底报告_{0:yyyyMMdd_HHmmss}{1}", "Quick-Check-Report_{0:yyyyMMdd_HHmmss}{1}", _benchTime, ext);
 
     private void SaveHistoryEntry(string module, string title, string model, string baseUrl,
         string protocol, string status, string summary, string? html, object? raw)
@@ -2584,7 +2900,8 @@ public partial class MainWindow : Window
             var rawJson = raw is null ? null : JsonSerializer.Serialize(raw,
                 new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
             var entry = HistoryService.Save(module, title, model, baseUrl, protocol, status, summary, html, rawJson);
-            if (entry is not null) StatusBar.Text = $"历史已保存：{module} · {entry.CreatedAt:HH:mm:ss}";
+            if (entry is not null)
+                StatusBar.Text = Loc.F("历史已保存：{0} · {1:HH:mm:ss}", "History saved: {0} · {1:HH:mm:ss}", module, entry.CreatedAt);
         }
         catch { /* 历史保存不能影响测试 */ }
     }
@@ -2606,10 +2923,11 @@ public partial class MainWindow : Window
     {
         var html = BuildBenchReportHtml();
         if (html is null) return;
-        var path = Save(this, "导出 HTML 报告", "HTML 文件|*.html|所有文件|*.*", BenchReportName(".html"));
+        var path = Save(this, Loc.T("导出 HTML 报告", "Export HTML Report"),
+            Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"), BenchReportName(".html"));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, html, Encoding.UTF8);
-        BenchStatus.Text = $"HTML 报告已保存：{path}";
+        BenchStatus.Text = Loc.F("HTML 报告已保存：{0}", "HTML report saved: {0}", path);
     }
 
     private async void ExportBenchPdf_Click(object sender, RoutedEventArgs e)
@@ -2631,10 +2949,11 @@ public partial class MainWindow : Window
     {
         var isLoad = _benchViewIsLoad;
         if (isLoad ? _loadResults is null : _benchResults is null) return;
-        var path = Save(this, "导出 Markdown 报告", "Markdown 文件|*.md|所有文件|*.*",
+        var path = Save(this, Loc.T("导出 Markdown 报告", "Export Markdown Report"),
+            Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"),
             isLoad
-                ? $"模型并发测试报告_{_loadTime:yyyyMMdd_HHmmss}.md"
-                : $"快速摸底报告_{_benchTime:yyyyMMdd_HHmmss}.md");
+                ? Loc.F("模型并发测试报告_{0:yyyyMMdd_HHmmss}.md", "Concurrency-Test-Report_{0:yyyyMMdd_HHmmss}.md", _loadTime)
+                : Loc.F("快速摸底报告_{0:yyyyMMdd_HHmmss}.md", "Quick-Check-Report_{0:yyyyMMdd_HHmmss}.md", _benchTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         var markdown = isLoad
             ? Reports.ConcurrencyMarkdown(Gateway, ProtocolLabel, _loadOptions ?? new LoadOptions(),
@@ -2644,17 +2963,18 @@ public partial class MainWindow : Window
                 _benchRepeat, _benchMaxTokens, _benchAgent, _benchResults!, _benchTime,
                 _benchProfileName, _benchProfileDetail, _benchReasoningLabel);
         File.WriteAllText(path, markdown, Encoding.UTF8);
-        BenchStatus.Text = $"Markdown 已保存：{path}";
+        BenchStatus.Text = Loc.F("Markdown 已保存：{0}", "Markdown saved: {0}", path);
     }
 
     private void ExportBenchRaw_Click(object sender, RoutedEventArgs e)
     {
         var isLoad = _benchViewIsLoad;
         if (isLoad ? _loadResults is null : _benchResults is null) return;
-        var path = Save(this, "导出原始 JSON", "JSON 文件|*.json|所有文件|*.*",
+        var path = Save(this, Loc.T("导出原始 JSON", "Export Raw JSON"),
+            Loc.T("JSON 文件|*.json|所有文件|*.*", "JSON Files|*.json|All Files|*.*"),
             isLoad
-                ? $"模型并发测试原始数据_{_loadTime:yyyyMMdd_HHmmss}.json"
-                : $"快速摸底原始数据_{_benchTime:yyyyMMdd_HHmmss}.json");
+                ? Loc.F("模型并发测试原始数据_{0:yyyyMMdd_HHmmss}.json", "Concurrency-Test-Raw-Data_{0:yyyyMMdd_HHmmss}.json", _loadTime)
+                : Loc.F("快速摸底原始数据_{0:yyyyMMdd_HHmmss}.json", "Quick-Check-Raw-Data_{0:yyyyMMdd_HHmmss}.json", _benchTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         object payload = isLoad
             ? new
@@ -2696,7 +3016,7 @@ public partial class MainWindow : Window
                 }),
             };
         File.WriteAllText(path, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
-        BenchStatus.Text = $"原始数据已保存：{path}";
+        BenchStatus.Text = Loc.F("原始数据已保存：{0}", "Raw data saved: {0}", path);
     }
 
     // ------------------------------------------------------------------ 模型深度性能测试
@@ -2705,14 +3025,20 @@ public partial class MainWindow : Window
         StressGrid.Columns.Clear();
         foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
         {
-            ("轮次", "轮次", 55, "第几轮。多轮样本合并后计算总分位，轮次列用于观察轮间波动。"),
-            ("场景", "场景", 190, ""), ("分组", "分组", 100, ""), ("并发", "并发", 60, ""),
-            ("成功/总", "成功总", 80, "成功请求 ÷ 总请求；HTTP 200 但无任何输出也按失败计。"),
-            ("错误率", "错误率", 80, MetricGlossary.ErrorRate),
-            ("平均 ms", "平均", 90, MetricGlossary.EndToEnd),
+            (Loc.T("轮次", "Round"), "轮次", 55,
+                Loc.T("第几轮。多轮样本合并后计算总分位，轮次列用于观察轮间波动。",
+                    "Round number. Quantiles are computed from merged multi-round samples; this column shows variance between rounds.")),
+            (Loc.T("场景", "Scenario"), "场景", 190, ""),
+            (Loc.T("分组", "Group"), "分组", 100, ""),
+            (Loc.T("并发", "Concurrency"), "并发", 60, ""),
+            (Loc.T("成功/总", "Success/Total"), "成功总", 80,
+                Loc.T("成功请求 ÷ 总请求；HTTP 200 但无任何输出也按失败计。",
+                    "Successful requests ÷ total requests; HTTP 200 with no output also counts as failure.")),
+            (Loc.T("错误率", "Error Rate"), "错误率", 80, MetricGlossary.ErrorRate),
+            (Loc.T("平均 ms", "Avg ms"), "平均", 90, MetricGlossary.EndToEnd),
             ("P95 ms", "P95", 90, MetricGlossary.P50P95P99),
             ("TTFT P50", "TTFT_P50", 95, MetricGlossary.Ttft),
-            ("TTFT P99", "TTFT_P99", 95, MetricGlossary.Ttft + " P99 用于观察尾延迟。"),
+            ("TTFT P99", "TTFT_P99", 95, MetricGlossary.Ttft + Loc.T(" P99 用于观察尾延迟。", " P99 is used to observe tail latency.")),
             ("tok/s", "解码速率", 100, MetricGlossary.OutputTps),
         })
         {
@@ -2735,25 +3061,28 @@ public partial class MainWindow : Window
             scenarios.AddRange(StressService.BuildMultimodalScenarios(SampleAssets.ExeSamplesDir));
             if (scenarios.All(s => s.Kind == ScenarioKind.Chat))
             {
-                MessageBox.Show(this, $"未在 {SampleAssets.ExeSamplesDir} 找到图片/视频素材。", "缺少多模态素材");
+                MessageBox.Show(this,
+                    Loc.F("未在 {0} 找到图片/视频素材。", "No image/video assets found in {0}.", SampleAssets.ExeSamplesDir),
+                    Loc.T("缺少多模态素材", "Missing Multimodal Assets"));
                 return;
             }
         }
         if (scenarios.Count == 0)
         {
-            MessageBox.Show(this, "请至少选择一个测试项", "参数错误");
+            MessageBox.Show(this, Loc.T("请至少选择一个测试项", "Please select at least one test scenario"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         var model = StressModelBox.Text.Trim();
         UpdateOfficialLabel();
         if (string.IsNullOrWhiteSpace(model))
         {
-            MessageBox.Show(this, "请填写模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写模型", "Please enter a model"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter a Base URL"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
@@ -2772,20 +3101,20 @@ public partial class MainWindow : Window
         StressGrid.ItemsSource = rows;
         StressEmptyState.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         StressSummaryCard.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        StressSummaryText.Text = "正在执行…";
-        StressStatus.Text = "正在执行…";
+        StressSummaryText.Text = Loc.T("正在执行…", "Running…");
+        StressStatus.Text = Loc.T("正在执行…", "Running…");
         _stressStartedAt = DateTime.Now;
         _stressCts = new CancellationTokenSource();
         StressStartButton.IsEnabled = false;
         StressStopButton.IsEnabled = true;
         StressProgressBar.IsIndeterminate = true;
-        StressProgressText.Text = "正在识别模型类型…";
-        StressEtaText.Text = "估算中";
+        StressProgressText.Text = Loc.T("正在识别模型类型…", "Identifying model type…");
+        StressEtaText.Text = Loc.T("估算中", "Estimating");
 
         try
         {
             // 推理是“运行状态”而不是档位：Auto 时按实测能力判断；用户可强制按开启/关闭对比。
-            StressStatus.Text = "正在实测模型能力…";
+            StressStatus.Text = Loc.T("正在实测模型能力…", "Probing model capabilities…");
             var capability = (await ResolveCapabilitiesAsync(new[] { model }, Gateway,
                 ApiKeyBox.Password, ResolvedProtocol, text => StressStatus.Text = text,
                 _stressCts.Token))[model];
@@ -2803,21 +3132,25 @@ public partial class MainWindow : Window
                 requested = reasoning;
                 budgetReasoning = reasoning || ReasoningControl.NeedsReasoningBudget(plan, reasoning);
                 _stressReasoningBasis = official is null
-                    ? "对标官方：未收录该模型的官方基准，按推理关闭处理"
+                    ? Loc.T("对标官方：未收录该模型的官方基准，按推理关闭处理",
+                        "Official-aligned: no official profile for this model; treated as reasoning off")
                     : official.ReasoningOn is bool officialOn
-                        ? $"对标官方：{official.DisplayName} 官方基准为推理{(officialOn ? "开启" : "关闭")}"
-                        : $"对标官方：{official.DisplayName} 未公布推理口径，按关闭处理";
+                        ? Loc.F("对标官方：{0} 官方基准为推理{1}", "Official-aligned: {0} official profile sets reasoning {1}",
+                            official.DisplayName, officialOn ? Loc.T("开启", "on") : Loc.T("关闭", "off"))
+                        : Loc.F("对标官方：{0} 未公布推理口径，按关闭处理",
+                            "Official-aligned: {0} has no published reasoning setting; treated as off", official.DisplayName);
                 if (!reasoning)
-                    _stressReasoningBasis += $"。{plan.Note}";
+                    _stressReasoningBasis += Loc.T("。", ". ") + plan.Note;
             }
             else if (requested is bool forced)
             {
                 reasoning = forced;
                 // 关不掉推理的模型仍要保留 ≥1024 预算，否则思考会吃光 max_tokens
                 budgetReasoning = forced || ReasoningControl.NeedsReasoningBudget(plan, forced);
-                _stressReasoningBasis = $"手动指定：推理{(reasoning ? "开启" : "关闭")}";
+                _stressReasoningBasis = Loc.F("手动指定：推理{0}", "Manual: reasoning {0}",
+                    reasoning ? Loc.T("开启", "on") : Loc.T("关闭", "off"));
                 if (forced == false)
-                    _stressReasoningBasis += $"。{plan.Note}";
+                    _stressReasoningBasis += Loc.T("。", ". ") + plan.Note;
             }
             else
             {
@@ -2825,8 +3158,8 @@ public partial class MainWindow : Window
                 reasoning = capability.DefaultOn ?? capability.ForcedThinking;
                 budgetReasoning = reasoning || capability.ForcedThinking;
                 _stressReasoningBasis = capability.Source.StartsWith("probe", StringComparison.Ordinal)
-                    ? $"实测能力：{capability.Evidence}"
-                    : $"能力库（未能实测）：{capability.Notes}";
+                    ? Loc.F("实测能力：{0}", "Probed capability: {0}", capability.Evidence)
+                    : Loc.F("能力库（未能实测）：{0}", "Capability library (not probed): {0}", capability.Notes);
             }
 
             // 思考关不掉的模型（Kimi K3、GLM-5.3、OpenAI 推理系列）无论如何都会返回思考，
@@ -2843,8 +3176,12 @@ public partial class MainWindow : Window
             _stressEvalTier = StressService.EvaluationTier(_stressTier, evalReasoning);
             if (capability.ForcedThinking)
                 // 关不掉思考的模型：不要把“推理关闭”写进报告，实际请求仍然带思考。
-                _stressReasoningBasis = $"强制思考（无法关闭），实际请求仍会返回思考；评分按推理模式标准（首 Token 含思考等待）。{capability.Notes}" +
-                    (capability.Source.StartsWith("probe", StringComparison.Ordinal) ? $"（实测：{capability.Evidence}）" : "");
+                _stressReasoningBasis = Loc.F(
+                        "强制思考（无法关闭），实际请求仍会返回思考；评分按推理模式标准（首 Token 含思考等待）。{0}",
+                        "Forced thinking (cannot be disabled); requests still return thinking, and scoring uses reasoning-mode criteria (first-token latency includes thinking wait). {0}",
+                        capability.Notes) +
+                    (capability.Source.StartsWith("probe", StringComparison.Ordinal)
+                        ? Loc.F("（实测：{0}）", " (Probed: {0})", capability.Evidence) : "");
             _stressBaselineKey = StressService.BaselineKey(Gateway, model, reasoning);
             _stressBaseline = _perfBaselines.GetValueOrDefault(_stressBaselineKey);
             UpdateStressBaselineLabel();
@@ -2852,8 +3189,12 @@ public partial class MainWindow : Window
             _stressAutoBudget = ModelPolicy.EffectiveMaxTokens(_stressMaxTokens, 0, budgetReasoning, minOutput);
             _stressBudgetRaised = budgetReasoning
                                   && (_stressMaxTokens == 0 || _stressMaxTokens < minOutput);
-            var runningMode = capability.ForcedThinking ? "强制思考" : reasoning ? "推理开启" : "推理关闭";
-            StressStatus.Text = $"{_stressReasoningBasis}；{runningMode}，输出上限 {_stressAutoBudget} tokens，正在执行…";
+            var runningMode = capability.ForcedThinking
+                ? Loc.T("强制思考", "Forced thinking")
+                : reasoning ? Loc.T("推理开启", "Reasoning on") : Loc.T("推理关闭", "Reasoning off");
+            StressStatus.Text = Loc.F("{0}；{1}，输出上限 {2} tokens，正在执行…",
+                "{0}; {1}, output limit {2} tokens, running…",
+                _stressReasoningBasis, runningMode, _stressAutoBudget);
 
             var jobsPerRound = Math.Max(1, scenarios.Sum(s => StressService.JobCount(s, _stressRepeat)));
             _stressRounds = Math.Max(1, IntOf(StressRoundsBox, 3));
@@ -2863,7 +3204,8 @@ public partial class MainWindow : Window
             StressProgressBar.Maximum = totalJobs;
             StressProgressBar.Value = 0;
             _stressStartedAt = DateTime.Now;
-            SetStressProgress(0, totalJobs, "准备请求…", scenarios.Count > 0 ? scenarios[0].Name : "");
+            SetStressProgress(0, totalJobs, Loc.T("准备请求…", "Preparing requests…"),
+                scenarios.Count > 0 ? scenarios[0].Name : "");
 
             // 多轮独立执行：每轮重新建连并按同一参数复测，最后合并样本计算 P50/P75/P90/P99
             for (var round = 1; round <= _stressRounds; round++)
@@ -2871,7 +3213,7 @@ public partial class MainWindow : Window
                 _stressCts.Token.ThrowIfCancellationRequested();
                 var currentRound = round;
                 var baseDone = (round - 1) * jobsPerRound;
-                StressStatus.Text = $"第 {round}/{_stressRounds} 轮执行中…";
+                StressStatus.Text = Loc.F("第 {0}/{1} 轮执行中…", "Round {0}/{1} in progress…", round, _stressRounds);
                 var progress = new Progress<StressScenarioResult>(result =>
                 {
                     result.Round = currentRound;
@@ -2885,13 +3227,15 @@ public partial class MainWindow : Window
                     {
                         // 定时长场景：进度按时间推进，不用请求数当分母
                         StressProgressBar.IsIndeterminate = true;
-                        StressProgressText.Text = $"第 {currentRound}/{_stressRounds} 轮 · 定时压测中：{p.Scenario}";
-                        StressEtaText.Text = "按设定时长结束";
+                        StressProgressText.Text = Loc.F("第 {0}/{1} 轮 · 定时压测中：{2}",
+                            "Round {0}/{1} · timed load test: {2}", currentRound, _stressRounds, p.Scenario);
+                        StressEtaText.Text = Loc.T("按设定时长结束", "Ends after the configured duration");
                         return;
                     }
                     StressProgressBar.IsIndeterminate = false;
                     SetStressProgress(baseDone + p.Done, totalJobs,
-                        $"第 {currentRound}/{_stressRounds} 轮 · {p.ScenarioIndex}/{p.ScenarioCount}", p.Scenario);
+                        Loc.F("第 {0}/{1} 轮 · {2}/{3}", "Round {0}/{1} · {2}/{3}",
+                            currentRound, _stressRounds, p.ScenarioIndex, p.ScenarioCount), p.Scenario);
                 });
                 await StressService.RunSuiteAsync(Gateway, ApiKeyBox.Password, model, ResolvedProtocol,
                     scenarios, _stressRepeat, _stressAutoBudget > 0 ? _stressAutoBudget : null,
@@ -2900,7 +3244,7 @@ public partial class MainWindow : Window
                 if (round < _stressRounds)
                 {
                     SetStressProgress(round * jobsPerRound, totalJobs,
-                        $"第 {round}/{_stressRounds} 轮完成，轮间冷却…", "");
+                        Loc.F("第 {0}/{1} 轮完成，轮间冷却…", "Round {0}/{1} complete, cooling down…", round, _stressRounds), "");
                     await Task.Delay(1200, _stressCts.Token);
                 }
             }
@@ -2921,91 +3265,150 @@ public partial class MainWindow : Window
 
             var sb = new StringBuilder();
             if (_stressReasoningBasis.Length > 0)
-                sb.AppendLine($"推理判定：{_stressReasoningBasis}");
+                sb.AppendLine(Loc.F("推理判定：{0}", "Reasoning basis: {0}", _stressReasoningBasis));
             if (_stressReasoningOn)
                 sb.AppendLine(ModelPolicy.RuleNote(true, _stressAutoBudget));
             else if (_stressBudgetRaised)
-                sb.AppendLine($"推理对比口径为关闭，但探测到思考迹象：输出上限按 {_stressAutoBudget} tokens 执行，避免思考吃光预算造成空正文。");
-            sb.AppendLine($"文本请求：成功 {_stressSummary.ChatSuccess}/{_stressSummary.ChatTotal}（有效输出失败率 {_stressSummary.ChatErrorRate:F2}%，" +
-                          $"接口错误率 {_stressSummary.ChatApiErrorRate:F2}%）；全部请求接口成功率 {_stressSummary.HttpSuccess}/{_stressSummary.Total}（{_stressSummary.ApiErrorRate:F2}% 失败）");
+                sb.AppendLine(Loc.F(
+                    "推理对比口径为关闭，但探测到思考迹象：输出上限按 {0} tokens 执行，避免思考吃光预算造成空正文。",
+                    "Reasoning comparison is set to off, but thinking signs were detected: output limit set to {0} tokens to avoid empty content when thinking consumes the budget.",
+                    _stressAutoBudget));
+            sb.AppendLine(Loc.F(
+                "文本请求：成功 {0}/{1}（有效输出失败率 {2:F2}%，接口错误率 {3:F2}%）；全部请求接口成功率 {4}/{5}（{6:F2}% 失败）",
+                "Text requests: {0}/{1} succeeded (effective-output failure rate {2:F2}%, API error rate {3:F2}%); overall API success {4}/{5} ({6:F2}% failed)",
+                _stressSummary.ChatSuccess, _stressSummary.ChatTotal,
+                _stressSummary.ChatErrorRate, _stressSummary.ChatApiErrorRate,
+                _stressSummary.HttpSuccess, _stressSummary.Total, _stressSummary.ApiErrorRate));
             if (_stressSummary.MmTotal > 0)
             {
-                sb.AppendLine($"多模态识别：成功 {_stressSummary.MmSuccess}/{_stressSummary.MmTotal}（失败率 {_stressSummary.MmErrorRate:F2}%，" +
-                              $"接口错误率 {_stressSummary.MmApiErrorRate:F2}%）；图片/视频作为输入，首字含视觉编码与上传");
-                sb.AppendLine($"多模态 TTFT P50/P90/P99 = {Show(_stressSummary.MmTtftP50)} / {Show(_stressSummary.MmTtftP90)} / {Show(_stressSummary.MmTtftP99)} ms；" +
-                              $"TPOT P50/P99 = {Show(_stressSummary.MmTpotP50)} / {Show(_stressSummary.MmTpotP99)} ms；" +
-                              $"解码 P50 = {Show(_stressSummary.MmOutputTps)} tok/s（不与文本混算）");
+                sb.AppendLine(Loc.F(
+                    "多模态识别：成功 {0}/{1}（失败率 {2:F2}%，接口错误率 {3:F2}%）；图片/视频作为输入，首字含视觉编码与上传",
+                    "Multimodal recognition: {0}/{1} succeeded (failure rate {2:F2}%, API error rate {3:F2}%); images/videos are sent as input, so first-token latency includes vision encoding and upload",
+                    _stressSummary.MmSuccess, _stressSummary.MmTotal,
+                    _stressSummary.MmErrorRate, _stressSummary.MmApiErrorRate));
+                sb.AppendLine(Loc.F(
+                    "多模态 TTFT P50/P90/P99 = {0} / {1} / {2} ms；TPOT P50/P99 = {3} / {4} ms；解码 P50 = {5} tok/s（不与文本混算）",
+                    "Multimodal TTFT P50/P90/P99 = {0} / {1} / {2} ms; TPOT P50/P99 = {3} / {4} ms; decode P50 = {5} tok/s (not mixed with text)",
+                    Show(_stressSummary.MmTtftP50), Show(_stressSummary.MmTtftP90), Show(_stressSummary.MmTtftP99),
+                    Show(_stressSummary.MmTpotP50), Show(_stressSummary.MmTpotP99), Show(_stressSummary.MmOutputTps)));
             }
             var modeText = (_stressCapability?.ForcedThinking ?? !ReasoningControl.Resolve(_stressModel).CanDisable)
-                ? "强制思考（无法关闭）"
-                : _stressReasoningOn ? "开启" : "关闭";
-            sb.AppendLine($"模型定位：{StressService.TierLabel(_stressTier)}　｜　推理模式：{modeText}　｜　" +
-                          $"全部请求 {_stressSummary.Total} 次，成功 {_stressSummary.Success}，失败 {_stressSummary.Failed}，错误率 {_stressSummary.ErrorRate:F2}%");
+                ? Loc.T("强制思考（无法关闭）", "Forced thinking (cannot disable)")
+                : _stressReasoningOn ? Loc.T("开启", "On") : Loc.T("关闭", "Off");
+            sb.AppendLine(Loc.F(
+                "模型定位：{0}　｜　推理模式：{1}　｜　全部请求 {2} 次，成功 {3}，失败 {4}，错误率 {5:F2}%",
+                "Model tier: {0} | Reasoning mode: {1} | Requests: {2}, succeeded: {3}, failed: {4}, error rate: {5:F2}%",
+                StressService.TierLabel(_stressTier), modeText,
+                _stressSummary.Total, _stressSummary.Success, _stressSummary.Failed, _stressSummary.ErrorRate));
             if (_stressSummary.ChatTotal > 0)
             {
-                sb.AppendLine($"文本性能（仅 ScenarioKind.Chat，不含多模态/缓存/容量）：首 Token P50/P75/P90/P99 = {Show(_stressSummary.TtftP50)} / {Show(_stressSummary.TtftP75)} / " +
-                              $"{Show(_stressSummary.TtftP90)} / {Show(_stressSummary.TtftP99)} ms");
+                sb.AppendLine(Loc.F(
+                    "文本性能（仅 ScenarioKind.Chat，不含多模态/缓存/容量）：首 Token P50/P75/P90/P99 = {0} / {1} / {2} / {3} ms",
+                    "Text performance (ScenarioKind.Chat only; excluding multimodal/cache/capacity): first token P50/P75/P90/P99 = {0} / {1} / {2} / {3} ms",
+                    Show(_stressSummary.TtftP50), Show(_stressSummary.TtftP75),
+                    Show(_stressSummary.TtftP90), Show(_stressSummary.TtftP99)));
                 if (_stressSummary.TtfaP50 is not null)
-                    sb.AppendLine($"文本首字（非思考正文）P50/P75/P90/P99 = {Show(_stressSummary.TtfaP50)} / " +
-                                  $"{Show(_stressSummary.TtfaP75)} / {Show(_stressSummary.TtfaP90)} / {Show(_stressSummary.TtfaP99)} ms");
-                sb.AppendLine($"文本每 Token 间隔 P50/P99 = {Show(_stressSummary.TpotP50)} / {Show(_stressSummary.TpotP99)} ms，" +
-                              $"解码速度 P50 = {Show(_stressSummary.OutputTps)} tok/s，" +
-                              $"单请求最大包间隔 P99 = {Show(_stressSummary.ItlMaxP99)} ms");
+                    sb.AppendLine(Loc.F(
+                        "文本首字（非思考正文）P50/P75/P90/P99 = {0} / {1} / {2} / {3} ms",
+                        "Text first-visible token (non-thinking content) P50/P75/P90/P99 = {0} / {1} / {2} / {3} ms",
+                        Show(_stressSummary.TtfaP50), Show(_stressSummary.TtfaP75),
+                        Show(_stressSummary.TtfaP90), Show(_stressSummary.TtfaP99)));
+                sb.AppendLine(Loc.F(
+                    "文本每 Token 间隔 P50/P99 = {0} / {1} ms，解码速度 P50 = {2} tok/s，单请求最大包间隔 P99 = {3} ms",
+                    "Text inter-token latency P50/P99 = {0} / {1} ms, decode speed P50 = {2} tok/s, max inter-token gap per request P99 = {3} ms",
+                    Show(_stressSummary.TpotP50), Show(_stressSummary.TpotP99),
+                    Show(_stressSummary.OutputTps), Show(_stressSummary.ItlMaxP99)));
                 if (_stressSummary.CacheHitRate is not null)
-                    sb.AppendLine($"文本缓存命中率 = {_stressSummary.CacheHitRate:F1}%（cached {_stressSummary.CachedTokens} / prompt {_stressSummary.PrefillTokens} tokens）");
+                    sb.AppendLine(Loc.F(
+                        "文本缓存命中率 = {0:F1}%（cached {1} / prompt {2} tokens）",
+                        "Text cache hit rate = {0:F1}% (cached {1} / prompt {2} tokens)",
+                        _stressSummary.CacheHitRate, _stressSummary.CachedTokens, _stressSummary.PrefillTokens));
             }
             else
             {
-                sb.AppendLine("文本性能：本次未运行按次数的文本场景，未计算文本分位（缓存/容量结果单列于下方）。");
+                sb.AppendLine(Loc.T(
+                    "文本性能：本次未运行按次数的文本场景，未计算文本分位（缓存/容量结果单列于下方）。",
+                    "Text performance: no count-based text scenarios were run, so text quantiles are not computed (cache/capacity results are listed separately below)."));
             }
             if (_stressSummary.Rounds.Count > 1)
             {
-                sb.AppendLine($"多轮采集：共 {_stressSummary.Rounds.Count} 轮独立执行，以上分位为合并样本；轮间对照：");
+                sb.AppendLine(Loc.F(
+                    "多轮采集：共 {0} 轮独立执行，以上分位为合并样本；轮间对照：",
+                    "Multi-round collection: {0} independent rounds; quantiles above use merged samples; between-round comparison:",
+                    _stressSummary.Rounds.Count));
                 foreach (var r in _stressSummary.Rounds)
-                    sb.AppendLine($"  第 {r.Round} 轮：样本 {r.TextSuccess}/{r.TextTotal}，TTFT P50/P99 = {Show(r.TtftP50)} / {Show(r.TtftP99)} ms，" +
-                                  $"TPOT P50 = {Show(r.TpotP50)} ms，解码 P50 = {Show(r.OutputTps)} tok/s");
+                    sb.AppendLine(Loc.F(
+                        "  第 {0} 轮：样本 {1}/{2}，TTFT P50/P99 = {3} / {4} ms，TPOT P50 = {5} ms，解码 P50 = {6} tok/s",
+                        "  Round {0}: samples {1}/{2}, TTFT P50/P99 = {3} / {4} ms, TPOT P50 = {5} ms, decode P50 = {6} tok/s",
+                        r.Round, r.TextSuccess, r.TextTotal, Show(r.TtftP50), Show(r.TtftP99),
+                        Show(r.TpotP50), Show(r.OutputTps)));
             }
             if (official is not null)
-                sb.AppendLine($"官方基准：{official.DisplayName} · 推理{(official.ReasoningOn switch { true => "开启", false => "关闭", _ => "未公布" })} · " +
-                              $"{(official.Multimodal switch { true => "含多模态", false => "文本", _ => "口径未说明" })}；{official.Benchmarks}（来源 {official.Source}）");
+                sb.AppendLine(Loc.F(
+                    "官方基准：{0} · 推理{1} · {2}；{3}（来源 {4}）",
+                    "Official profile: {0} · reasoning {1} · {2}; {3} (source {4})",
+                    official.DisplayName,
+                    official.ReasoningOn switch { true => Loc.T("开启", "on"), false => Loc.T("关闭", "off"), _ => Loc.T("未公布", "not published") },
+                    official.Multimodal switch { true => Loc.T("含多模态", "multimodal"), false => Loc.T("文本", "text"), _ => Loc.T("口径未说明", "unspecified") },
+                    official.Benchmarks, official.Source));
             foreach (var cr in _stressResults.Where(r => r.Scenario.Kind == ScenarioKind.Cache))
             {
                 var delta = cr.CacheHitRate is not null && cr.CacheTheoretical is not null
                     ? cr.CacheHitRate - cr.CacheTheoretical : null;
                 var verdict = StressService.CacheVerdict(cr);
-                sb.AppendLine($"缓存：{cr.Scenario.Name} 实测 {Show(cr.CacheHitRate)}% · 理论 {Show(cr.CacheTheoretical)}% · " +
-                              $"差值 {Show(delta)} 个百分点 → {verdict}");
+                sb.AppendLine(Loc.F(
+                    "缓存：{0} 实测 {1}% · 理论 {2}% · 差值 {3} 个百分点 → {4}",
+                    "Cache: {0} measured {1}% · theoretical {2}% · delta {3} percentage points → {4}",
+                    cr.Scenario.Name, Show(cr.CacheHitRate), Show(cr.CacheTheoretical), Show(delta), verdict));
             }
             foreach (var cap in _stressResults.Where(r => r.Scenario.DurationSeconds > 0))
-                sb.AppendLine($"容量：{cap.Scenario.Name} 并发 {StressService.ConcurrencyOf(cap.Scenario)}，{cap.Duration:F0}s 内 {cap.Total} 次请求，" +
-                              $"{Show(cap.TokensPerMinute)} tokens/min，成功 {cap.Success}/{cap.Total}");
+                sb.AppendLine(Loc.F(
+                    "容量：{0} 并发 {1}，{2:F0}s 内 {3} 次请求，{4} tokens/min，成功 {5}/{6}",
+                    "Capacity: {0} concurrency {1}, {3} requests in {2:F0}s, {4} tokens/min, {5}/{6} succeeded",
+                    cap.Scenario.Name, StressService.ConcurrencyOf(cap.Scenario), cap.Duration, cap.Total,
+                    Show(cap.TokensPerMinute), cap.Success, cap.Total));
             if (_stressTier == ModelTier.Acceptance && _stressSummary.Total < 1000)
-                sb.AppendLine($"采样提示：本次 {_stressSummary.Total} 次请求，验证 99.9% 成功率建议至少 1000 次（可提高重复次数）。");
+                sb.AppendLine(Loc.F(
+                    "采样提示：本次 {0} 次请求，验证 99.9% 成功率建议至少 1000 次（可提高重复次数）。",
+                    "Sampling note: {0} requests this run; verifying a 99.9% success rate is recommended with at least 1000 requests (increase repeat count).",
+                    _stressSummary.Total));
             if (_stressSummary.ChatTotal > 0)
-                sb.AppendLine($"文本端到端 P50/P95/P99 = {Show(_stressSummary.LatencyP50)} / {Show(_stressSummary.LatencyP95)} / {Show(_stressSummary.LatencyP99)} ms（参考，随输出长度变化）");
+                sb.AppendLine(Loc.F(
+                    "文本端到端 P50/P95/P99 = {0} / {1} / {2} ms（参考，随输出长度变化）",
+                    "Text end-to-end P50/P95/P99 = {0} / {1} / {2} ms (reference only; varies with output length)",
+                    Show(_stressSummary.LatencyP50), Show(_stressSummary.LatencyP95), Show(_stressSummary.LatencyP99)));
             if (_stressSummary.ReasoningTokens > 0)
-                sb.AppendLine($"文本思考输出：共 {_stressSummary.ReasoningTokens} 个思考 token，" +
-                              $"{_stressSummary.ReasoningOnly} 次只返回思考、没有正文，" +
-                              $"{_stressSummary.Truncated} 次因 max_tokens 截断。" +
+                sb.AppendLine(Loc.F(
+                    "文本思考输出：共 {0} 个思考 token，{1} 次只返回思考、没有正文，{2} 次因 max_tokens 截断。",
+                    "Text thinking output: {0} thinking tokens, {1} responses returned thinking only without content, {2} responses truncated by max_tokens.",
+                    _stressSummary.ReasoningTokens, _stressSummary.ReasoningOnly, _stressSummary.Truncated) +
                               (_stressReasoningOn
                                   ? ""
                                   : (_stressCapability?.CanDisable ?? plan.CanDisable)
-                                      ? " 已请求关闭推理但仍观察到思考，建议把「推理」切到开启后按推理模式标准复测。"
-                                      : $" {capability.Notes}"));
+                                      ? Loc.T(" 已请求关闭推理但仍观察到思考，建议把「推理」切到开启后按推理模式标准复测。",
+                                          " Reasoning was requested off but thinking was still observed; switch Reasoning to On and re-test using reasoning-mode criteria.")
+                                      : " " + capability.Notes));
             else if (_stressReasoningOn)
-                sb.AppendLine("推理模式：本次已按开启对比，但未观察到思考 token；请确认该模型/接口是否真的开启了推理。");
+                sb.AppendLine(Loc.T(
+                    "推理模式：本次已按开启对比，但未观察到思考 token；请确认该模型/接口是否真的开启了推理。",
+                    "Reasoning mode: this run was compared with reasoning on, but no thinking tokens were observed; check whether reasoning is truly enabled for this model/API."));
             if (_stressBaseline is not null)
-                sb.AppendLine($"历史基线（{_stressBaseline.At:yyyy-MM-dd HH:mm}）：首 Token P50 {Show(_stressBaseline.TtftP50)} ms，" +
-                              $"每 Token 间隔 {Show(_stressBaseline.TpotP50)} ms，解码速度 {Show(_stressBaseline.OutputTps)} tok/s");
+                sb.AppendLine(Loc.F(
+                    "历史基线（{0:yyyy-MM-dd HH:mm}）：首 Token P50 {1} ms，每 Token 间隔 {2} ms，解码速度 {3} tok/s",
+                    "Historical baseline ({0:yyyy-MM-dd HH:mm}): first token P50 {1} ms, inter-token interval {2} ms, decode speed {3} tok/s",
+                    _stressBaseline.At, Show(_stressBaseline.TtftP50), Show(_stressBaseline.TpotP50), Show(_stressBaseline.OutputTps)));
             StressSummaryText.Text = sb.ToString();
             SetStressProgress((int)StressProgressBar.Maximum, (int)StressProgressBar.Maximum,
-                "全部完成", $"用时 {FormatDuration(DateTime.Now - _stressStartedAt)}");
-            StressStatus.Text = "压测完成";
+                "全部完成", Loc.F("用时 {0}", "Duration {0}", FormatDuration(DateTime.Now - _stressStartedAt)));
+            StressStatus.Text = Loc.T("压测完成", "Load test complete");
             StressHtmlButton.IsEnabled = StressPdfButton.IsEnabled = StressMdButton.IsEnabled = StressRawButton.IsEnabled = true;
             StressBaselineButton.IsEnabled = true;
-            SaveHistoryEntry("场景与容量", _stressModel, _stressModel, Gateway, ProtocolLabel,
-                _stressOverall == "通过" ? "成功" : _stressOverall == "预警" ? "部分失败" : "失败",
-                $"场景 {_stressResults.Count} · 请求 {_stressSummary.Total} · 成功 {_stressSummary.Success} · {_stressOverall}",
+            SaveHistoryEntry(Loc.T("场景与容量", "Scenarios & Capacity"), _stressModel, _stressModel, Gateway, ProtocolLabel,
+                _stressOverall == "通过" ? Loc.T("成功", "Success")
+                    : _stressOverall == "预警" ? Loc.T("部分失败", "Partial Failure") : Loc.T("失败", "Failed"),
+                Loc.F("场景 {0} · 请求 {1} · 成功 {2} · {3}",
+                    "Scenarios {0} · requests {1} · succeeded {2} · {3}",
+                    _stressResults.Count, _stressSummary.Total, _stressSummary.Success, _stressOverall),
                 BuildStressReportHtml(),
                 new { model = _stressModel, base_url = Gateway, protocol = ProtocolLabel, time = _stressTime,
                     tier = _stressTier, rounds = _stressRounds, repeat = _stressRepeat,
@@ -3013,17 +3416,17 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            StressStatus.Text = "已停止";
-            StressProgressText.Text = "已停止";
-            StressEtaText.Text = $"已用 {FormatDuration(DateTime.Now - _stressStartedAt)}";
+            StressStatus.Text = Loc.T("已停止", "Stopped");
+            StressProgressText.Text = Loc.T("已停止", "Stopped");
+            StressEtaText.Text = Loc.F("已用 {0}", "Elapsed {0}", FormatDuration(DateTime.Now - _stressStartedAt));
         }
         catch (Exception ex)
         {
-            StressStatus.Text = "压测失败";
+            StressStatus.Text = Loc.T("压测失败", "Load test failed");
             StressProgressBar.IsIndeterminate = false;
-            StressProgressText.Text = "压测失败";
-            StressEtaText.Text = $"已用 {FormatDuration(DateTime.Now - _stressStartedAt)}";
-            MessageBox.Show(this, ex.Message, "压测失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            StressProgressText.Text = Loc.T("压测失败", "Load test failed");
+            StressEtaText.Text = Loc.F("已用 {0}", "Elapsed {0}", FormatDuration(DateTime.Now - _stressStartedAt));
+            MessageBox.Show(this, ex.Message, Loc.T("压测失败", "Load Test Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -3044,10 +3447,12 @@ public partial class MainWindow : Window
 
     private static string EtaText(DateTime startedAt, int done, int total)
     {
-        if (done <= 0 || total <= 0) return "已用 00:00 · 预计剩余 估算中";
+        if (done <= 0 || total <= 0)
+            return Loc.T("已用 00:00 · 预计剩余 估算中", "Elapsed 00:00 · ETA estimating");
         var elapsed = DateTime.Now - startedAt;
         var remain = TimeSpan.FromSeconds(elapsed.TotalSeconds / done * Math.Max(0, total - done));
-        return $"已用 {FormatDuration(elapsed)} · 预计剩余 {FormatDuration(remain)}";
+        return Loc.F("已用 {0} · 预计剩余 {1}", "Elapsed {0} · ETA {1}",
+            FormatDuration(elapsed), FormatDuration(remain));
     }
 
     private void SetStressProgress(int done, int total, string scenarioIndex, string current)
@@ -3059,14 +3464,16 @@ public partial class MainWindow : Window
         StressProgressBar.Value = Math.Min(done, total);
         if (scenarioIndex == "全部完成")
         {
-            StressProgressText.Text = $"完成 {done}/{total}";
+            StressProgressText.Text = Loc.F("完成 {0}/{1}", "Completed {0}/{1}", done, total);
             StressEtaText.Text = current;
             return;
         }
         var pct = done * 100.0 / total;
         StressProgressText.Text = done <= 0
-            ? $"准备请求… · 当前：{current}"
-            : $"进度 {done}/{total}（{pct:F0}%） · 场景 {scenarioIndex} · 当前：{current}";
+            ? Loc.F("准备请求… · 当前：{0}", "Preparing requests… · current: {0}", current)
+            : Loc.F("进度 {0}/{1}（{2:F0}%） · 场景 {3} · 当前：{4}",
+                "Progress {0}/{1} ({2:F0}%) · scenario {3} · current: {4}",
+                done, total, pct, scenarioIndex, current);
         StressEtaText.Text = EtaText(_stressStartedAt, done, total);
     }
 
@@ -3079,8 +3486,9 @@ public partial class MainWindow : Window
         BenchProgressBar.Value = Math.Min(done, total);
         var pct = done * 100.0 / total;
         BenchProgressText.Text = done <= 0
-            ? $"准备测评… · 当前：{current}"
-            : $"进度 {done}/{total}（{pct:F0}%） · 当前：{current}";
+            ? Loc.F("准备测评… · 当前：{0}", "Preparing assessment… · current: {0}", current)
+            : Loc.F("进度 {0}/{1}（{2:F0}%） · 当前：{3}",
+                "Progress {0}/{1} ({2:F0}%) · current: {3}", done, total, pct, current);
         BenchEtaText.Text = EtaText(_benchStartedAt, done, total);
     }
 
@@ -3088,7 +3496,7 @@ public partial class MainWindow : Window
     {
         轮次 = $"R{result.Round}",
         场景 = result.Scenario.Name,
-        分组 = result.Scenario.Group,
+        分组 = StressService.GroupLabel(result.Scenario),
         并发 = result.Scenario.Concurrency.ToString(),
         成功总 = $"{result.Success}/{result.Total}",
         错误率 = $"{result.ErrorRate:F1}%",
@@ -3102,7 +3510,7 @@ public partial class MainWindow : Window
     private void StopStress_Click(object sender, RoutedEventArgs e)
     {
         _stressCts?.Cancel();
-        StressStatus.Text = "正在停止…（等待当前请求结束）";
+        StressStatus.Text = Loc.T("正在停止…（等待当前请求结束）", "Stopping… (waiting for the current request to finish)");
     }
 
     private ModelTier ResolveStressTier(string model) => StressTierBox.SelectedIndex switch
@@ -3116,10 +3524,10 @@ public partial class MainWindow : Window
 
     private string ReasoningModeLabel() => StressReasoningBox.SelectedIndex switch
     {
-        0 => "推理关闭",
-        1 => "推理开启",
-        3 => "推理对标官方",
-        _ => "推理自动",
+        0 => Loc.T("推理关闭", "Reasoning off"),
+        1 => Loc.T("推理开启", "Reasoning on"),
+        3 => Loc.T("推理对标官方", "Reasoning official-aligned"),
+        _ => Loc.T("推理自动", "Reasoning auto"),
     };
 
     private void UpdateStressBaselineLabel()
@@ -3138,12 +3546,18 @@ public partial class MainWindow : Window
             out var previewCache);
         var forcedThinking = ModelCapabilityRegistry.Resolve(previewModel, previewCache).ForcedThinking;
         StressBaselineText.Text = _stressBaseline is null
-            ? $"{mode} · 无自基线"
-            : $"{mode} · 自基线 {_stressBaseline.At:MM-dd}";
-        StressBaselineButton.Content = _stressBaseline is null ? "设为基线" : "更新基线";
+            ? Loc.F("{0} · 无自基线", "{0} · no self baseline", mode)
+            : Loc.F("{0} · 自基线 {1:MM-dd}", "{0} · self baseline {1:MM-dd}", mode, _stressBaseline.At);
+        StressBaselineButton.Content = _stressBaseline is null
+            ? Loc.T("设为基线", "Set Baseline")
+            : Loc.T("更新基线", "Update Baseline");
         StressBaselineText.ToolTip = _stressBaseline is null
-            ? $"{StressService.TierLabel(_stressTier)}\n{ReasoningModeLabel()}\n报告只呈现实测数据，不设 SLO 或通过判定\n尚未采集自基线"
-            : $"{StressService.TierLabel(_stressTier)}\n{ReasoningModeLabel()}\n报告只呈现实测数据，不设 SLO 或通过判定\n自基线采集于 {_stressBaseline.At:yyyy-MM-dd HH:mm}";
+            ? Loc.F("{0}\n{1}\n报告只呈现实测数据，不设 SLO 或通过判定\n尚未采集自基线",
+                "{0}\n{1}\nReports show measured data only, with no SLO or pass/fail verdict\nNo self baseline captured yet",
+                StressService.TierLabel(_stressTier), ReasoningModeLabel())
+            : Loc.F("{0}\n{1}\n报告只呈现实测数据，不设 SLO 或通过判定\n自基线采集于 {2:yyyy-MM-dd HH:mm}",
+                "{0}\n{1}\nReports show measured data only, with no SLO or pass/fail verdict\nSelf baseline captured at {2:yyyy-MM-dd HH:mm}",
+                StressService.TierLabel(_stressTier), ReasoningModeLabel(), _stressBaseline.At);
         UpdateOfficialLabel();
     }
 
@@ -3152,19 +3566,33 @@ public partial class MainWindow : Window
     private static string ShortOfficial(string model)
     {
         var p = OfficialProfiles.Match(model);
-        if (p is null) return "未收录";
-        var reasoning = p.ReasoningOn switch { true => "推理开", false => "推理关", _ => "推理未公布" };
-        var mm = p.Multimodal switch { true => "含多模态", false => "文本", _ => "" };
-        var tps = p.DecodeTps is double t ? $" · 官方 {t:0} tok/s" : "";
+        if (p is null) return Loc.T("未收录", "Not collected");
+        var reasoning = p.ReasoningOn switch
+        {
+            true => Loc.T("推理开", "Reasoning on"),
+            false => Loc.T("推理关", "Reasoning off"),
+            _ => Loc.T("推理未公布", "Reasoning not published"),
+        };
+        var mm = p.Multimodal switch
+        {
+            true => Loc.T("含多模态", "Multimodal"),
+            false => Loc.T("文本", "Text"),
+            _ => "",
+        };
+        var tps = p.DecodeTps is double t
+            ? Loc.F(" · 官方 {0:0} tok/s", " · official {0:0} tok/s", t) : "";
         return $"{reasoning}{(mm.Length > 0 ? " · " + mm : "")}{tps}";
     }
 
     private static string OfficialNoteFor(string model)
     {
         var p = OfficialProfiles.Match(model);
-        if (p is null) return "未收录该模型的官方基准；报告只展示本次实测数据。";
-        return $"{OfficialProfiles.Describe(p)}；官方基准：{p.Benchmarks}；"
-               + $"发布 {p.Published}，来源 {p.Source}。{p.Note}";
+        if (p is null)
+            return Loc.T("未收录该模型的官方基准；报告只展示本次实测数据。",
+                "No official profile is available for this model; the report shows measured data only.");
+        return Loc.F("{0}；官方基准：{1}；发布 {2}，来源 {3}。{4}",
+            "{0}; official benchmarks: {1}; published {2}, source {3}. {4}",
+            OfficialProfiles.Describe(p), p.Benchmarks, p.Published, p.Source, p.Note);
     }
 
     private void UpdateOfficialLabel()
@@ -3173,16 +3601,20 @@ public partial class MainWindow : Window
         var model = StressModelBox?.Text?.Trim() ?? "";
         var profile = OfficialProfiles.Match(model);
         StressOfficialText.Text = profile is null
-            ? "官方基准：未收录"
+            ? Loc.T("官方基准：未收录", "Official profile: not available")
             : OfficialProfiles.Describe(profile);
         StressOfficialText.ToolTip = profile is null
-            ? "该模型暂未收集到官方基准；报告只展示本次实测数据。如需补充，请在 OfficialProfiles.cs 中加入。"
-            : $"{profile.Vendor} · {profile.DisplayName}\n"
-              + $"官方推理口径：{profile.ReasoningOn switch { true => "开启", false => "关闭", _ => "未公布" }}\n"
-              + $"官方基准输入：{profile.Multimodal switch { true => "含多模态", false => "文本", _ => "未说明" }}\n"
-              + $"官方基准：{profile.Benchmarks}\n"
-              + (profile.DecodeTps is double t ? $"官方解码速度：{t:0} tok/s\n" : "")
-              + $"发布：{profile.Published}\n来源：{profile.Source}\n{profile.Note}";
+            ? Loc.T("该模型暂未收集到官方基准；报告只展示本次实测数据。如需补充，请在 OfficialProfiles.cs 中加入。",
+                "No official profile has been collected for this model yet; the report shows measured data only. To add one, edit OfficialProfiles.cs.")
+            : Loc.F(
+                "{0} · {1}\n官方推理口径：{2}\n官方基准输入：{3}\n官方基准：{4}\n{5}发布：{6}\n来源：{7}\n{8}",
+                "{0} · {1}\nOfficial reasoning setting: {2}\nOfficial benchmark input: {3}\nOfficial benchmarks: {4}\n{5}Published: {6}\nSource: {7}\n{8}",
+                profile.Vendor, profile.DisplayName,
+                profile.ReasoningOn switch { true => Loc.T("开启", "on"), false => Loc.T("关闭", "off"), _ => Loc.T("未公布", "not published") },
+                profile.Multimodal switch { true => Loc.T("含多模态", "multimodal"), false => Loc.T("文本", "text"), _ => Loc.T("未说明", "unspecified") },
+                profile.Benchmarks,
+                profile.DecodeTps is double t ? Loc.F("官方解码速度：{0:0} tok/s\n", "Official decode speed: {0:0} tok/s\n", t) : "",
+                profile.Published, profile.Source, profile.Note);
     }
 
     private void CaptureStressBaseline_Click(object sender, RoutedEventArgs e)
@@ -3193,7 +3625,8 @@ public partial class MainWindow : Window
         _perfBaselines[_stressBaselineKey] = _stressBaseline;
         try { ConfigStore.Save(CollectConfig()); } catch { /* 保存失败不阻断 */ }
         UpdateStressBaselineLabel();
-        StressStatus.Text = "已把本次结果保存为该模型 / 端点的历史基线";
+        StressStatus.Text = Loc.T("已把本次结果保存为该模型 / 端点的历史基线",
+            "Current results saved as the historical baseline for this model / endpoint");
     }
 
     private string? BuildStressReportHtml()
@@ -3211,11 +3644,12 @@ public partial class MainWindow : Window
     {
         var html = BuildStressReportHtml();
         if (html is null) return;
-        var path = Save(this, "导出 HTML 报告", "HTML 文件|*.html|所有文件|*.*",
-            $"场景与容量报告_{_stressTime:yyyyMMdd_HHmmss}.html");
+        var path = Save(this, Loc.T("导出 HTML 报告", "Export HTML Report"),
+            Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"),
+            Loc.F("场景与容量报告_{0:yyyyMMdd_HHmmss}.html", "Scenarios-Capacity-Report_{0:yyyyMMdd_HHmmss}.html", _stressTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, html, Encoding.UTF8);
-        StressStatus.Text = $"HTML 报告已保存：{path}";
+        StressStatus.Text = Loc.F("HTML 报告已保存：{0}", "HTML report saved: {0}", path);
     }
 
     private async void ExportStressPdf_Click(object sender, RoutedEventArgs e)
@@ -3226,7 +3660,8 @@ public partial class MainWindow : Window
         try
         {
             await PdfExporter.ExportAsync(this, html,
-                $"场景与容量报告_{_stressTime:yyyyMMdd_HHmmss}.pdf", msg => StressStatus.Text = msg);
+                Loc.F("场景与容量报告_{0:yyyyMMdd_HHmmss}.pdf", "Scenarios-Capacity-Report_{0:yyyyMMdd_HHmmss}.pdf", _stressTime),
+                msg => StressStatus.Text = msg);
         }
         finally
         {
@@ -3237,8 +3672,9 @@ public partial class MainWindow : Window
     private void ExportStressMd_Click(object sender, RoutedEventArgs e)
     {
         if (_stressSummary is null) return;
-        var path = Save(this, "导出 Markdown 报告", "Markdown 文件|*.md|所有文件|*.*",
-            $"场景与容量报告_{_stressTime:yyyyMMdd_HHmmss}.md");
+        var path = Save(this, Loc.T("导出 Markdown 报告", "Export Markdown Report"),
+            Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"),
+            Loc.F("场景与容量报告_{0:yyyyMMdd_HHmmss}.md", "Scenarios-Capacity-Report_{0:yyyyMMdd_HHmmss}.md", _stressTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, Reports.StressMarkdown(_stressModel, Gateway, _stressProtocol, _stressRepeat,
             _stressResults, _stressSummary, _stressPerf, _stressOverall, _stressEvalTier, _stressBaseline,
@@ -3247,14 +3683,15 @@ public partial class MainWindow : Window
             _stressRounds, OfficialNoteFor(_stressModel),
             ReasoningControl.EffortLabel(_stressCapability ?? ModelCapabilityRegistry.Resolve(_stressModel), _stressReasoningOn), _stressCapability),
             Encoding.UTF8);
-        StressStatus.Text = $"Markdown 已保存：{path}";
+        StressStatus.Text = Loc.F("Markdown 已保存：{0}", "Markdown saved: {0}", path);
     }
 
     private void ExportStressRaw_Click(object sender, RoutedEventArgs e)
     {
         if (_stressSummary is null) return;
-        var path = Save(this, "导出原始 JSON", "JSON 文件|*.json|所有文件|*.*",
-            $"场景与容量原始数据_{_stressTime:yyyyMMdd_HHmmss}.json");
+        var path = Save(this, Loc.T("导出原始 JSON", "Export Raw JSON"),
+            Loc.T("JSON 文件|*.json|所有文件|*.*", "JSON Files|*.json|All Files|*.*"),
+            Loc.F("场景与容量原始数据_{0:yyyyMMdd_HHmmss}.json", "Scenarios-Capacity-Raw-Data_{0:yyyyMMdd_HHmmss}.json", _stressTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         var payload = new
         {
@@ -3285,7 +3722,7 @@ public partial class MainWindow : Window
             summary = _stressSummary,
         };
         File.WriteAllText(path, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
-        StressStatus.Text = $"原始数据已保存：{path}";
+        StressStatus.Text = Loc.F("原始数据已保存：{0}", "Raw data saved: {0}", path);
     }
 
     // ── 模型掺水检测 ─────────────────────────────────────────────
@@ -3296,21 +3733,24 @@ public partial class MainWindow : Window
         var model = AuthModelBox.Text.Trim();
         if (model.Length == 0)
         {
-            MessageBox.Show(this, "请填写或选择要检测的模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写或选择要检测的模型", "Please enter or select a model to check"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter a Base URL"), Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         var proto = ResolvedProtocol;
         if (proto != "anthropic")
         {
             var go = MessageBox.Show(this,
-                "当前协议不是 Anthropic Messages。缓存读写与思考签名两项会被跳过，只检查响应格式。\n\n" +
-                "检测 Claude 中转时，请先把顶部「协议」切换为 Anthropic。是否仍要继续？",
-                "协议提示", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                Loc.T("当前协议不是 Anthropic Messages。缓存读写与思考签名两项会被跳过，只检查响应格式。\n\n" +
+                      "检测 Claude 中转时，请先把顶部「协议」切换为 Anthropic。是否仍要继续？",
+                    "The current protocol is not Anthropic Messages. Cache read/write and thinking signature checks will be skipped; only response format will be checked.\n\n" +
+                    "To check a Claude relay, first switch 'Protocol' at the top to Anthropic. Continue anyway?"),
+                Loc.T("协议提示", "Protocol Notice"), MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (go != MessageBoxResult.Yes) return;
         }
 
@@ -3322,7 +3762,7 @@ public partial class MainWindow : Window
         AuthEmptyState.Visibility = Visibility.Visible;
         AuthRawBox.Text = "";
         AuthRawBox.Visibility = Visibility.Collapsed;
-        AuthStatusText.Text = "准备检测…";
+        AuthStatusText.Text = Loc.T("准备检测…", "Preparing check…");
         AuthEtaText.Text = "";
         var started = DateTime.Now;
 
@@ -3337,31 +3777,32 @@ public partial class MainWindow : Window
             AuthRawBox.Visibility = Visibility.Visible;
             AuthRawBox.Text = string.Join("\n\n",
                 report.Checks.Where(c => c.Raw.Length > 0)
-                    .Select(c => $"【{c.Name}】\n{c.Raw}"))
-                is { Length: > 0 } raw ? ApiClient.Truncate(raw, 5000) : "（无原始响应）";
+                    .Select(c => Loc.F("【{0}】\n{1}", "[{0}]\n{1}", c.Name, c.Raw)))
+                is { Length: > 0 } raw ? ApiClient.Truncate(raw, 5000) : Loc.T("（无原始响应）", "(No raw response)");
 
             var pass = report.Checks.Count(c => c.Status == AuthCheckStatus.Pass);
             var fail = report.Checks.Count(c => c.Status == AuthCheckStatus.Fail);
             AuthStatusText.Text = fail > 0
-                ? $"检测完成：{fail} 项未通过，{pass} 项通过"
-                : $"检测完成：{pass} 项通过，其余为警告/跳过";
-            AuthEtaText.Text = $"用时 {(DateTime.Now - started).TotalSeconds:F1}s" +
-                               (report.ReturnedModel.Length > 0 ? $" · 返回模型 {report.ReturnedModel}" : "");
+                ? Loc.F("检测完成：{0} 项未通过，{1} 项通过", "Check complete: {0} failed, {1} passed", fail, pass)
+                : Loc.F("检测完成：{0} 项通过，其余为警告/跳过", "Check complete: {0} passed; the rest are warnings/skipped", pass);
+            AuthEtaText.Text = Loc.F("用时 {0:F1}s", "Elapsed {0:F1}s", (DateTime.Now - started).TotalSeconds) +
+                               (report.ReturnedModel.Length > 0
+                                   ? Loc.F(" · 返回模型 {0}", " · returned model {0}", report.ReturnedModel) : "");
             AuthExportButton.IsEnabled = AuthPdfButton.IsEnabled = true;
             var warn = report.Checks.Count(c => c.Status == AuthCheckStatus.Warn);
-            SaveHistoryEntry("掺水检测", report.Model, report.Model, Gateway, ProtocolLabel,
-                fail > 0 ? "失败" : "成功",
-                $"通过 {pass} · 警告 {warn} · 失败 {fail}",
+            SaveHistoryEntry(Loc.T("掺水检测", "Model Authenticity Check"), report.Model, report.Model, Gateway, ProtocolLabel,
+                fail > 0 ? Loc.T("失败", "Failed") : Loc.T("成功", "Success"),
+                Loc.F("通过 {0} · 警告 {1} · 失败 {2}", "Passed {0} · warnings {1} · failed {2}", pass, warn, fail),
                 Reports.AuthenticityHtml(report), report);
         }
         catch (OperationCanceledException)
         {
-            AuthStatusText.Text = "已停止";
+            AuthStatusText.Text = Loc.T("已停止", "Stopped");
         }
         catch (Exception ex)
         {
-            AuthStatusText.Text = "检测失败";
-            MessageBox.Show(this, ex.Message, "检测失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            AuthStatusText.Text = Loc.T("检测失败", "Check failed");
+            MessageBox.Show(this, ex.Message, Loc.T("检测失败", "Check Failed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -3375,7 +3816,7 @@ public partial class MainWindow : Window
     private void StopAuth_Click(object sender, RoutedEventArgs e)
     {
         _authCts?.Cancel();
-        AuthStatusText.Text = "正在停止…";
+        AuthStatusText.Text = Loc.T("正在停止…", "Stopping…");
     }
 
     private void ClearAuth_Click(object sender, RoutedEventArgs e)
@@ -3386,18 +3827,19 @@ public partial class MainWindow : Window
         AuthRawBox.Text = "";
         AuthRawBox.Visibility = Visibility.Collapsed;
         AuthExportButton.IsEnabled = AuthPdfButton.IsEnabled = false;
-        AuthStatusText.Text = "就绪";
+        AuthStatusText.Text = Loc.T("就绪", "Ready");
         AuthEtaText.Text = "";
     }
 
     private void ExportAuth_Click(object sender, RoutedEventArgs e)
     {
         if (_authReport is null) return;
-        var path = Save(this, "导出掺水检测报告", "HTML 文件|*.html|所有文件|*.*",
-            $"模型掺水检测报告_{_authReport.At:yyyyMMdd_HHmmss}.html");
+        var path = Save(this, Loc.T("导出掺水检测报告", "Export Authenticity Check Report"),
+            Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"),
+            Loc.F("模型掺水检测报告_{0:yyyyMMdd_HHmmss}.html", "Model-Authenticity-Report_{0:yyyyMMdd_HHmmss}.html", _authReport.At));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, Reports.AuthenticityHtml(_authReport), Encoding.UTF8);
-        AuthStatusText.Text = $"报告已保存：{path}";
+        AuthStatusText.Text = Loc.F("报告已保存：{0}", "Report saved: {0}", path);
     }
 
     private async void ExportAuthPdf_Click(object sender, RoutedEventArgs e)
@@ -3407,7 +3849,8 @@ public partial class MainWindow : Window
         try
         {
             await PdfExporter.ExportAsync(this, Reports.AuthenticityHtml(_authReport),
-                $"模型掺水检测报告_{_authReport.At:yyyyMMdd_HHmmss}.pdf", msg => AuthStatusText.Text = msg);
+                Loc.F("模型掺水检测报告_{0:yyyyMMdd_HHmmss}.pdf", "Model-Authenticity-Report_{0:yyyyMMdd_HHmmss}.pdf", _authReport.At),
+                msg => AuthStatusText.Text = msg);
         }
         finally
         {

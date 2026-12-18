@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="平台：Windows 10/11 x64">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/UI-WPF-4F46E5?style=flat-square" alt="WPF">
-  <img src="https://img.shields.io/badge/版本-v1.0.80-111827?style=flat-square" alt="版本 v1.0.80">
+  <img src="https://img.shields.io/badge/版本-v1.0.81-111827?style=flat-square" alt="版本 v1.0.81">
   <img src="https://img.shields.io/badge/大小-约%2085%20MB-6B7280?style=flat-square" alt="大小约 85 MB">
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="License: MIT">
 </p>
@@ -38,6 +38,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 - **绿色单文件**：只有一个 `TokenLens.exe`，双击即可运行；不需要安装 .NET 运行时，也不写注册表。
 - **覆盖完整链路**：从对话体验、快速摸底、负载压测、配额边界，到模型服务能力评估与 Claude / Anthropic 中转掺水检测。
 - **只给数据，不编评分**：报告只呈现实测指标、风险与建议，不设综合评分，也不判定通过 / 不通过。
+- **中英双语**：界面与所有导出报告支持简体中文 / English；首次启动跟随系统语言（系统不是中文时默认 English），可在顶栏地球菜单随时切换。
 
 ### 功能
 
@@ -65,7 +66,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 ### 快速开始
 
-1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.80.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
+1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.81.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
@@ -79,6 +80,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 - 支持内网 / VPN 线路自动识别与直连 / 代理选择；连接历史可保留多个 Base URL 与 API Key。
 - 默认关闭推理测真实返回；关不掉思考的模型会标明，并按最低档运行。
 - 界面外观默认跟随 Windows 浅色 / 深色设置，也可手动切换。
+- 界面与导出报告语言默认跟随系统：系统语言为中文时使用简体中文，其他语言默认 English；顶栏可切换「跟随系统 / 简体中文 / English」。
 
 #### 报告与口径
 
@@ -134,6 +136,7 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 - **Portable single file**: just one `TokenLens.exe`. Double-click to run — no .NET runtime installation, no registry writes.
 - **End-to-end coverage**: chat and multimodal tests, quick multi-model probing, load testing, quota boundary probing, service capability assessment, and Claude/Anthropic reseller authenticity checks.
 - **Data, not scores**: reports present measured metrics, risks and recommendations only — no composite scores, no pass/fail verdicts.
+- **Bilingual UI and reports**: the interface and all exported reports support Simplified Chinese and English; the app follows the Windows display language on first launch (English by default for non-Chinese systems) and can be switched anytime from the globe menu in the top bar.
 
 ### Features
 
@@ -161,7 +164,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 ### Quick start
 
-1. Download `TokenLens-v1.0.80.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
+1. Download `TokenLens-v1.0.81.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
@@ -175,6 +178,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 - Automatic intranet / VPN route detection with direct or proxy selection; connection history keeps multiple Base URLs and API keys.
 - Reasoning is disabled by default to measure the real response; models that cannot disable thinking are flagged and run at their lowest level.
 - UI follows the Windows light / dark setting by default, with manual override.
+- UI and exported report language follows the system by default: Simplified Chinese for Chinese systems, English otherwise. Switch between Follow system / 简体中文 / English from the top bar.
 
 #### Reports & methodology
 

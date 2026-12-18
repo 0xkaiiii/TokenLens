@@ -29,6 +29,49 @@ public partial class MainWindow
     private string _quotaModel = "";
     private string _quotaProtocol = "";
     private bool _quotaScenarioApplying;
+    private Func<string>? _quotaStatusProvider;
+    private Func<string>? _quotaSummaryProvider;
+
+    private static string QuotaScenarioName(int scenarioIndex) => scenarioIndex switch
+    {
+        0 => Loc.T("轻量客服", "Lightweight Support"),
+        1 => Loc.T("知识库问答", "Knowledge Base Q&A"),
+        2 => Loc.T("长文写作", "Long-form Writing"),
+        3 => Loc.T("编码/Agent", "Coding / Agent"),
+        4 => Loc.T("全量边界", "Full Boundary"),
+        _ => Loc.T("自定义", "Custom"),
+    };
+
+    private static string QuotaReportBaseName(DateTime time, string extension)
+        => $"{Loc.T("配额与限流画像", "Quota_Rate_Limit_Profile")}_{time:yyyyMMdd_HHmmss}.{extension}";
+
+    private void SetQuotaStatus(Func<string> provider)
+    {
+        _quotaStatusProvider = provider;
+        QuotaStatusText.Text = provider();
+    }
+
+    private void SetQuotaStatus(string zh, string en) =>
+        SetQuotaStatus(() => Loc.T(zh, en));
+
+    private void SetQuotaSummary(Func<string>? provider)
+    {
+        _quotaSummaryProvider = provider;
+        if (provider is not null) QuotaSummaryText.Text = provider();
+    }
+
+    /// <summary>语言切换后刷新代码设置的文案，保留输入、选择与探测结果。</summary>
+    private void RefreshQuotaLanguage()
+    {
+        if (QuotaStatusText is null || QuotaSummaryText is null || QuotaGrid is null) return;
+        BuildQuotaGrid();
+        if (_quotaStatusProvider is not null)
+            QuotaStatusText.Text = _quotaStatusProvider();
+        if (_quotaSummaryProvider is not null)
+            QuotaSummaryText.Text = _quotaSummaryProvider();
+        if (_quotaOutcome is not null && QuotaGrid.ItemsSource is not null)
+            QuotaGrid.ItemsSource = BuildQuotaRows(_quotaOutcome);
+    }
 
     /// <summary>场景 → 维度映射：0 轻量客服、1 知识库问答、2 长文写作、3 编码/Agent、4 全量边界、5 自定义。</summary>
     private void ApplyQuotaScenario(int scenarioIndex)
@@ -118,33 +161,37 @@ public partial class MainWindow
             if (!string.IsNullOrWhiteSpace(content)) return content;
             if (!string.IsNullOrWhiteSpace(item.Tag?.ToString())) return item.Tag.ToString()!;
         }
-        return QuotaScenarioBox?.SelectedIndex switch
-        {
-            0 => "轻量客服",
-            1 => "知识库问答",
-            2 => "长文写作",
-            3 => "编码/Agent",
-            4 => "全量边界",
-            5 => "自定义",
-            _ => "自定义",
-        };
+        var index = QuotaScenarioBox?.SelectedIndex ?? -1;
+        return QuotaScenarioName(index is >= 0 and <= 5 ? index : 5);
     }
+
+    private static IReadOnlyList<(string Header, string Prop, double Width, string Tip)> QuotaColumns() => new[]
+    {
+        (Loc.T("维度", "Dimension"), "维度", 150.0, ""),
+        (Loc.T("最后成功", "Last Success"), "最后成功", 120.0,
+            Loc.T("未触发限流的最高档，单位见维度",
+                "Highest level without throttling; see Dimension for units")),
+        (Loc.T("首个 429", "First 429"), "首个429", 110.0,
+            Loc.T("第一次触发限流的档位", "Level where throttling first occurred")),
+        (Loc.T("429", "Rate-limit Count"), "限流次数", 70.0,
+            Loc.T("本次探测中收到的 429 次数", "Number of HTTP 429 responses received in this probe")),
+        (Loc.T("超时", "Timeout"), "超时", 65.0,
+            Loc.T("被客户端判为超时的请求数", "Number of requests timed out by the client")),
+        (Loc.T("行为", "Behavior"), "行为", 110.0,
+            Loc.T("硬拒绝 / 排队 / 超时", "Hard reject / queue / timeout")),
+        (Loc.T("建议安全值", "Suggested Safe Value"), "建议安全值", 120.0,
+            Loc.T("最后成功值 × 0.7", "Last Success value × 0.7")),
+        (Loc.T("单流 tok/s", "Single-stream tok/s"), "单流TPS", 100.0,
+            Loc.T("每一路请求平均每秒生成多少 token",
+                "Average generated tokens per second per stream")),
+        (Loc.T("备注", "Notes"), "备注", 320.0,
+            Loc.T("探测说明与 Retry-After", "Probe notes and Retry-After")),
+    };
 
     private void BuildQuotaGrid()
     {
         QuotaGrid.Columns.Clear();
-        foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
-        {
-            ("维度", "维度", 150, ""),
-            ("最后成功", "最后成功", 120, "未触发限流的最高档，单位见维度"),
-            ("首个 429", "首个429", 110, "第一次触发限流的档位"),
-            ("429", "限流次数", 70, "本次探测中收到的 429 次数"),
-            ("超时", "超时", 65, "被客户端判为超时的请求数"),
-            ("行为", "行为", 110, "硬拒绝 / 排队 / 超时"),
-            ("建议安全值", "建议安全值", 120, "最后成功值 × 0.7"),
-            ("单流 tok/s", "单流TPS", 100, "每一路请求平均每秒生成多少 token"),
-            ("备注", "备注", 320, "探测说明与 Retry-After"),
-        })
+        foreach (var (header, prop, width, tip) in QuotaColumns())
         {
             QuotaGrid.Columns.Add(new DataGridTextColumn
             {
@@ -155,6 +202,38 @@ public partial class MainWindow
             });
         }
     }
+
+    private static string FormatQuotaSummary(QuotaOutcome outcome)
+    {
+        var env = outcome.SafeEnvelope;
+        return Loc.F("完成 {0} 个请求，用时 {1:F0}s。", "Completed {0} requests in {1:F0}s.",
+                   outcome.TotalRequests, (outcome.FinishedAt - outcome.StartedAt).TotalSeconds) +
+               Loc.T("建议安全包线：", "Suggested safe envelope: ") +
+               Loc.F("RPM {0} · TPM {1} · ITPM {2} · OTPM {3} · 并发 {4}。",
+                   "RPM {0} · TPM {1} · ITPM {2} · OTPM {3} · Concurrency {4}.",
+                   FormatQuotaValue(env.RecommendedRpm, ""),
+                   FormatQuotaValue(env.RecommendedTpm, ""),
+                   FormatQuotaValue(env.RecommendedInputTpm, ""),
+                   FormatQuotaValue(env.RecommendedOutputTpm, ""),
+                   FormatQuotaValue(env.RecommendedConcurrency, "")) +
+               (outcome.Cancelled ? Loc.T("（已手动停止）", " (stopped manually)") : "");
+    }
+
+    private static List<QuotaRow> BuildQuotaRows(QuotaOutcome outcome)
+        => outcome.Results.Select(r => new QuotaRow
+        {
+            维度 = r.Name,
+            最后成功 = FormatQuotaValue(r.LastSuccessValue, r.Unit),
+            首个429 = FormatQuotaValue(r.First429Value, r.Unit),
+            限流次数 = r.Count429.ToString(),
+            超时 = r.CountTimeout.ToString(),
+            行为 = r.BehaviorName,
+            建议安全值 = FormatQuotaValue(r.SuggestedSafeValue, r.Unit),
+            单流TPS = r.AvgStreamTps is double tps ? tps.ToString("F1") : "—",
+            备注 = string.IsNullOrWhiteSpace(r.RetryAfter)
+                ? r.Note
+                : Loc.F("{0}；Retry-After {1}", "{0}; Retry-After {1}", r.Note, r.RetryAfter),
+        }).ToList();
 
     private async void QuotaStart_Click(object sender, RoutedEventArgs e)
     {
@@ -170,12 +249,14 @@ public partial class MainWindow
         }
         if (string.IsNullOrWhiteSpace(model))
         {
-            MessageBox.Show(this, "请先拉取并选择模型", "参数错误");
+            MessageBox.Show(this, Loc.T("请先拉取并选择模型", "Please fetch and select a model first"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
         if (string.IsNullOrWhiteSpace(Gateway))
         {
-            MessageBox.Show(this, "请填写 Base URL", "参数错误");
+            MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter the Base URL"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
@@ -188,7 +269,8 @@ public partial class MainWindow
         if (QuotaBurstCheck.IsChecked == true) dimensions |= QuotaDimension.Burst;
         if (dimensions == QuotaDimension.None)
         {
-            MessageBox.Show(this, "请至少选择一个探测维度", "参数错误");
+            MessageBox.Show(this, Loc.T("请至少选择一个探测维度", "Select at least one dimension to probe"),
+                Loc.T("参数错误", "Invalid Parameters"));
             return;
         }
 
@@ -206,10 +288,10 @@ public partial class MainWindow
         var estimate = dimCount * options.MaxRequestsPerProbe;
         var scenarioName = CurrentQuotaScenarioName();
         var ok = MessageBox.Show(this,
-            $"场景：{scenarioName}\n" +
-            $"将对 {model} 探测 {dimCount} 个维度，预计最多发出约 {estimate} 个请求。\n" +
-            "探测会主动制造 429，可能触发上游风控或产生费用；是否继续？",
-            "确认配额探测", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            Loc.F("场景：{0}\n将对 {1} 探测 {2} 个维度，预计最多发出约 {3} 个请求。\n探测会主动制造 429，可能触发上游风控或产生费用；是否继续？",
+                "Scenario: {0}\nProbing {2} dimensions on {1}; up to about {3} requests may be sent.\nThis probe deliberately causes 429 responses and may trigger upstream risk controls or incur costs. Continue?",
+                scenarioName, model, dimCount, estimate),
+            Loc.T("确认配额探测", "Confirm Quota Probe"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
         if (!ok) return;
 
         _quotaCts = new CancellationTokenSource();
@@ -225,8 +307,9 @@ public partial class MainWindow
         QuotaEmptyState.Visibility = Visibility.Visible;
         QuotaProgressBar.IsIndeterminate = true;
         QuotaProgressBar.Value = 0;
-        QuotaStatusText.Text = "正在预检端点…";
-        QuotaSummaryText.Text = "探测中，请勿关闭程序。";
+        SetQuotaStatus("正在预检端点…", "Pre-checking endpoint…");
+        SetQuotaSummary(() => Loc.T("探测中，请勿关闭程序。",
+            "Probing in progress. Do not close the application."));
 
         var progress = new Progress<QuotaProgress>(p =>
         {
@@ -235,8 +318,11 @@ public partial class MainWindow
                 : 0;
             QuotaProgressBar.IsIndeterminate = false;
             QuotaProgressBar.Value = Math.Clamp(fraction * 100, 0, 100);
-            QuotaStatusText.Text = $"{QuotaService.DimensionName(p.Dimension)}（{p.DimensionIndex}/{p.DimensionCount}）· " +
-                                   $"{p.Phase} {p.Done}/{p.Total}";
+            var current = p;
+            SetQuotaStatus(() => Loc.F("{0}（{1}/{2}）· {3} {4}/{5}",
+                "{0} ({1}/{2}) · {3} {4}/{5}",
+                QuotaService.DimensionName(current.Dimension), current.DimensionIndex,
+                current.DimensionCount, current.Phase, current.Done, current.Total));
         });
 
         try
@@ -246,54 +332,40 @@ public partial class MainWindow
             _quotaOutcome = outcome;
             if (outcome.Error is { Length: > 0 } error)
             {
-                QuotaStatusText.Text = "探测中止";
-                QuotaSummaryText.Text = error;
+                SetQuotaStatus("探测中止", "Probe aborted");
+                SetQuotaSummary(() => error);
                 return;
             }
 
             QuotaEmptyState.Visibility = outcome.Results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            QuotaGrid.ItemsSource = outcome.Results.Select(r => new QuotaRow
-            {
-                维度 = r.Name,
-                最后成功 = FormatQuotaValue(r.LastSuccessValue, r.Unit),
-                首个429 = FormatQuotaValue(r.First429Value, r.Unit),
-                限流次数 = r.Count429.ToString(),
-                超时 = r.CountTimeout.ToString(),
-                行为 = r.BehaviorName,
-                建议安全值 = FormatQuotaValue(r.SuggestedSafeValue, r.Unit),
-                单流TPS = r.AvgStreamTps is double tps ? tps.ToString("F1") : "—",
-                备注 = string.IsNullOrWhiteSpace(r.RetryAfter) ? r.Note : $"{r.Note}；Retry-After {r.RetryAfter}",
-            }).ToList();
+            QuotaGrid.ItemsSource = BuildQuotaRows(outcome);
 
-            var env = outcome.SafeEnvelope;
-            QuotaSummaryText.Text =
-                $"完成 {outcome.TotalRequests} 个请求，用时 {(outcome.FinishedAt - outcome.StartedAt).TotalSeconds:F0}s。" +
-                $"建议安全包线：RPM {FormatQuotaValue(env.RecommendedRpm, "")} · " +
-                $"TPM {FormatQuotaValue(env.RecommendedTpm, "")} · " +
-                $"ITPM {FormatQuotaValue(env.RecommendedInputTpm, "")} · " +
-                $"OTPM {FormatQuotaValue(env.RecommendedOutputTpm, "")} · " +
-                $"并发 {FormatQuotaValue(env.RecommendedConcurrency, "")}。" +
-                (outcome.Cancelled ? "（已手动停止）" : "");
-            QuotaStatusText.Text = outcome.Cancelled ? "已停止" : "探测完成";
+            SetQuotaSummary(() => FormatQuotaSummary(outcome));
+            SetQuotaStatus(() => outcome.Cancelled
+                ? Loc.T("已停止", "Stopped")
+                : Loc.T("探测完成", "Probe complete"));
             QuotaHtmlButton.IsEnabled = QuotaPdfButton.IsEnabled = QuotaMdButton.IsEnabled = true;
 
             var historySummary = outcome.Results.Count == 0
-                ? "本次未返回维度结果"
-                : $"{scenarioName} · 维度 {outcome.Results.Count} 项 · " + string.Join(" · ",
-                    outcome.Results.Take(3).Select(r => $"{r.Name} 首个429 {FormatQuotaValue(r.First429Value, r.Unit)}"));
-            SaveHistoryEntry("配额边界", model, model, _quotaBaseUrl, _quotaProtocol,
-                outcome.Cancelled ? "已停止" : "成功", historySummary,
+                ? Loc.T("本次未返回维度结果", "No dimension results returned")
+                : Loc.F("{0} · 维度 {1} 项 · ", "{0} · {1} dimensions · ", scenarioName, outcome.Results.Count) +
+                  string.Join(" · ", outcome.Results.Take(3).Select(r =>
+                      Loc.F("{0} 首个429 {1}", "{0} first 429 {1}",
+                          r.Name, FormatQuotaValue(r.First429Value, r.Unit))));
+            SaveHistoryEntry(Loc.T("配额边界", "Quota Limits"), model, model, _quotaBaseUrl, _quotaProtocol,
+                outcome.Cancelled ? Loc.T("已停止", "Stopped") : Loc.T("成功", "Success"), historySummary,
                 QuotaReport.Html(outcome, _quotaBaseUrl, _quotaModel, _quotaProtocol, _quotaTime), outcome);
         }
         catch (OperationCanceledException)
         {
-            QuotaStatusText.Text = "已停止";
-            QuotaSummaryText.Text = "已手动停止；已完成部分不生成报告。";
+            SetQuotaStatus("已停止", "Stopped");
+            SetQuotaSummary(() => Loc.T("已手动停止；已完成部分不生成报告。",
+                "Stopped manually; partial results are not saved to a report."));
         }
         catch (Exception ex)
         {
-            QuotaStatusText.Text = "探测失败";
-            QuotaSummaryText.Text = ex.Message;
+            SetQuotaStatus("探测失败", "Probe failed");
+            SetQuotaSummary(() => ex.Message);
         }
         finally
         {
@@ -308,18 +380,19 @@ public partial class MainWindow
     private void QuotaStop_Click(object sender, RoutedEventArgs e)
     {
         _quotaCts?.Cancel();
-        QuotaStatusText.Text = "正在停止…";
+        SetQuotaStatus("正在停止…", "Stopping…");
     }
 
     private void QuotaExportHtml_Click(object sender, RoutedEventArgs e)
     {
         if (_quotaOutcome is null) return;
-        var path = Save(this, "导出配额报告", "HTML 文件|*.html|所有文件|*.*",
-            $"配额与限流画像_{_quotaTime:yyyyMMdd_HHmmss}.html");
+        var path = Save(this, Loc.T("导出配额报告", "Export Quota Report"),
+            Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"),
+            QuotaReportBaseName(_quotaTime, "html"));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, QuotaReport.Html(_quotaOutcome, _quotaBaseUrl, _quotaModel, _quotaProtocol, _quotaTime),
             Encoding.UTF8);
-        QuotaStatusText.Text = $"HTML 已保存：{path}";
+        SetQuotaStatus(() => Loc.F("HTML 已保存：{0}", "HTML saved: {0}", path));
     }
 
     private async void QuotaExportPdf_Click(object sender, RoutedEventArgs e)
@@ -330,7 +403,8 @@ public partial class MainWindow
         {
             await PdfExporter.ExportAsync(this,
                 QuotaReport.Html(_quotaOutcome, _quotaBaseUrl, _quotaModel, _quotaProtocol, _quotaTime),
-                $"配额与限流画像_{_quotaTime:yyyyMMdd_HHmmss}.pdf", msg => QuotaStatusText.Text = msg);
+                QuotaReportBaseName(_quotaTime, "pdf"),
+                msg => SetQuotaStatus(() => msg));
         }
         finally
         {
@@ -341,12 +415,13 @@ public partial class MainWindow
     private void QuotaExportMd_Click(object sender, RoutedEventArgs e)
     {
         if (_quotaOutcome is null) return;
-        var path = Save(this, "导出配额报告", "Markdown 文件|*.md|所有文件|*.*",
-            $"配额与限流画像_{_quotaTime:yyyyMMdd_HHmmss}.md");
+        var path = Save(this, Loc.T("导出配额报告", "Export Quota Report"),
+            Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"),
+            QuotaReportBaseName(_quotaTime, "md"));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, QuotaReport.Markdown(_quotaOutcome, _quotaBaseUrl, _quotaModel, _quotaProtocol, _quotaTime),
             Encoding.UTF8);
-        QuotaStatusText.Text = $"Markdown 已保存：{path}";
+        SetQuotaStatus(() => Loc.F("Markdown 已保存：{0}", "Markdown saved: {0}", path));
     }
 
     private static int CountDimensions(QuotaDimension dimensions)

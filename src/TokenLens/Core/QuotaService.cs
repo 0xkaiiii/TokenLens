@@ -209,7 +209,7 @@ public static class QuotaService
                         StartedAt = started,
                         FinishedAt = DateTime.Now,
                         TotalRequests = session.TotalRequests,
-                        Error = $"预检失败（{kind}）：{ApiClient.Truncate(pre.Error, 200)}",
+                        Error = Loc.F("预检失败（{0}）：{1}", "Precheck failed ({0}): {1}", kind, ApiClient.Truncate(pre.Error, 200)),
                         SafeEnvelope = new QuotaSafeEnvelope { KnownRpm = options.KnownRpm, KnownTpm = options.KnownTpm },
                     };
                 }
@@ -264,28 +264,28 @@ public static class QuotaService
 
     public static string DimensionName(QuotaDimension dimension) => dimension switch
     {
-        QuotaDimension.Rpm => "RPM（请求/分钟）",
-        QuotaDimension.Tpm => "TPM（总 token/分钟）",
-        QuotaDimension.InputTpm => "输入 TPM",
-        QuotaDimension.OutputTpm => "输出 TPM",
-        QuotaDimension.Concurrency => "最大并发流",
-        QuotaDimension.Burst => "突发限流",
+        QuotaDimension.Rpm => Loc.T("RPM（请求/分钟）", "RPM (requests/min)"),
+        QuotaDimension.Tpm => Loc.T("TPM（总 token/分钟）", "TPM (total tokens/min)"),
+        QuotaDimension.InputTpm => Loc.T("输入 TPM", "Input TPM"),
+        QuotaDimension.OutputTpm => Loc.T("输出 TPM", "Output TPM"),
+        QuotaDimension.Concurrency => Loc.T("最大并发流", "Max Concurrent Streams"),
+        QuotaDimension.Burst => Loc.T("突发限流", "Burst Limit"),
         _ => dimension.ToString(),
     };
 
     public static string DimensionUnit(QuotaDimension dimension) => dimension switch
     {
-        QuotaDimension.Concurrency => "路",
+        QuotaDimension.Concurrency => Loc.T("路", "streams"),
         QuotaDimension.Rpm => "RPM",
         _ => "TPM",
     };
 
     public static string BehaviorName(QuotaThrottleBehavior behavior) => behavior switch
     {
-        QuotaThrottleBehavior.HardReject => "硬拒绝（快速 429）",
-        QuotaThrottleBehavior.Queue => "排队（延迟后 429）",
-        QuotaThrottleBehavior.Timeout => "超时",
-        _ => "未触发限流",
+        QuotaThrottleBehavior.HardReject => Loc.T("硬拒绝（快速 429）", "Hard reject (fast 429)"),
+        QuotaThrottleBehavior.Queue => Loc.T("排队（延迟后 429）", "Queueing (delayed 429)"),
+        QuotaThrottleBehavior.Timeout => Loc.T("超时", "Timeout"),
+        _ => Loc.T("未触发限流", "No rate limit triggered"),
     };
 
     // ------------------------------------------------------------------ 探测会话
@@ -350,10 +350,13 @@ public static class QuotaService
                 90, _options.RampHoldSeconds, ct).ConfigureAwait(false);
             var peakTpm = result.Stages.Where(s => !s.Tripped).Select(s => s.PeakTpm).DefaultIfEmpty(0).Max();
             var note = result.First429Value is null
-                ? "快速爬升期间未触发 429。"
+                ? Loc.T("快速爬升期间未触发 429。", "No 429 triggered during the fast ramp.")
                 : ObservedTpm is > 0 && peakTpm < ObservedTpm * 0.8
-                    ? $"在约 {peakTpm:N0} TPM（低于稳态 TPM 上限 {ObservedTpm:N0}）即触发 429，疑似突发桶（burst）限流。"
-                    : "触发 429 时的 token 速率接近稳态 TPM 上限，更可能是持续速率限流而非突发桶。";
+                    ? Loc.F("在约 {0:N0} TPM（低于稳态 TPM 上限 {1:N0}）即触发 429，疑似突发桶（burst）限流。",
+                        "429 triggered at about {0:N0} TPM (below the steady-state TPM cap of {1:N0}), suggesting a burst bucket limit.",
+                        peakTpm, ObservedTpm)
+                    : Loc.T("触发 429 时的 token 速率接近稳态 TPM 上限，更可能是持续速率限流而非突发桶。",
+                        "The token rate at 429 is close to the steady-state TPM cap, more likely sustained rate limiting than a burst bucket.");
             return result with { Note = string.IsNullOrWhiteSpace(result.Note) ? note : result.Note + " " + note };
         }
 
@@ -377,7 +380,7 @@ public static class QuotaService
                 var count = Math.Clamp(Math.Min(perLevel, Math.Max(2, byHold)), 1, remaining);
 
                 _progress?.Report(new QuotaProgress(dimension, DimensionIndex, DimensionCount,
-                    $"{DimensionName(dimension)} · {rate:0.#} req/s", li + 1, levels.Count));
+                    Loc.F("{0} · {1:0.#} req/s", "{0} · {1:0.#} req/s", DimensionName(dimension), rate), li + 1, levels.Count));
 
                 var stage = await RunRateStageAsync(rate, count, prompt, maxTokens,
                     expectedIn, expectedOut, timeoutSec, ct).ConfigureAwait(false);
@@ -407,7 +410,7 @@ public static class QuotaService
                 if (Budget - used < n) break;
 
                 _progress?.Report(new QuotaProgress(QuotaDimension.Concurrency, DimensionIndex, DimensionCount,
-                    $"并发 {n} 路", i + 1, levels.Count));
+                    Loc.F("并发 {0} 路", "{0} concurrent streams", n), i + 1, levels.Count));
 
                 var stage = await RunConcurrencyStageAsync(n, prompt, maxTokens,
                     expectedIn, expectedOut, timeoutSec, ct).ConfigureAwait(false);
@@ -476,7 +479,7 @@ public static class QuotaService
             var stage = new StageRun
             {
                 Pressure = n,
-                Label = $"并发 {n} 路",
+                Label = Loc.F("并发 {0} 路", "{0} concurrent streams", n),
                 ExpectedIn = expectedIn,
                 ExpectedOut = expectedOut,
                 Issued = n,
@@ -524,8 +527,8 @@ public static class QuotaService
             var outcome = stage.Throttled > 0
                 ? $"429×{stage.Throttled}"
                 : stage.Timeouts > 0
-                    ? $"超时×{stage.Timeouts}"
-                    : $"{stage.Success}/{stage.Issued} 成功";
+                    ? Loc.F("超时×{0}", "Timeout×{0}", stage.Timeouts)
+                    : Loc.F("{0}/{1} 成功", "{0}/{1} ok", stage.Success, stage.Issued);
             var status = stage.Throttled > 0 ? 429 : stage.Timeouts > 0 ? 0 : 200;
             Timeline.Add(new QuotaTimelineEntry(Clock.Elapsed.TotalSeconds, dimension,
                 stage.Label, outcome, status, stage.AvgLatencyMs));
@@ -693,27 +696,49 @@ public static class QuotaService
     private static string BuildNote(QuotaDimension dimension, List<StageRun> stages,
         List<QuotaStageResult> summaries, double? lastSuccess, int tripIndex, int count429, int countTimeout)
     {
-        if (stages.Count == 0) return "未执行（请求预算不足或被取消）。";
+        if (stages.Count == 0)
+            return Loc.T("未执行（请求预算不足或被取消）。", "Not run (insufficient request budget or cancelled).");
 
         var sb = new StringBuilder();
-        sb.Append($"共 {stages.Count} 档，累计 429 {count429} 次");
-        if (countTimeout > 0) sb.Append($"，超时 {countTimeout} 次");
-        sb.Append('。');
+        if (Loc.IsEnglish)
+        {
+            sb.Append(Loc.F("{0} levels in total, {1} total 429", "{0} levels in total, {1} total 429", stages.Count, count429));
+            if (countTimeout > 0) sb.Append(Loc.F(", {0} timeout(s)", ", {0} timeout(s)", countTimeout));
+            sb.Append('.');
+            if (lastSuccess is null)
+                sb.Append(Loc.T("所有档位均未成功，无法给出安全值。", "No level succeeded; no safe value can be given."));
+            var enTokenDimension = dimension is QuotaDimension.Tpm or QuotaDimension.InputTpm or QuotaDimension.OutputTpm;
+            if (tripIndex >= 0 && enTokenDimension && !summaries[tripIndex].UsageReported)
+                sb.Append(Loc.T("服务端未返回 usage，token 指标按请求规模估算。", "The server did not return usage; token metrics are estimated from request size."));
+            var enErrors = stages.SelectMany(s => s.Results)
+                .Where(r => r.Error is not null)
+                .Select(r => ApiClient.ErrorKindDisplay(ApiClient.ClassifyError(r.Error)))
+                .Distinct()
+                .ToList();
+            if (enErrors.Count > 0)
+                sb.Append("Error types: ").Append(string.Join(", ", enErrors)).Append('.');
+        }
+        else
+        {
+            sb.Append($"共 {stages.Count} 档，累计 429 {count429} 次");
+            if (countTimeout > 0) sb.Append($"，超时 {countTimeout} 次");
+            sb.Append('。');
 
-        if (lastSuccess is null)
-            sb.Append("所有档位均未成功，无法给出安全值。");
+            if (lastSuccess is null)
+                sb.Append("所有档位均未成功，无法给出安全值。");
 
-        var tokenDimension = dimension is QuotaDimension.Tpm or QuotaDimension.InputTpm or QuotaDimension.OutputTpm;
-        if (tripIndex >= 0 && tokenDimension && !summaries[tripIndex].UsageReported)
-            sb.Append("服务端未返回 usage，token 指标按请求规模估算。");
+            var tokenDimension = dimension is QuotaDimension.Tpm or QuotaDimension.InputTpm or QuotaDimension.OutputTpm;
+            if (tripIndex >= 0 && tokenDimension && !summaries[tripIndex].UsageReported)
+                sb.Append("服务端未返回 usage，token 指标按请求规模估算。");
 
-        var errors = stages.SelectMany(s => s.Results)
-            .Where(r => r.Error is not null)
-            .Select(r => ApiClient.ClassifyError(r.Error))
-            .Distinct()
-            .ToList();
-        if (errors.Count > 0)
-            sb.Append("错误类型：").Append(string.Join("、", errors)).Append('。');
+            var errors = stages.SelectMany(s => s.Results)
+                .Where(r => r.Error is not null)
+                .Select(r => ApiClient.ErrorKindDisplay(ApiClient.ClassifyError(r.Error)))
+                .Distinct()
+                .ToList();
+            if (errors.Count > 0)
+                sb.Append("错误类型：").Append(string.Join("、", errors)).Append('。');
+        }
 
         return sb.ToString();
     }

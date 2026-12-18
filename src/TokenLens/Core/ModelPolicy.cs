@@ -43,6 +43,9 @@ public static class ModelPolicy
 
     public static string RuleNote(bool reasoning, int effective)
         => reasoning
-            ? $"本次按「推理开启」对比：输出上限提升到 {effective} tokens（避免思考占满预算），SLO 口径按推理模式标准。"
-            : "本次按「推理关闭」对比，SLO 口径按模型所在档位标准；若该模型无法关闭推理，输出预算按推理最小预算执行并另注明。";
+            ? Loc.F("本次按「推理开启」对比：输出上限提升到 {0} tokens（避免思考占满预算），SLO 口径按推理模式标准。",
+                "This run compares with reasoning on: the output limit is raised to {0} tokens (to keep reasoning from exhausting the budget), and the SLO follows the reasoning-mode standard.",
+                effective)
+            : Loc.T("本次按「推理关闭」对比，SLO 口径按模型所在档位标准；若该模型无法关闭推理，输出预算按推理最小预算执行并另注明。",
+                "This run compares with reasoning off, and the SLO follows the model tier standard; if the model cannot disable reasoning, the output budget follows the reasoning minimum budget and is noted separately.");
 }

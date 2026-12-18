@@ -25,11 +25,11 @@ public sealed class AuthCheckResult
 
     public string StatusText => Status switch
     {
-        AuthCheckStatus.Pass => "通过",
-        AuthCheckStatus.Warn => "警告",
-        AuthCheckStatus.Fail => "未通过",
-        AuthCheckStatus.Skip => "跳过",
-        _ => "出错",
+        AuthCheckStatus.Pass => Loc.T("通过", "Pass"),
+        AuthCheckStatus.Warn => Loc.T("警告", "Warning"),
+        AuthCheckStatus.Fail => Loc.T("未通过", "Fail"),
+        AuthCheckStatus.Skip => Loc.T("跳过", "Skipped"),
+        _ => Loc.T("出错", "Error"),
     };
 
     public string StatusGlyph => Status switch
@@ -78,7 +78,7 @@ public static class AuthenticityTest
         var isAnthropic = proto == "anthropic";
 
         // 一、响应格式与用量字段
-        progress?.Report("1/3 检查响应格式与用量字段…");
+        progress?.Report(Loc.T("1/3 检查响应格式与用量字段…", "1/3 Checking response format and usage fields…"));
         var format = await CheckFormatAsync(baseUrl, apiKey, model, proto, report, ct);
         report.Checks.Add(format);
 
@@ -86,30 +86,38 @@ public static class AuthenticityTest
         {
             report.Checks.Add(new AuthCheckResult
             {
-                Name = "二、提示缓存读写",
+                Name = Loc.T("二、提示缓存读写", "2. Prompt Cache Read/Write"),
                 Status = AuthCheckStatus.Skip,
-                Summary = "仅 Anthropic Messages 协议可做缓存字段验证",
-                Detail = "当前协议为 OpenAI 兼容。Claude 中转需把「协议」切换为 Anthropic 后重测；" +
-                         "OpenAI 系模型的缓存字段（cached_tokens）格式不同，不能作为掺水判据。",
+                Summary = Loc.T("仅 Anthropic Messages 协议可做缓存字段验证",
+                    "Cache field verification is only available for the Anthropic Messages protocol"),
+                Detail = Loc.T(
+                    "当前协议为 OpenAI 兼容。Claude 中转需把「协议」切换为 Anthropic 后重测；" +
+                    "OpenAI 系模型的缓存字段（cached_tokens）格式不同，不能作为掺水判据。",
+                    "The current protocol is OpenAI-compatible. To test a Claude relay, switch Protocol to " +
+                    "Anthropic and run the check again; OpenAI-style models use a different cache field " +
+                    "(cached_tokens), so it cannot serve as an authenticity criterion."),
             });
             report.Checks.Add(new AuthCheckResult
             {
-                Name = "三、思考签名校验",
+                Name = Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
                 Status = AuthCheckStatus.Skip,
-                Summary = "仅 Anthropic Messages 协议提供思考块签名",
-                Detail = "思考签名是 Anthropic 官方 API 特有的字段，其他协议没有等价物。",
+                Summary = Loc.T("仅 Anthropic Messages 协议提供思考块签名",
+                    "Thinking block signatures are only provided by the Anthropic Messages protocol"),
+                Detail = Loc.T("思考签名是 Anthropic 官方 API 特有的字段，其他协议没有等价物。",
+                    "The thinking signature is specific to the official Anthropic API; other protocols have no equivalent."),
             });
             report.ElapsedMs = sw.ElapsedMilliseconds;
             return report;
         }
 
         // 二、提示缓存：写入后能读回
-        progress?.Report("2/3 检查提示缓存读写（约 2 万 token，发两次）…");
+        progress?.Report(Loc.T("2/3 检查提示缓存读写（约 2 万 token，发两次）…",
+            "2/3 Checking prompt cache read/write (~20K tokens, two requests)…"));
         var cache = await CheckCacheAsync(baseUrl, apiKey, model, report, ct);
         report.Checks.Add(cache);
 
         // 三、思考签名：改一个字符应被 400 拒绝
-        progress?.Report("3/3 检查思考块签名校验…");
+        progress?.Report(Loc.T("3/3 检查思考块签名校验…", "3/3 Checking thinking block signature verification…"));
         var signature = await CheckSignatureAsync(baseUrl, apiKey, model, report, ct);
         report.Checks.Add(signature);
 
@@ -138,7 +146,7 @@ public static class AuthenticityTest
             };
         var response = await PostAsync(baseUrl, apiKey, proto, path, body.ToJsonString(), 120, ct);
         if (!response.Ok)
-            return Error("一、响应格式与用量字段", response);
+            return Error(Loc.T("一、响应格式与用量字段", "1. Response Format & Usage Fields"), response);
 
         try
         {
@@ -150,40 +158,51 @@ public static class AuthenticityTest
             var type = root.TryGetProperty("type", out var typeEl) ? typeEl.GetString() ?? "" : "";
             var usage = root.TryGetProperty("usage", out var usageEl) ? usageEl : default;
             var hasUsage = usage.ValueKind == JsonValueKind.Object;
-            var usageKeys = hasUsage ? string.Join(",", usage.EnumerateObject().Select(p => p.Name)) : "(无)";
+            var usageKeys = hasUsage
+                ? string.Join(",", usage.EnumerateObject().Select(p => p.Name))
+                : Loc.T("(无)", "(none)");
 
             var problems = new List<string>();
             if (proto == "anthropic")
             {
-                if (type != "message") problems.Add($"type={type}（官方应为 message）");
-                if (!id.StartsWith("msg_", StringComparison.Ordinal)) problems.Add($"id 不以 msg_ 开头");
+                if (type != "message")
+                    problems.Add(Loc.F("type={0}（官方应为 message）", "type={0} (expected message)", type));
+                if (!id.StartsWith("msg_", StringComparison.Ordinal))
+                    problems.Add(Loc.T("id 不以 msg_ 开头", "id does not start with msg_"));
                 if (!hasUsage || !usage.TryGetProperty("input_tokens", out _)
                     || !usage.TryGetProperty("output_tokens", out _))
-                    problems.Add("usage 缺少 input_tokens / output_tokens");
+                    problems.Add(Loc.T("usage 缺少 input_tokens / output_tokens", "usage is missing input_tokens / output_tokens"));
             }
             else
             {
                 var obj = root.TryGetProperty("object", out var objEl) ? objEl.GetString() ?? "" : "";
-                if (obj != "chat.completion") problems.Add($"object={obj}（官方应为 chat.completion）");
+                if (obj != "chat.completion")
+                    problems.Add(Loc.F("object={0}（官方应为 chat.completion）", "object={0} (expected chat.completion)", obj));
                 if (hasUsage
                     && (!usage.TryGetProperty("prompt_tokens", out _) || !usage.TryGetProperty("completion_tokens", out _)))
-                    problems.Add("usage 缺少 prompt_tokens / completion_tokens");
+                    problems.Add(Loc.T("usage 缺少 prompt_tokens / completion_tokens", "usage is missing prompt_tokens / completion_tokens"));
             }
 
             var modelMismatch = returnedModel.Length > 0
                                 && !returnedModel.Equals(model, StringComparison.OrdinalIgnoreCase);
-            var detail = $"请求模型：{model}\n返回模型：{(returnedModel.Length > 0 ? returnedModel : "(未返回)")}\n" +
-                         $"响应 id：{(id.Length > 0 ? id : "(无)")}\nusage 字段：{usageKeys}" +
-                         (modelMismatch
-                             ? "\n注意：返回模型与请求不一致。官方安全回退也会出现，但需要结合账单与档位判断。"
-                             : "");
+            var detail = Loc.F(
+                "请求模型：{0}\n返回模型：{1}\n响应 id：{2}\nusage 字段：{3}",
+                "Requested model: {0}\nReturned model: {1}\nResponse id: {2}\nusage fields: {3}",
+                model,
+                returnedModel.Length > 0 ? returnedModel : Loc.T("(未返回)", "(none returned)"),
+                id.Length > 0 ? id : Loc.T("(无)", "(none)"),
+                usageKeys) +
+                (modelMismatch
+                    ? Loc.T("\n注意：返回模型与请求不一致。官方安全回退也会出现，但需要结合账单与档位判断。",
+                        "\nNote: the returned model does not match the requested model. Official safety fallback can also cause this; confirm against billing and tier.")
+                    : "");
             return new AuthCheckResult
             {
-                Name = "一、响应格式与用量字段",
+                Name = Loc.T("一、响应格式与用量字段", "1. Response Format & Usage Fields"),
                 Status = problems.Count == 0 ? AuthCheckStatus.Pass : AuthCheckStatus.Fail,
                 Summary = problems.Count == 0
-                    ? "响应结构符合官方 Messages 接口"
-                    : "响应结构不符合官方接口",
+                    ? Loc.T("响应结构符合官方 Messages 接口", "Response structure matches the official Messages API")
+                    : Loc.T("响应结构不符合官方接口", "Response structure does not match the official API"),
                 Detail = string.Join("\n", problems.Concat(new[] { detail })),
                 Raw = Truncate(response.Body, 1500),
             };
@@ -192,9 +211,9 @@ public static class AuthenticityTest
         {
             return new AuthCheckResult
             {
-                Name = "一、响应格式与用量字段",
+                Name = Loc.T("一、响应格式与用量字段", "1. Response Format & Usage Fields"),
                 Status = AuthCheckStatus.Fail,
-                Summary = "响应不是合法 JSON",
+                Summary = Loc.T("响应不是合法 JSON", "Response is not valid JSON"),
                 Detail = Truncate(response.Body, 800),
                 Raw = Truncate(response.Body, 1500),
             };
@@ -221,7 +240,7 @@ public static class AuthenticityTest
         };
 
         var first = await PostAsync(baseUrl, apiKey, "anthropic", "/v1/messages", Body().ToJsonString(), 180, ct);
-        if (!first.Ok) return Error("二、提示缓存读写", first);
+        if (!first.Ok) return Error(Loc.T("二、提示缓存读写", "2. Prompt Cache Read/Write"), first);
         long creation1 = 0, read1 = 0;
         try
         {
@@ -236,7 +255,7 @@ public static class AuthenticityTest
 
         await Task.Delay(400, ct);
         var second = await PostAsync(baseUrl, apiKey, "anthropic", "/v1/messages", Body().ToJsonString(), 180, ct);
-        if (!second.Ok) return Error("二、提示缓存读写", second);
+        if (!second.Ok) return Error(Loc.T("二、提示缓存读写", "2. Prompt Cache Read/Write"), second);
         long creation2 = 0, read2 = 0, input2 = 0;
         try
         {
@@ -250,15 +269,18 @@ public static class AuthenticityTest
         }
         catch (JsonException) { }
 
-        var detail = $"第一次：cache_creation={creation1}, cache_read={read1}\n" +
-                     $"第二次：cache_creation={creation2}, cache_read={read2}, input_tokens={input2}";
+        var detail = Loc.F(
+            "第一次：cache_creation={0}, cache_read={1}\n第二次：cache_creation={2}, cache_read={3}, input_tokens={4}",
+            "First call: cache_creation={0}, cache_read={1}\nSecond call: cache_creation={2}, cache_read={3}, input_tokens={4}",
+            creation1, read1, creation2, read2, input2);
         if (creation1 == 0 && read1 == 0 && read2 == 0)
         {
             return new AuthCheckResult
             {
-                Name = "二、提示缓存读写",
+                Name = Loc.T("二、提示缓存读写", "2. Prompt Cache Read/Write"),
                 Status = AuthCheckStatus.Fail,
-                Summary = "两次都没有缓存字段：上游不支持 Anthropic 缓存，或用量由中转自算",
+                Summary = Loc.T("两次都没有缓存字段：上游不支持 Anthropic 缓存，或用量由中转自算",
+                    "No cache fields in either call: upstream does not support Anthropic caching, or usage is calculated by the relay"),
                 Detail = detail,
                 Raw = Truncate(first.Body + "\n---\n" + second.Body, 2000),
             };
@@ -267,9 +289,10 @@ public static class AuthenticityTest
         {
             return new AuthCheckResult
             {
-                Name = "二、提示缓存读写",
+                Name = Loc.T("二、提示缓存读写", "2. Prompt Cache Read/Write"),
                 Status = AuthCheckStatus.Fail,
-                Summary = "缓存写入了却读不回：请求可能落到不同账号",
+                Summary = Loc.T("缓存写入了却读不回：请求可能落到不同账号",
+                    "Cache was written but could not be read back: requests may be hitting different accounts"),
                 Detail = detail,
                 Raw = Truncate(second.Body, 1500),
             };
@@ -278,11 +301,12 @@ public static class AuthenticityTest
                     && Math.Abs(read2 - creation1) <= Math.Max(64, creation1 * 0.25);
         return new AuthCheckResult
         {
-            Name = "二、提示缓存读写",
+            Name = Loc.T("二、提示缓存读写", "2. Prompt Cache Read/Write"),
             Status = close ? AuthCheckStatus.Pass : AuthCheckStatus.Warn,
             Summary = close
-                ? "缓存可写入、可读回，字段量级一致"
-                : "缓存字段存在，但读回量与写入量差距较大",
+                ? Loc.T("缓存可写入、可读回，字段量级一致", "Cache can be written and read back, and token counts are consistent")
+                : Loc.T("缓存字段存在，但读回量与写入量差距较大",
+                    "Cache fields are present, but the read-back count differs significantly from the written count"),
             Detail = detail,
             Raw = Truncate(second.Body, 1500),
         };
@@ -315,7 +339,8 @@ public static class AuthenticityTest
         };
         var first = await PostAsync(baseUrl, apiKey, "anthropic", "/v1/messages",
             firstBody.ToJsonString(), 180, ct);
-        if (!first.Ok) return Error("三、思考签名校验", first);
+        if (!first.Ok)
+            return Error(Loc.T("三、思考签名校验", "3. Thinking Signature Verification"), first);
 
         JsonArray content;
         string? signature = null, toolUseId = null;
@@ -324,7 +349,8 @@ public static class AuthenticityTest
             using var doc = JsonDocument.Parse(first.Body);
             if (!doc.RootElement.TryGetProperty("content", out var contentEl)
                 || contentEl.ValueKind != JsonValueKind.Array)
-                return Skip("三、思考签名校验", "响应中没有 content 数组");
+                return Skip(Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
+                    Loc.T("响应中没有 content 数组", "Response does not contain a content array"));
             content = (JsonArray)JsonNode.Parse(contentEl.GetRawText())!;
             foreach (var block in content)
             {
@@ -337,18 +363,24 @@ public static class AuthenticityTest
         }
         catch (Exception ex)
         {
-            return Skip("三、思考签名校验", "无法解析响应：" + ex.Message);
+            return Skip(Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
+                Loc.F("无法解析响应：{0}", "Failed to parse response: {0}", ex.Message));
         }
 
         if (signature is null || toolUseId is null)
         {
             return new AuthCheckResult
             {
-                Name = "三、思考签名校验",
+                Name = Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
                 Status = AuthCheckStatus.Skip,
-                Summary = "没有拿到带签名的思考块与工具调用",
-                Detail = "可能原因：模型不支持扩展思考、上游隐藏思考内容，或转换层丢弃了 thinking/tool_use 块。\n" +
-                         "没有签名就无法验证上游是否校验它。",
+                Summary = Loc.T("没有拿到带签名的思考块与工具调用",
+                    "No signed thinking block or tool call was returned"),
+                Detail = Loc.T(
+                    "可能原因：模型不支持扩展思考、上游隐藏思考内容，或转换层丢弃了 thinking/tool_use 块。\n" +
+                    "没有签名就无法验证上游是否校验它。",
+                    "Possible causes: the model does not support extended thinking, upstream hides thinking " +
+                    "content, or the conversion layer drops thinking/tool_use blocks.\n" +
+                    "Without a signature, we cannot verify whether upstream validates it."),
                 Raw = Truncate(first.Body, 2000),
             };
         }
@@ -395,15 +427,18 @@ public static class AuthenticityTest
         var tampered = await PostAsync(baseUrl, apiKey, "anthropic", "/v1/messages",
             Round2(tamperedContent).ToJsonString(), 120, ct);
 
-        var detail = $"原样回传：HTTP {original.Status}\n篡改签名：HTTP {tampered.Status}\n" +
-                     $"篡改后响应：{Truncate(tampered.Body, 500)}";
+        var detail = Loc.F(
+            "原样回传：HTTP {0}\n篡改签名：HTTP {1}\n篡改后响应：{2}",
+            "Replayed as-is: HTTP {0}\nTampered signature: HTTP {1}\nResponse after tampering: {2}",
+            original.Status, tampered.Status, Truncate(tampered.Body, 500));
         if (original.Ok && tampered.Status == 400)
         {
             return new AuthCheckResult
             {
-                Name = "三、思考签名校验",
+                Name = Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
                 Status = AuthCheckStatus.Pass,
-                Summary = "原样通过、篡改签名被 400 拒绝：上游在按 Anthropic 规则校验签名",
+                Summary = Loc.T("原样通过、篡改签名被 400 拒绝：上游在按 Anthropic 规则校验签名",
+                    "Replay succeeded and tampered signature was rejected with 400: upstream validates signatures per Anthropic rules"),
                 Detail = detail,
                 Raw = Truncate(tampered.Body, 1200),
             };
@@ -412,9 +447,10 @@ public static class AuthenticityTest
         {
             return new AuthCheckResult
             {
-                Name = "三、思考签名校验",
+                Name = Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
                 Status = AuthCheckStatus.Fail,
-                Summary = "篡改后的签名仍被接受：上游没有校验思考签名，很可能不是 Anthropic 官方",
+                Summary = Loc.T("篡改后的签名仍被接受：上游没有校验思考签名，很可能不是 Anthropic 官方",
+                    "Tampered signature was still accepted: upstream does not validate thinking signatures and is likely not official Anthropic"),
                 Detail = detail,
                 Raw = Truncate(tampered.Body, 1200),
             };
@@ -423,18 +459,21 @@ public static class AuthenticityTest
         {
             return new AuthCheckResult
             {
-                Name = "三、思考签名校验",
+                Name = Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
                 Status = AuthCheckStatus.Warn,
-                Summary = "原样回传也被拒绝，无法完成对照",
-                Detail = detail + "\n可能是请求构造、账号权限或协议转换问题。",
+                Summary = Loc.T("原样回传也被拒绝，无法完成对照",
+                    "Even the unmodified replay was rejected; comparison could not be completed"),
+                Detail = detail + Loc.T("\n可能是请求构造、账号权限或协议转换问题。",
+                    "\nThis may be a request format, account permission, or protocol conversion issue."),
                 Raw = Truncate(original.Body, 1200),
             };
         }
         return new AuthCheckResult
         {
-            Name = "三、思考签名校验",
+            Name = Loc.T("三、思考签名校验", "3. Thinking Signature Verification"),
             Status = AuthCheckStatus.Warn,
-            Summary = $"篡改签名返回 HTTP {tampered.Status}（非预期的 400）",
+            Summary = Loc.F("篡改签名返回 HTTP {0}（非预期的 400）",
+                "Tampered signature returned HTTP {0} (expected 400)", tampered.Status),
             Detail = detail,
             Raw = Truncate(tampered.Body, 1200),
         };
@@ -472,7 +511,7 @@ public static class AuthenticityTest
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return new HttpResult(0, "", $"请求超时（{timeoutSeconds}s）", sw.ElapsedMilliseconds);
+            return new HttpResult(0, "", Loc.F("请求超时（{0}s）", "Request timed out ({0}s)", timeoutSeconds), sw.ElapsedMilliseconds);
         }
         catch (Exception ex)
         {
@@ -486,8 +525,8 @@ public static class AuthenticityTest
         Status = AuthCheckStatus.Error,
         Summary = response.Error ?? $"HTTP {response.Status}",
         Detail = response.Error is not null
-            ? "网络层失败，未取得上游响应。"
-            : "上游返回错误：" + Truncate(response.Body, 800),
+            ? Loc.T("网络层失败，未取得上游响应。", "Network failure; no response received from upstream.")
+            : Loc.T("上游返回错误：", "Upstream returned an error: ") + Truncate(response.Body, 800),
         Raw = Truncate(response.Body, 1500),
     };
 
@@ -495,7 +534,7 @@ public static class AuthenticityTest
     {
         Name = name,
         Status = AuthCheckStatus.Skip,
-        Summary = "无法完成该项检测",
+        Summary = Loc.T("无法完成该项检测", "This check could not be completed"),
         Detail = detail,
     };
 

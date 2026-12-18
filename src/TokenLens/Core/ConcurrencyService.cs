@@ -242,12 +242,12 @@ public static class ConcurrencyService
                     baseline = result;
                 var reason = ShouldStop(result, baseline, options.StopPolicy);
                 if (reason.Length == 0) continue;
-                stopReasons.Add($"{model} 在并发 {level} 停止：{reason}");
+                stopReasons.Add(Loc.F("{0} 在并发 {1} 停止：{2}", "{0} stopped at concurrency {1}: {2}", model, level, reason));
                 break;
             }
             // 阶梯中途停止只结束当前模型的加压，其余选中模型继续各自测
         }
-        return new LoadOutcome(collected, string.Join("；", stopReasons));
+        return new LoadOutcome(collected, string.Join(Loc.T("；", "; "), stopReasons));
     }
 
     /// <summary>阶梯从 1 开始按 2 倍递增，直到用户选择的上限。</summary>
@@ -266,19 +266,24 @@ public static class ConcurrencyService
         if (policy == StopPolicy.FirstError &&
             (current.Throttled > 0 || current.Failed > 0))
             return current.Throttled > 0
-                ? $"首个 429（{current.Throttled} 次）"
-                : $"首个错误（失败 {current.Failed} 个）";
+                ? Loc.F("首个 429（{0} 次）", "First 429 ({0} occurrences)", current.Throttled)
+                : Loc.F("首个错误（失败 {0} 个）", "First error ({0} failed)", current.Failed);
 
         var errorRate = current.Planned > 0
             ? 100.0 * Math.Max(0, current.Planned - current.Success) / current.Planned
             : 0;
         if (errorRate >= 1.0 || current.SuccessRate < 99)
         {
-            if (current.Throttled > 0) return $"持续限流（429 {current.Throttled} 次，错误率 {errorRate:F1}%）";
-            if (current.Failed > 0) return $"持续失败（失败 {current.Failed} 个，错误率 {errorRate:F1}%）";
+            if (current.Throttled > 0)
+                return Loc.F("持续限流（429 {0} 次，错误率 {1:F1}%）",
+                    "Sustained rate limiting (429 ×{0}, error rate {1:F1}%)", current.Throttled, errorRate);
+            if (current.Failed > 0)
+                return Loc.F("持续失败（失败 {0} 个，错误率 {1:F1}%）",
+                    "Sustained failures ({0} failed, error rate {1:F1}%)", current.Failed, errorRate);
         }
         if (baseline.TtftP95 is double b && b > 0 && current.TtftP95 is double p && p > b * 5)
-            return $"P95 首 Token 达基线的 {p / b:F1} 倍";
+            return Loc.F("P95 首 Token 达基线的 {0:F1} 倍",
+                "P95 Time to First Token reached {0:F1}× baseline", p / b);
         return "";
     }
 
@@ -329,7 +334,9 @@ public static class ConcurrencyService
         await Task.WhenAll(workers).ConfigureAwait(false);
         sw.Stop();
 
-        var modeLabel = options.Mode == LoadMode.Ladder ? "自动阶梯" : "固定并发";
+        var modeLabel = options.Mode == LoadMode.Ladder
+            ? Loc.T("自动阶梯", "Auto Ladder")
+            : Loc.T("固定并发", "Fixed Concurrency");
         return Summarize(model, modeLabel, concurrency, rounds, null, total, results, samples,
             sw.Elapsed.TotalMilliseconds, options.TtftSloMs);
     }
@@ -375,7 +382,7 @@ public static class ConcurrencyService
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
         sw.Stop();
-        return Summarize(model, "固定速率", 0, 0, rate, total, results, samples,
+        return Summarize(model, Loc.T("固定速率", "Fixed Rate"), 0, 0, rate, total, results, samples,
             sw.Elapsed.TotalMilliseconds, options.TtftSloMs);
     }
 
@@ -440,7 +447,7 @@ public static class ConcurrencyService
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
         sw.Stop();
-        return Summarize(model, "突发/爬升", 0, 0, targetRate, total, results, samples,
+        return Summarize(model, Loc.T("突发/爬升", "Burst / Ramp"), 0, 0, targetRate, total, results, samples,
             sw.Elapsed.TotalMilliseconds, options.TtftSloMs);
     }
 
@@ -533,7 +540,7 @@ public static class ConcurrencyService
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
         sw.Stop();
-        return Summarize(model, "混合负载", 0, 0, rate, total, results, samples,
+        return Summarize(model, Loc.T("混合负载", "Mixed Load"), 0, 0, rate, total, results, samples,
             sw.Elapsed.TotalMilliseconds, options.TtftSloMs);
     }
 
@@ -557,9 +564,12 @@ public static class ConcurrencyService
         var shortTokens = Math.Max(1, Math.Min(128, cap));
         return
         [
-            new LoadClass("短对话", 0.5, "用一句话介绍你自己。", "", shortTokens),
-            new LoadClass("标准负载", 0.5,
-                "请说明如何评估一个大模型 API 的并发吞吐能力，并给出三点可执行的建议。", "", cap),
+            new LoadClass(Loc.T("短对话", "Short Chat"), 0.5,
+                Loc.T("用一句话介绍你自己。", "Introduce yourself in one sentence."), "", shortTokens),
+            new LoadClass(Loc.T("标准负载", "Standard Load"), 0.5,
+                Loc.T("请说明如何评估一个大模型 API 的并发吞吐能力，并给出三点可执行的建议。",
+                    "Explain how to evaluate the concurrency throughput of a large language model API and give three actionable recommendations."),
+                "", cap),
         ];
     }
 
@@ -667,12 +677,12 @@ public static class ConcurrencyService
         var goodRate = ok.Count == 0 ? 0 : 100.0 * good / ok.Count;
         // 成功率高不等于健康：首 Token 超过 SLO 时也要如实标注，避免「正常」与数据打架
         var verdict = successRate < 95
-            ? (successRate >= 50 ? "偶发失败" : "大量失败")
-            : throttled > 0 ? "触发限流"
-            : goodRate < 50 ? "严重超 SLO"
-            : goodRate < 95 ? "超 SLO"
-            : successRate < 99.5 ? "偶发失败"
-            : "正常";
+            ? (successRate >= 50 ? Loc.T("偶发失败", "Intermittent failures") : Loc.T("大量失败", "Heavy failures"))
+            : throttled > 0 ? Loc.T("触发限流", "Rate limited")
+            : goodRate < 50 ? Loc.T("严重超 SLO", "Severely over SLO")
+            : goodRate < 95 ? Loc.T("超 SLO", "Over SLO")
+            : successRate < 99.5 ? Loc.T("偶发失败", "Intermittent failures")
+            : Loc.T("正常", "Normal");
         var errors = results.Where(r => !r.Ok)
             .GroupBy(r => ApiClient.ClassifyError(r.Error))
             .OrderByDescending(g => g.Count())
@@ -755,7 +765,7 @@ public static class ConcurrencyService
             GoodCount = good,
             GoodQps = good / wallSeconds,
             Samples = ttfts.Count,
-            ErrorSummary = string.Join("，", errors),
+            ErrorSummary = string.Join(Loc.T("，", ", "), errors),
             Verdict = verdict,
         };
     }
