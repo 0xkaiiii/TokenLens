@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="平台：Windows 10/11 x64">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/UI-WPF-4F46E5?style=flat-square" alt="WPF">
-  <img src="https://img.shields.io/badge/版本-v1.0.82-111827?style=flat-square" alt="版本 v1.0.82">
+  <img src="https://img.shields.io/badge/版本-v1.0.83-111827?style=flat-square" alt="版本 v1.0.83">
   <img src="https://img.shields.io/badge/大小-约%2085%20MB-6B7280?style=flat-square" alt="大小约 85 MB">
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="License: MIT">
 </p>
@@ -37,7 +37,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 - **绿色单文件**：只有一个 `TokenLens.exe`，双击即可运行；不需要安装 .NET 运行时，也不写注册表。
 - **覆盖完整链路**：从对话体验、快速摸底、负载压测、配额边界，到模型服务能力评估与 Claude / Anthropic 中转掺水检测。
-- **只给数据，不编评分**：报告只呈现实测指标、风险与建议，不设综合评分，也不判定通过 / 不通过。
+- **只给数据，不编评分**：报告只呈现实测指标、风险与建议，不合成综合总分；同类 SLO 只作参考分级，不作为合同验收结论。
 - **中英双语**：界面与所有导出报告支持简体中文 / English；首次启动跟随系统语言（系统不是中文时默认 English），可在顶栏地球菜单随时切换。
 
 ### 功能
@@ -49,7 +49,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 快速摸底 | 多选模型并行测试连通性、首 Token 时延（TTFT）、生成速率、TPOT、错误与截断 |
 | 负载压测 | 针对单个模型施加并发 / 速率压力：固定并发、固定速率、自动阶梯、突发爬升、混合负载 |
 | 场景与容量 | 10 个固定场景反复回归，评估持续容量与缓存收益，支持自基线与官方基准对照 |
-| 配额边界 | 阶梯加压到第一个 429，区分 RPM / TPM / 并发流数 / 突发增速哪个先触顶，解析 `Retry-After` 给出建议安全值 |
+| 配额边界 | 阶梯加压到第一个 429，区分 RPM / TPM / 并发流数 / 突发增速哪个先触顶，解析 `Retry-After`，仅对实际触发限流的维度给出建议安全值 |
 | 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测，按业务场景折算可服务人数与首要瓶颈 |
 | 模型掺水检测 | 检查响应结构、缓存读写、思考签名等行为，验证 Claude / Anthropic 中转是否遵循官方行为 |
 | 历史任务 | 自动保存 HTML 报告与原始数据，支持打开报告、导出 HTML / PDF / Markdown / JSON、删除记录 |
@@ -66,7 +66,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 ### 快速开始
 
-1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.82.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
+1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.83.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
@@ -84,7 +84,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 #### 报告与口径
 
-- 报告按「结论、摘要、证据」组织：先给出可服务注册用户、最紧场景与首要瓶颈，再附指标含义、分位表、测试配置与原始数据。
+- 报告按「结论 → 主结果 → 证据 → 口径与附录」组织：同一事实只出现一次，不同场景/模型/并发档分别统计，原始明细、提示词与长口径收纳在折叠附录中。
 - 报告页头与页脚带 Token Lens Logo、产品名与版本号。
 - PDF 由本机 Edge / Chrome 无头模式生成 A4 版式，自动展开折叠区。
 - 分位样本不足时显示为 `—`：P95 需 ≥ 20、P99 需 ≥ 100、P99.9 需 ≥ 1000 个成功样本。
@@ -148,7 +148,7 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 
 - **Portable single file**: just one `TokenLens.exe`. Double-click to run — no .NET runtime installation, no registry writes.
 - **End-to-end coverage**: chat and multimodal tests, quick multi-model probing, load testing, quota boundary probing, service capability assessment, and Claude/Anthropic reseller authenticity checks.
-- **Data, not scores**: reports present measured metrics, risks and recommendations only — no composite scores, no pass/fail verdicts.
+- **Data, not scores**: reports present measured metrics, risks and recommendations without a composite score; peer SLO grading is a reference only, not a contractual acceptance result.
 - **Bilingual UI and reports**: the interface and all exported reports support Simplified Chinese and English; the app follows the Windows display language on first launch (English by default for non-Chinese systems) and can be switched anytime from the globe menu in the top bar.
 
 ### Features
@@ -177,7 +177,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 ### Quick start
 
-1. Download `TokenLens-v1.0.82.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
+1. Download `TokenLens-v1.0.83.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
@@ -195,7 +195,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 #### Reports & methodology
 
-- Reports are organized as **Conclusion → Summary → Evidence**: users served, tightest scenario and primary bottleneck first, followed by metric meanings, percentile tables, test configuration and raw data.
+- Reports follow **Conclusion → Main results → Evidence → Definitions & Appendix**: each fact appears once, scopes such as scenario / model / load level are reported separately, and raw details, prompts and long definitions stay in folded appendices.
 - Report header and footer carry the Token Lens logo, product name and version.
 - PDF export uses local Edge / Chrome headless mode for A4 layout and expands collapsed sections automatically.
 - Percentiles show `—` when samples are insufficient: P95 needs ≥ 20, P99 needs ≥ 100, P99.9 needs ≥ 1000 successful samples.

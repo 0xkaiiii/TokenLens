@@ -2961,7 +2961,7 @@ public partial class MainWindow : Window
                 _loadStopReason)
             : Reports.BenchmarkMarkdown(Gateway, ProtocolLabel, _benchConcurrency,
                 _benchRepeat, _benchMaxTokens, _benchAgent, _benchResults!, _benchTime,
-                _benchProfileName, _benchProfileDetail, _benchReasoningLabel);
+                _benchProfileName, _benchProfileDetail, _benchReasoningLabel, _benchLatency);
         File.WriteAllText(path, markdown, Encoding.UTF8);
         BenchStatus.Text = Loc.F("Markdown 已保存：{0}", "Markdown saved: {0}", path);
     }

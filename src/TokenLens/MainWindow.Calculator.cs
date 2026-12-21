@@ -253,17 +253,32 @@ public partial class MainWindow
             CapacityResultText.Text = BuildCapacityText(_calcCapResult);
     }
 
+    private int ActiveCalcTab()
+        => CalcTabCapacityButton.IsChecked == true ? 2 : CalcTabOversellButton.IsChecked == true ? 1 : 0;
+
     private void CalcExportHtml_Click(object sender, RoutedEventArgs e)
     {
-        var html = CalculatorReport.Html(_calcCostInputs, _calcCostResult, _calcSelfInputs, _calcSelfResult,
-            _calcOverInputs, _calcOverResult, _calcCapInputs, _calcCapResult);
+        var html = ActiveCalcTab() switch
+        {
+            2 => CalculatorReport.Html(capacityInputs: _calcCapInputs, capacity: _calcCapResult),
+            1 => CalculatorReport.Html(oversellInputs: _calcOverInputs, oversell: _calcOverResult),
+            _ => _calcSelfResult is not null
+                ? CalculatorReport.Html(selfHostInputs: _calcSelfInputs, selfHost: _calcSelfResult)
+                : CalculatorReport.Html(costInputs: _calcCostInputs, cost: _calcCostResult),
+        };
         ExportCalculated(html, "html", Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"));
     }
 
     private void CalcExportMd_Click(object sender, RoutedEventArgs e)
     {
-        var markdown = CalculatorReport.Markdown(_calcCostInputs, _calcCostResult, _calcSelfInputs, _calcSelfResult,
-            _calcOverInputs, _calcOverResult, _calcCapInputs, _calcCapResult);
+        var markdown = ActiveCalcTab() switch
+        {
+            2 => CalculatorReport.Markdown(capacityInputs: _calcCapInputs, capacity: _calcCapResult),
+            1 => CalculatorReport.Markdown(oversellInputs: _calcOverInputs, oversell: _calcOverResult),
+            _ => _calcSelfResult is not null
+                ? CalculatorReport.Markdown(selfHostInputs: _calcSelfInputs, selfHost: _calcSelfResult)
+                : CalculatorReport.Markdown(costInputs: _calcCostInputs, cost: _calcCostResult),
+        };
         ExportCalculated(markdown, "md", Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"));
     }
 
