@@ -11,14 +11,17 @@ public static class ServiceAssessmentService
 {
     private static IReadOnlyList<CustomerScenario> BuildDefaults() => new CustomerScenario[]
     {
-        // 输入/输出 token、请求时长、活跃人均 RPM、忙时活跃比例、峰值系数、目标单路速度
-        new("chat", Loc.T("轻量客服", "Lightweight Support"), 1000, 500, 10, 2.0, 0.9, 1.5, 12, 0.30),
-        new("office", Loc.T("办公助手", "Office Assistant"), 8000, 1000, 30, 0.5, 0.4, 1.5, 12, 0.50),
-        new("rag", Loc.T("知识库问答", "Knowledge Base Q&A"), 16000, 800, 20, 0.5, 0.4, 1.5, 12, 0.60),
-        new("coding", Loc.T("编码助手", "Coding Assistant"), 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 30, 0.60),
-        new("agent", Loc.T("通用 Agent", "General Agent"), 32000, 2000, 120, 0.2, 0.5, 1.5, 15, 0.50),
-        new("longdoc", Loc.T("长文档审阅", "Long-Document Review"), 64000, 2000, 120, 0.1, 0.3, 1.5, 10, 0.30),
-        new("repo", Loc.T("仓库级编码", "Repo-Level Coding"), 128000, 4000, 300, 0.1, 0.2, 1.5, 10, 0.40),
+        // 输入/输出 token、请求时长、活跃人均 RPM、忙时活跃比例、峰值系数、目标单路速度、缓存命中率、TTFT P95 容忍上限(ms)
+        // TTFT 容忍取值依据：NN/g 0.1s 即时 / 1s 保持心流 / 10s 注意力上限；MLPerf Inference Server TTFT≤2s、Interactive≤450ms；
+        // 代码补全调研（599 名从业者）：85% 要求 token 级≤200ms，仅 15% 接受>400ms，仅 4% 接受语句级>5s；
+        // AWS Agentic AI Lens：对话/客服数百 ms～1s，Agent 需流式/进度反馈，多秒可接受。
+        new("chat", Loc.T("轻量客服", "Lightweight Support"), 1000, 500, 10, 2.0, 0.9, 1.5, 12, 0.30, 1500),
+        new("office", Loc.T("办公助手", "Office Assistant"), 8000, 1000, 30, 0.5, 0.4, 1.5, 12, 0.50, 2000),
+        new("rag", Loc.T("知识库问答", "Knowledge Base Q&A"), 16000, 800, 20, 0.5, 0.4, 1.5, 12, 0.60, 3000),
+        new("coding", Loc.T("编码助手", "Coding Assistant"), 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 30, 0.60, 5000),
+        new("agent", Loc.T("通用 Agent", "General Agent"), 32000, 2000, 120, 0.2, 0.5, 1.5, 15, 0.50, 8000),
+        new("longdoc", Loc.T("长文档审阅", "Long-Document Review"), 64000, 2000, 120, 0.1, 0.3, 1.5, 10, 0.30, 15000),
+        new("repo", Loc.T("仓库级编码", "Repo-Level Coding"), 128000, 4000, 300, 0.1, 0.2, 1.5, 10, 0.40, 20000),
     };
 
     /// <summary>内置七套人员场景画像。</summary>
@@ -54,9 +57,7 @@ public static class ServiceAssessmentService
             .ToList();
         buckets = (buckets ?? Array.Empty<AssessmentBucket>())
             .Where(b => b is not null)
-            .Select(b => b.Snapshots.Count > 0
-                ? b
-                : b with { Snapshots = BuildSnapshots(b.Levels, b.LastHealthy) })
+            .Select(b => b with { Snapshots = BuildSnapshots(b.Levels, b.LastHealthy) })
             .ToList();
         var factor = double.IsFinite(safetyFactor) && safetyFactor > 0
             ? Math.Min(safetyFactor, 1.0)
@@ -179,34 +180,133 @@ public static class ServiceAssessmentService
         AssessmentBucket? BucketFor(CustomerScenario s)
         {
             if (buckets is not { Count: > 0 }) return null;
-            var bucket = buckets
-                .OrderBy(b => Math.Abs(Math.Log(Math.Max(1, s.InputTokens) / (double)Math.Max(1, b.InputTokens))))
-                .FirstOrDefault();
-            if (bucket is null) return null;
+            var candidates = buckets
+                .Select(b => new
+                {
+                    Bucket = b,
+                    Distance = Math.Abs(Math.Log(Math.Max(1, s.InputTokens) / (double)Math.Max(1, b.InputTokens))),
+                })
+                .OrderBy(x => x.Distance)
+                .ToList();
+            if (candidates.Count == 0) return null;
+            // 精确落在两个档位几何中点（例如 16K 介于 8K/32K 之间）时不能靠列表顺序任取一个，标为未验证，等待对应输入档实测。
+            if (candidates.Count > 1 && Math.Abs(candidates[1].Distance - candidates[0].Distance) < 1e-9)
+                return null;
+            var bucket = candidates[0].Bucket;
             var ratio = s.InputTokens / (double)Math.Max(1, bucket.InputTokens);
             return ratio is >= 0.5 and <= 2.0 ? bucket : null;
         }
 
-        ScenarioCapacity CapFor(CustomerScenario s, double factor)
+        ScenarioCapacity CapFor(CustomerScenario s, double intensity)
         {
             var bucket = BucketFor(s);
             var hasBuckets = buckets is { Count: > 0 };
-            var br = bucket?.SafeRpm ?? (hasBuckets ? 0 : rpmLimit);
-            var bt = bucket?.SafeTpm ?? (hasBuckets ? null : tpmLimit);
-            var bc = bucket?.SafeConcurrency ?? (hasBuckets ? 0 : concurrencyLimit);
-            var bp = bucket?.PrefillTps ?? (hasBuckets ? null : prefillCapacity);
-            var bd = bucket?.DecodeTps ?? (hasBuckets ? null : decodeCapacity);
-            if (useBuiltInCache && bp is double prefill)
+
+            // 有分输入档数据但场景没有同量级输入档：保持“未验证”，不拿别的档硬套。
+            if (bucket is null && hasBuckets)
+            {
+                var unmatchedSource = Loc.T("未验证", "Unverified");
+                var unmatched = FoldScenario(s, 0, null, 0, null, null, intensity, target, null, 0,
+                    unmatchedSource, unmatchedSource, unmatchedSource);
+                return unmatched with
+                {
+                    BucketMatched = false,
+                    TtftSloMet = false,
+                    TtftSloMs = s.TtftSloMs,
+                };
+            }
+
+            // 兼容未提供分输入档的旧调用：沿用主档的吞吐口径。
+            if (bucket is null)
+            {
+                var fallback = FoldScenario(s, rpmLimit, tpmLimit, concurrencyLimit, prefillCapacity, decodeCapacity,
+                    intensity, target, measuredOutputTps, measuredAvgInput,
+                    rpmSource, tpmSource, concSource);
+                return fallback with
+                {
+                    BucketMatched = true,
+                    TtftSloMet = true,
+                    TtftSloMs = s.TtftSloMs,
+                    SloLevelConcurrency = selected?.Concurrency,
+                    SloSafeConcurrency = safeConcurrency,
+                    BucketName = testLoadName,
+                    BucketInputTokens = testInputTokens,
+                    MeasuredInputTps = measuredInputTps,
+                    MeasuredOutputTps = measuredOutputTps,
+                    MeasuredAvgInputTokens = measuredAvgInput,
+                    MeasuredAvgOutputTokens = measuredAvgOutput,
+                };
+            }
+
+            // 关键：每个场景按自己的 TTFT P95 容忍上限，选该输入档里最后一个满足体验 SLO 的健康档。
+            // 只选“无 429/错误且成功率≥99% 的最高档”会把限流前就已经卡顿的档位误当容量上限。
+            var sloLevel = SelectSloLevel(bucket.Levels, s);
+            var concSourceForScenario = bucket.Name;
+            if (sloLevel is null)
+            {
+                var failed = FoldScenario(s, 0, null, 0, null, null, intensity, target, null, 0,
+                    bucket.Name, bucket.Name, concSourceForScenario, "首 Token SLO");
+                var healthyP95 = bucket.Levels
+                    .Where(l => l.Success > 0 && l.Throttled == 0 && l.Failed == 0 && l.SuccessRate >= 99
+                                && l.TtftP95 is > 0)
+                    .Select(l => l.TtftP95!.Value)
+                    .ToList();
+                return failed with
+                {
+                    BucketMatched = true,
+                    TtftSloMet = false,
+                    TtftSloMs = s.TtftSloMs,
+                    BucketName = bucket.Name,
+                    BucketInputTokens = bucket.InputTokens,
+                    LowestTtftP95Ms = healthyP95.Count > 0 ? healthyP95.Min() : null,
+                };
+            }
+
+            var safeConc = Sanitize(sloLevel.Concurrency) * factor;
+            var scenarioSafeRpm = Sanitize(sloLevel.SuccessRpm) * factor;
+            double? scenarioSafeTpm = sloLevel.Tpm is double scenarioTpm ? Sanitize(scenarioTpm) * factor : null;
+            var avgIn = sloLevel.Success > 0
+                ? sloLevel.InputTokens / (double)sloLevel.Success
+                : bucket.InputTokens;
+            var avgOut = sloLevel.Success > 0 ? sloLevel.OutputTokens / (double)sloLevel.Success : 0;
+            var sloFilter = sloLevel.TtftP50 is double sloP50 && sloP50 > 0 ? sloP50 : sloLevel.TtftP95;
+            var ttftSec = sloFilter is double sloTtft && sloTtft > 0 ? sloTtft / 1000.0 : 0;
+            var durSeconds = sloLevel.DurationP50 is double dur && dur > 0
+                ? dur / 1000.0
+                : sloLevel.WallMs > 0 ? sloLevel.WallMs / 1000.0 : 0;
+            double? scenarioPrefill = safeConc > 0 && avgIn >= 32 && ttftSec > 0
+                ? safeConc * avgIn / ttftSec
+                : null;
+            if (useBuiltInCache && scenarioPrefill is double prefillRaw)
             {
                 var h = Math.Clamp(s.CacheHitRate, 0, 1);
-                bp = prefill / ((1 - h) + h * readCost);
+                scenarioPrefill = prefillRaw / ((1 - h) + h * readCost);
             }
-            var source = bucket is not null ? bucket.Name : (hasBuckets ? Loc.T("未验证", "Unverified") : rpmSource);
-            var concSourceForScenario = bucket is not null
-                ? Loc.F("{0} 并发", "{0} concurrency", bucket.Name)
-                : (hasBuckets ? Loc.T("未验证", "Unverified") : concSource);
-            return FoldScenario(s, br, bt, bc, bp, bd, factor, target, measuredOutputTps, measuredAvgInput,
-                source, source, concSourceForScenario);
+            double? scenarioDecode = safeConc > 0 && avgOut > 0 && durSeconds > ttftSec
+                ? safeConc * avgOut / (durSeconds - ttftSec)
+                : null;
+            var scenarioInputTps = BuildTps(sloLevel, sloLevel.InputTokens, true);
+            var scenarioOutputTps = BuildTps(sloLevel, sloLevel.OutputTokens, sloLevel.OutputTokens > 0);
+            var capacity = FoldScenario(s, scenarioSafeRpm, scenarioSafeTpm, safeConc, scenarioPrefill, scenarioDecode,
+                intensity, target, scenarioOutputTps, avgIn,
+                bucket.Name, bucket.Name, concSourceForScenario);
+            return capacity with
+            {
+                BucketMatched = true,
+                TtftSloMet = true,
+                TtftSloMs = s.TtftSloMs,
+                SloLevelConcurrency = sloLevel.Concurrency,
+                SloLevelSamples = sloLevel.Success,
+                SloSafeConcurrency = safeConc,
+                BucketName = bucket.Name,
+                BucketInputTokens = bucket.InputTokens,
+                MeasuredInputTps = scenarioInputTps,
+                MeasuredOutputTps = scenarioOutputTps,
+                MeasuredAvgInputTokens = avgIn,
+                MeasuredAvgOutputTokens = avgOut,
+                MeasuredAvgInflight = sloLevel.AvgInflight,
+                LowestTtftP95Ms = sloLevel.TtftP95,
+            };
         }
 
         var capacities = resolvedScenarios.Select(s => CapFor(s, intensityFactor)).ToList();
@@ -228,16 +328,15 @@ public static class ServiceAssessmentService
         List<ScenarioCapacity>? cacheScenarios = null;
 
         // 不再由用户选“报告主场景”：自动取日常强度下“已验证且可服务人数最少”的场景作为最紧场景。
-        var verified = capacities.Where(c => c.MaxRegisteredUsers > 0).ToList();
+        var verified = capacities.Where(c => c.BucketMatched).ToList();
         var primary = verified.Count > 0
             ? verified.OrderBy(c => c.MaxRegisteredUsers).ThenBy(c => c.Scenario.Key).First()
             : capacities.FirstOrDefault();
         var (primaryBottleneck, shortBottleneck) =
-            ResolvePrimaryBottleneck(primary, selected, measuredInputTps, measuredOutputTps);
+            ResolvePrimaryBottleneck(primary, measuredInputTps, measuredOutputTps);
 
         var headline = BuildHeadline(capacities, shortBottleneck, target);
-        var bottleneckDetail = BuildBottleneckDetail(primary, rpmLimit, tpmLimit, concurrencyLimit,
-            prefillCapacity, decodeCapacity);
+        var bottleneckDetail = BuildBottleneckDetail(primary);
         var avgInputTokens = inputTokensEstimated
             ? expectedInputTokens
             : selected is { Success: > 0 } ? selected.AvgInputTokens : 0;
@@ -258,6 +357,18 @@ public static class ServiceAssessmentService
             : intensityLabel;
         var testConditions = BuildTestConditions(list, quota, target, intensityText);
         var warning = BuildWarning(list, selected, measuredAvgInput);
+        var lowSloSamples = capacities
+            .Where(c => c.BucketMatched && c.TtftSloMet && c.SloLevelSamples is > 0 and < 10)
+            .Select(c => $"{c.Scenario.Name}（{c.SloLevelSamples}）")
+            .ToList();
+        if (lowSloSamples.Count > 0)
+        {
+            var note = Loc.F(
+                "首 Token SLO 合格档样本偏少：{0}（<10 个），对应场景人数仅供参考",
+                "SLO-qualified tiers have few samples: {0} (<10); user counts for those scenarios are for reference only",
+                string.Join(Loc.T("、", ", "), lowSloSamples));
+            warning = string.IsNullOrWhiteSpace(warning) ? note : warning + Loc.T("；", "; ") + note;
+        }
         if (measuredAvgInput > 0 && resolvedScenarios.Any(s => s.InputTokens > measuredAvgInput * 2))
         {
             var maxScenarioInput = resolvedScenarios.Max(s => s.InputTokens);
@@ -289,7 +400,7 @@ public static class ServiceAssessmentService
             SafeConcurrencyBasis: safeBasis,
             LevelSnapshots: snapshots,
             TargetUsers: target,
-            PrimaryScenario: primaryKey ?? "",
+            PrimaryScenario: primary?.Scenario.Key ?? primaryKey ?? "",
             UsageIntensity: intensityText,
             UsageIntensityFactor: intensityFactor,
             TestLoadName: testLoadName ?? "",
@@ -370,6 +481,23 @@ public static class ServiceAssessmentService
             : levels.OrderBy(ConcurrencyKey).First();
     }
 
+    /// <summary>
+    /// 选“体验 SLO 合格档”：无 429/错误、成功率≥99%、TTFT P95 不超过该场景容忍上限，
+    /// 且单流 TPS P50 不低于该场景目标阅读速度。取并发最高的一个。
+    /// </summary>
+    private static LevelResult? SelectSloLevel(IReadOnlyList<LevelResult> levels, CustomerScenario scenario)
+    {
+        if (levels.Count == 0) return null;
+        var slo = scenario.TtftSloMs;
+        var targetStreamTps = Sanitize(scenario.TargetStreamTps);
+        return levels
+            .Where(l => l.Success > 0 && l.Throttled == 0 && l.Failed == 0 && l.SuccessRate >= 99)
+            .Where(l => l.TtftP95 is double p95 && p95 > 0 && p95 <= slo)
+            .Where(l => targetStreamTps <= 0 || (l.TpsP50 is double tps && tps >= targetStreamTps))
+            .OrderByDescending(ConcurrencyKey)
+            .FirstOrDefault();
+    }
+
     /// <summary>把每一档整理成报告可读的快照：成功/限流/时延/单流速度变化，以及“为什么没被选为健康档”。</summary>
     private static IReadOnlyList<AssessmentLevelSnapshot> BuildSnapshots(
         IReadOnlyList<LevelResult> levels, LevelResult? selected)
@@ -411,7 +539,16 @@ public static class ServiceAssessmentService
                 Strict: level.Strict,
                 TtftSloMs: level.TtftSloMs,
                 GoodRate: level.GoodRate,
-                IsSelected: ReferenceEquals(level, selected)));
+                IsSelected: ReferenceEquals(level, selected))
+            {
+                TtftP50 = level.TtftP50,
+                TtftP90 = level.TtftP90,
+                TpotP50 = level.TpotP50,
+                TpsP95 = level.TpsP95,
+                DurationP50 = level.DurationP50,
+                DurationP90 = level.DurationP90,
+                OutputLenMax = level.OutputLenMax,
+            });
         }
         return list;
     }
@@ -441,6 +578,7 @@ public static class ServiceAssessmentService
         "并发" => Loc.T("并发", "Concurrency"),
         "prefill 输入" => Loc.T("prefill 输入", "Prefill Input"),
         "解码 输出" => Loc.T("解码 输出", "Decode Output"),
+        "首 Token SLO" => Loc.T("首 Token SLO", "TTFT SLO"),
         "数据不足" => Loc.T("数据不足", "Insufficient data"),
         _ => key,
     };
@@ -450,6 +588,7 @@ public static class ServiceAssessmentService
         if (display == BottleneckLabel("并发")) return "并发";
         if (display == BottleneckLabel("prefill 输入")) return "prefill 输入";
         if (display == BottleneckLabel("解码 输出")) return "解码 输出";
+        if (display == BottleneckLabel("首 Token SLO")) return "首 Token SLO";
         if (display == BottleneckLabel("数据不足")) return "数据不足";
         return display;
     }
@@ -497,8 +636,8 @@ public static class ServiceAssessmentService
                 "Even the highest tested level had no throttling and kept success rate at or above 99%; safe concurrency is a discounted planning value, not the rate-limit threshold"));
 
         parts.Add(Loc.T(
-            "分输入档模式下按对应输入档的最后健康档折算，不再用合同 RPM/TPM 限制容量",
-            "In per-input-tier mode, conversion uses the last healthy level of the matching input tier and no longer caps capacity by contract RPM/TPM"));
+            "分输入档模式下，场景容量按各场景自己的首 Token SLO 合格档折算，不再用合同 RPM/TPM 限制容量；上面的吞吐安全并发只是参考口径",
+            "In per-input-tier mode, scenario capacity uses the last tier meeting each scenario's own TTFT SLO; contract RPM/TPM is not used to cap capacity, and the throughput safe concurrency above is reference only"));
         return string.Join(Loc.T("；", "; "), parts) + Loc.T("。", ".");
     }
 
@@ -534,7 +673,8 @@ public static class ServiceAssessmentService
         CustomerScenario s, double rpmLimit, double? tpmLimit, double concurrencyLimit,
         double? prefillLimit, double? decodeLimit, double intensity,
         int targetUsers, double? measuredOutputTps, double measuredAvgInput,
-        string rpmSource, string tpmSource, string concSource)
+        string rpmSource, string tpmSource, string concSource,
+        string forcedBottleneck = "")
     {
         var activeRpm = Math.Max(0, Sanitize(s.ActiveUserRpm) * intensity);
         var alpha = Math.Clamp(Sanitize(s.ActiveRatio), 0.01, 1.0);
@@ -569,14 +709,17 @@ public static class ServiceAssessmentService
         caps.Add(("解码 输出", decodeLimit is double dc ? Cap(dc, reqOutputTps) : double.PositiveInfinity,
             Loc.T("实测 decode", "Measured decode")));
 
-        string bottleneck = "数据不足";
-        string bottleneckSource = "";
+        string bottleneck = string.IsNullOrWhiteSpace(forcedBottleneck) ? "数据不足" : forcedBottleneck;
+        string bottleneckSource = string.IsNullOrWhiteSpace(forcedBottleneck) ? "" : rpmSource;
         var min = double.PositiveInfinity;
-        foreach (var cap in caps)
-            if (cap.Value < min) { min = cap.Value; bottleneck = cap.Name; bottleneckSource = cap.Source; }
-        // 数值接近时按 prefill → decode → 并发 → RPM → TPM 的优先级给出更可解释的结论
-        foreach (var cap in caps)
-            if (NearlyEqual(min, cap.Value)) { bottleneck = cap.Name; bottleneckSource = cap.Source; break; }
+        if (string.IsNullOrWhiteSpace(forcedBottleneck))
+        {
+            foreach (var cap in caps)
+                if (cap.Value < min) { min = cap.Value; bottleneck = cap.Name; bottleneckSource = cap.Source; }
+            // 数值接近时按 prefill → decode → 并发 → RPM → TPM 的优先级给出更可解释的结论
+            foreach (var cap in caps)
+                if (NearlyEqual(min, cap.Value)) { bottleneck = cap.Name; bottleneckSource = cap.Source; break; }
+        }
 
         var maxRegistered = double.IsFinite(min) && min > 0 ? min : 0;
         var maxActive = maxRegistered * alpha;
@@ -597,16 +740,24 @@ public static class ServiceAssessmentService
             s, maxRegistered, maxActive, BottleneckLabel(bottleneck), bottleneckSource, prefillMatched,
             reqRpm, reqTpm, reqConcurrency,
             target, targetRpm, targetTpm, targetConcurrency, targetInputTps, targetOutputTps,
-            throughputUsers);
+            throughputUsers)
+        {
+            RpmLimit = rpmLimit,
+            TpmLimit = tpmLimit,
+            ConcurrencyLimit = effectiveConcurrency,
+            PrefillLimit = prefillMatched ? prefillLimit : null,
+            DecodeLimit = decodeLimit,
+        };
     }
 
     private static (string Phrase, string Short) ResolvePrimaryBottleneck(
-        ScenarioCapacity? primary, LevelResult? selected,
-        double? measuredInputTps, double? measuredOutputTps)
+        ScenarioCapacity? primary, double? fallbackInputTps, double? fallbackOutputTps)
     {
         var kind = primary is null ? "数据不足" : BottleneckKey(primary.Bottleneck);
-        if (primary is null || selected is null || kind == "数据不足")
+        if (primary is null || !primary.BucketMatched || kind == "数据不足")
             return (Loc.T("数据不足", "Insufficient data"), Loc.T("数据不足", "Insufficient data"));
+        if (!primary.TtftSloMet || kind == "首 Token SLO")
+            return (Loc.T("首 Token 超 SLO", "TTFT over SLO"), Loc.T("首 Token SLO", "TTFT SLO"));
 
         switch (kind)
         {
@@ -620,11 +771,13 @@ public static class ServiceAssessmentService
                 return (Loc.T("解码偏紧", "Decode is tight"), Loc.T("解码", "Decode"));
             case "TPM":
             {
+                // 用“该场景实际匹配输入档”的实测输入/输出吞吐判断 TPM 先卡哪一侧；
+                // 不能拿全局 32K 主档的吞吐套到 1K/8K 场景上。
+                var inputTps = primary.MeasuredInputTps ?? fallbackInputTps;
+                var outputTps = primary.MeasuredOutputTps ?? fallbackOutputTps;
                 bool prefill;
-                if (measuredInputTps is double it && it > 0 &&
-                    measuredOutputTps is double ot && ot > 0)
+                if (inputTps is double it && it > 0 && outputTps is double ot && ot > 0)
                 {
-                    // 用每场景输入/输出 token 在各自吞吐下的“占用时间”比较，谁更慢谁更紧。
                     var inputLoad = Sanitize(primary.Scenario.InputTokens) / it;
                     var outputLoad = Sanitize(primary.Scenario.OutputTokens) / ot;
                     prefill = inputLoad >= outputLoad;
@@ -644,21 +797,29 @@ public static class ServiceAssessmentService
 
     private static string BuildHeadline(IReadOnlyList<ScenarioCapacity> capacities, string shortBottleneck, int target)
     {
-        var verified = capacities.Where(c => c.MaxRegisteredUsers > 0).ToList();
-        if (verified.Count == 0)
+        var matched = capacities.Where(c => c.BucketMatched).ToList();
+        var positive = matched.Where(c => c.MaxRegisteredUsers > 0).ToList();
+        if (matched.Count == 0)
             return Loc.T("当前压测数据不足，暂无法给出可服务人数估算。",
                 "The current load-test data is insufficient to estimate serviceable users.");
+        if (positive.Count == 0)
+            return Loc.T("日常强度下，已验证场景均无法同时满足首 Token SLO 与基础成功率，暂无法给出可服务人数。",
+                "At daily intensity, no verified scenario meets both the TTFT SLO and baseline success rate; serviceable users cannot be estimated.");
         static string People(double value) => value > 0 && value < 1 ? "<1" : value.ToString("N0", CultureInfo.InvariantCulture);
-        var ordered = verified.OrderBy(c => c.MaxRegisteredUsers).ToList();
+        var ordered = matched.OrderBy(c => c.MaxRegisteredUsers).ToList();
         var worst = ordered[0];
         var min = worst.MaxRegisteredUsers;
-        var max = ordered[^1].MaxRegisteredUsers;
+        var max = positive[^1].MaxRegisteredUsers;
         var range = Math.Abs(max - min) < 0.5 ? People(max) : $"{People(min)}–{People(max)}";
-        var unverified = capacities.Count - verified.Count;
+        var unverified = capacities.Count - matched.Count;
         var text = Loc.F(
-            "日常强度下，已验证的 {0} 个场景可服务约 {1} 名注册用户；最紧的是 {2}（{3}）。",
-            "At daily intensity, the {0} verified scenarios can serve about {1} registered users; the tightest is {2} ({3}).",
-            verified.Count, range, worst.Scenario.Name, shortBottleneck);
+            "日常强度下，已验证的 {0} 个场景在首 Token SLO 约束下可服务约 {1} 名注册用户；最紧的是 {2}（{3}）。",
+            "At daily intensity, under the TTFT SLO the {0} verified scenarios can serve about {1} registered users; the tightest is {2} ({3}).",
+            matched.Count, range, worst.Scenario.Name, shortBottleneck);
+        var sloFailed = matched.Count(c => !c.TtftSloMet);
+        if (sloFailed > 0)
+            text += Loc.F(" 其中 {0} 个场景没有任何档位满足首 Token SLO。",
+                " {0} scenario(s) have no tier meeting the TTFT SLO.", sloFailed);
         if (unverified > 0)
             text += unverified == 1
                 ? Loc.T(" 另有 1 个场景未验证，需对应输入档补测。",
@@ -681,11 +842,9 @@ public static class ServiceAssessmentService
         return text;
     }
 
-    private static BottleneckDetail? BuildBottleneckDetail(
-        ScenarioCapacity? primary, double rpmLimit, double? tpmLimit, double concurrencyLimit,
-        double? prefillLimit, double? decodeLimit)
+    private static BottleneckDetail? BuildBottleneckDetail(ScenarioCapacity? primary)
     {
-        if (primary is null) return null;
+        if (primary is null || !primary.BucketMatched) return null;
         var kind = BottleneckKey(primary.Bottleneck);
         var source = string.IsNullOrWhiteSpace(primary.BottleneckSource)
             ? Loc.T("实测能力", "Measured capacity")
@@ -708,9 +867,25 @@ public static class ServiceAssessmentService
             targetRpm, targetConcurrency, targetInput, targetOutput,
             primary.MaxRegisteredUsers, primary.MaxActiveUsers);
         var isContract = source.StartsWith(Loc.T("合同", "Contract"), StringComparison.Ordinal);
+        var rpmLimit = primary.RpmLimit ?? 0;
+        var tpmLimit = primary.TpmLimit;
+        var concurrencyLimit = primary.ConcurrencyLimit ?? 0;
+        var prefillLimit = primary.PrefillLimit;
+        var decodeLimit = primary.DecodeLimit;
 
         switch (kind)
         {
+            case "首 Token SLO":
+            {
+                var lowest = primary.LowestTtftP95Ms is double low ? $"{low:0} ms" : "—";
+                var current = Loc.F("{0} ms（最低健康档 P95 {1}）",
+                    "{0} ms (lowest healthy P95 {1})", primary.TtftSloMs, lowest);
+                return new BottleneckDetail(
+                    Loc.T("首 Token SLO", "TTFT SLO"), source,
+                    current, "ms", $"{primary.TtftSloMs:0} ms", effect,
+                    Loc.T("当前没有任何健康档满足该场景首 Token P95 SLO：提高 prefill 算力、缩短输入上下文、开启前缀缓存，或与该场景明确协商更宽的首 Token 容忍时长。",
+                        "No healthy tier meets this scenario's TTFT P95 SLO: improve prefill capacity, shorten input context, enable prefix caching, or agree a wider TTFT tolerance with the scenario owner."));
+            }
             case "RPM":
                 return new BottleneckDetail(Loc.T("RPM", "RPM"), source,
                     $"{rpmLimit:0.#}", "req/min", $"{targetRpm:0.#} req/min", effect,
@@ -734,8 +909,8 @@ public static class ServiceAssessmentService
                     isContract
                         ? Loc.T("并发是合同/服务上限：向上游申请提高并发路数，或让长请求错峰、缩短占用时长。",
                             "Concurrency is a contract/service ceiling: request a higher concurrency limit from the provider, stagger long requests, or shorten occupancy time.")
-                        : Loc.T("并发受实测服务能力限制：先用长请求重测 128/256/512 路，确认是合同上限还是服务上限。",
-                            "Concurrency is limited by measured service capacity: re-test at 128/256/512 concurrent streams with long requests to determine whether the ceiling is contractual or service-side."));
+                        : Loc.T("并发受实测服务能力与首 Token SLO 共同限制：先看 SLO 合格档的并发余量；如需更高并发，增加实例、缩短输入上下文或降低排队（TTFT），再用长请求重测确认合同上限还是服务上限。",
+                            "Concurrency is limited by measured service capacity together with the TTFT SLO: review the qualified tier's headroom first; to raise concurrency, add instances, shorten input context or reduce queuing (TTFT), then re-test with long requests to separate contractual from service-side limits."));
             case "prefill 输入":
                 return new BottleneckDetail(Loc.T("prefill 输入", "Prefill Input"),
                     Loc.T("实测 prefill 吞吐", "Measured prefill throughput"),
@@ -911,10 +1086,10 @@ public static class ServiceAssessmentService
             : Loc.T("目标人数自动档位（100/500/1000/2000）", "automatic target tiers (100/500/1000/2000)");
         return Loc.F(
             "共 {0} 个压测档位；{1}；{2}；人数口径：{3}，使用强度「{4}」，按场景活跃比例与峰值系数折算；" +
-            "容量按输入档实测上限与输入/输出吞吐折算，不使用合同 RPM/TPM。",
+            "容量按各场景首 Token P95 容忍上限对应的合格档折算（同时要求无 429/错误、成功率 ≥99%、单流速度达标），不使用合同 RPM/TPM。",
             "Total {0} load-test levels; {1}; {2}; user basis: {3}, usage intensity \"{4}\", " +
-            "converted by scenario active ratio and peak factor; capacity is derived from measured input-tier limits " +
-            "and input/output throughput, without using contract RPM/TPM.",
+            "converted by scenario active ratio and peak factor; capacity is derived from the last tier meeting each scenario's " +
+            "TTFT P95 tolerance (together with no 429/errors, success rate ≥99%, and target single-stream speed), without using contract RPM/TPM.",
             levels.Count, sampleText, quotaText, targetText, intensityLabel);
     }
 

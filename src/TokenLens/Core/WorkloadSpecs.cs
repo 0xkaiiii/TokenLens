@@ -22,6 +22,9 @@ public static class WorkloadSpecs
     /// <summary>长上下文：以 prefill 能力为主，输出只求可判定，不拉长解码时间。</summary>
     public const int LongInput = 8000;
     public const int LongOutput = 256;
+    /// <summary>中长上下文：补足 8K 与 32K 之间的 16K 档，覆盖知识库问答等场景。</summary>
+    public const int MidInput = 16000;
+    public const int MidOutput = 512;
     public const int ExtraLongInput = 32000;
     public const int ExtraLongOutput = 256;
 

@@ -1849,7 +1849,6 @@
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
@@ -2008,6 +2007,10 @@
                                     Style="{StaticResource ChipCheck}"
                                     ToolTip="{loc:T Ui_Assessment_Tier8kTooltip}"
                                     ToolTipService.InitialShowDelay="200"/>
+                          <CheckBox x:Name="AssessmentBucket16kCheck" Content="16K" IsChecked="True"
+                                    Style="{StaticResource ChipCheck}"
+                                    ToolTip="{loc:T Ui_Assessment_Tier16kTooltip}"
+                                    ToolTipService.InitialShowDelay="200"/>
                           <CheckBox x:Name="AssessmentBucket32kCheck" Content="32K" IsChecked="True"
                                     Style="{StaticResource ChipCheck}"
                                     ToolTip="{loc:T Ui_Assessment_Tier32kTooltip}"
@@ -2134,26 +2137,54 @@
                   </StackPanel>
                 </Border>
 
-                <!-- 结果区：摘要卡（代码控制显隐） -->
+                <!-- 结果区：摘要卡（只保留结论一行；口径/提示默认收纳） -->
                 <Border Grid.Row="2" x:Name="AssessmentSummaryCard" Style="{StaticResource Card}"
-                        Margin="0,0,0,12" Visibility="Collapsed">
-                  <StackPanel>
-                    <TextBlock x:Name="AssessmentHeadlineText" Style="{StaticResource MutedText}"
-                               TextWrapping="Wrap" Text="{loc:T Ui_Assessment_SummaryPlaceholder}"/>
-                    <TextBlock x:Name="AssessmentConditionText" Style="{StaticResource Caption}"
-                               TextWrapping="Wrap" Margin="0,6,0,0" Text=""/>
-                  </StackPanel>
+                        Margin="0,0,0,10" Padding="14,11,14,10" Visibility="Collapsed">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" x:Name="AssessmentHeadlineText"
+                               Style="{StaticResource MutedText}" Foreground="{DynamicResource TextBrush}"
+                               FontSize="12.5" FontWeight="SemiBold" LineHeight="20"
+                               TextWrapping="Wrap" VerticalAlignment="Top"
+                               Text="{loc:T Ui_Assessment_SummaryPlaceholder}"/>
+                    <Button Grid.Row="0" Grid.Column="1" x:Name="AssessmentSummaryDetailButton"
+                            Style="{StaticResource LinkButton}" Content="{loc:T Ui_Assessment_ShowDetails}"
+                            Click="AssessmentSummaryDetail_Click" Margin="12,0,0,0"
+                            VerticalAlignment="Top" Visibility="Collapsed"
+                            ToolTip="{loc:T Ui_Assessment_DetailsTooltip}"/>
+                    <Border Grid.Row="1" Grid.ColumnSpan="2" x:Name="AssessmentSummaryDetailPanel"
+                            Visibility="Collapsed" Margin="0,8,0,0" Padding="10,8"
+                            Background="{DynamicResource SurfaceSubtleBrush}"
+                            BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1" CornerRadius="6">
+                      <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="AssessmentConditionText" Style="{StaticResource Caption}"
+                                   TextWrapping="Wrap" Text=""/>
+                      </ScrollViewer>
+                    </Border>
+                  </Grid>
                 </Border>
 
-                <!-- 结果区：场景表格 + 空状态 -->
-                <Border Grid.Row="4" Style="{StaticResource Card}" Padding="6">
-                  <StackPanel>
-                    <StackPanel Margin="10,6,10,8">
+                <!-- 结果区：场景表格 + 空状态；表格占满剩余高度并内部滚动 -->
+                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="6">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Margin="10,6,10,8">
                       <TextBlock Text="{loc:T Ui_Assessment_ResultsTitle}" Style="{StaticResource CardTitle}"/>
                       <TextBlock Text="{loc:T Ui_Assessment_ResultsSubtitle}" Style="{StaticResource CardSub}"/>
                     </StackPanel>
-                    <Grid>
-                      <DataGrid x:Name="AssessmentScenarioGrid"/>
+                    <Grid Grid.Row="1" MinHeight="140">
+                      <DataGrid x:Name="AssessmentScenarioGrid"
+                                VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
                       <Border x:Name="AssessmentEmptyState" Background="{DynamicResource CardBrush}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
                           <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="30"
@@ -2164,7 +2195,7 @@
                         </StackPanel>
                       </Border>
                     </Grid>
-                  </StackPanel>
+                  </Grid>
                 </Border>
               </Grid>
             </TabItem>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 
 namespace MultimodalTool.Core;
 
@@ -101,6 +102,12 @@ public static class ServiceAssessmentReport
     .toc a.active{color:var(--accent);border-color:#c7d2fe;background:#eef2ff;font-weight:600}
     .section h2,details.fold>summary{scroll-margin-top:64px}
     .footer{text-align:center;color:#9ca3af;font-size:11.5px;margin-top:26px;line-height:1.9}
+    .ux-controls{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;margin:0 0 10px}
+    .ux-controls label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--muted);min-width:160px}
+    .ux-controls select{height:32px;border:1px solid var(--line);border-radius:7px;background:#fff;
+      color:var(--ink);padding:0 9px;font:12.5px/1.2 inherit;min-width:150px;cursor:pointer}
+    .ux-controls select:focus{outline:2px solid rgba(79,70,229,.25);border-color:var(--accent)}
+    .ux-selection{font-size:12px;color:#374151;line-height:1.7;margin:0 0 12px}
     tbody tr:hover td{background:#f8faff}
     @media print{
       @page{size:A4 portrait;margin:12mm 10mm 16mm}
@@ -117,6 +124,7 @@ public static class ServiceAssessmentReport
       .hero .brand .tagline{border-left-color:var(--line)!important}
       .hero .brand .ver{color:#667085!important;border-color:var(--line)!important}
       .toc{display:none!important}
+      .ux-controls{display:none!important}
       .section{background:#fff;border:0;border-radius:0;box-shadow:none;padding:0!important;margin:0 0 6mm!important;break-inside:avoid}
       .cards,.cards.cards-primary,.cards.cards-4{grid-template-columns:repeat(4,1fr)!important}
       .cards.cards-5{grid-template-columns:repeat(5,1fr)!important}
@@ -324,6 +332,94 @@ public static class ServiceAssessmentReport
     </script>
     """;
 
+    private const string UxScript = """
+    <script>
+    (function(){
+      const dataEl=document.getElementById('ux-data');
+      if(!dataEl) return;
+      const data=JSON.parse(dataEl.textContent);
+      const sSel=document.getElementById('ux-scenario');
+      const cSel=document.getElementById('ux-concurrency');
+      const note=document.getElementById('ux-selection-note');
+      if(!sSel||!cSel||!note) return;
+      const scenarioOf=key=>data.scenarios.find(s=>s.key===key);
+      const bucketOf=name=>data.buckets.find(b=>b.name===name);
+      const fmt=(v,d)=>{ if(v===null||v===undefined||!isFinite(v)) return '—'; return Number(v).toLocaleString('en-US',{maximumFractionDigits:d===undefined?2:d}); };
+      const setText=(field,text)=>{document.querySelectorAll('[data-ux="'+field+'"]').forEach(el=>{el.textContent=text;});};
+      const setVal=(field,v,unit)=>setText(field, v===null||v===undefined||!isFinite(v) ? '—' : fmt(v)+(unit?' '+unit:''));
+      function fillLevels(sc,bucket){
+        cSel.innerHTML='';
+        const snaps=bucket?bucket.snapshots:[];
+        snaps.forEach(sn=>{
+          const opt=document.createElement('option');
+          opt.value=String(sn.concurrency);
+          const q=sc&&sc.qualified!==null&&sc.qualified!==undefined&&Math.abs(sn.concurrency-sc.qualified)<0.001;
+          opt.textContent=fmt(sn.concurrency,0)+(q?' ('+data.labels.qualified+')':'');
+          cSel.appendChild(opt);
+        });
+        if(sc&&sc.qualified!==null&&sc.qualified!==undefined) cSel.value=String(sc.qualified);
+        if(!cSel.value&&snaps.length) cSel.value=String(snaps[snaps.length-1].concurrency);
+      }
+      function render(){
+        const sc=scenarioOf(sSel.value);
+        const bucket=sc?bucketOf(sc.bucket):null;
+        const snap=bucket?bucket.snapshots.find(x=>String(x.concurrency)===cSel.value):null;
+        if(!sc||!bucket||!snap) return;
+        setText('scenarioName',sc.name);
+        setText('bucketName',bucket.name);
+        setVal('concurrencyLabel',snap.concurrency,'');
+        setVal('ttftP50',snap.ttftP50,'ms');
+        setVal('ttftP90',snap.ttftP90,'ms');
+        setVal('ttftP95',snap.ttftP95,'ms');
+        setVal('tpotP50',snap.tpotP50,'ms');
+        setVal('tpsP50',snap.tpsP50,'tok/s');
+        setVal('tpsP95',snap.tpsP95,'tok/s');
+        setText('outputLenCombined',fmt(snap.outputLenP50,0)+' / '+fmt(snap.outputLenP90,0)+' / '+fmt(snap.outputLenP99,0)+' token');
+        const errRate=snap.planned>0?100*Math.max(0,snap.planned-snap.success)/snap.planned:0;
+        setText('errorRate',fmt(errRate)+'%');
+        setText('throttledText',data.labels.times.replace('{0}',fmt(snap.throttled,0)));
+        const strict=snap.strict||{};
+        document.querySelectorAll('[data-ux-strict]').forEach(cell=>{
+          const k=cell.getAttribute('data-ux-strict');
+          const v=strict[k];
+          cell.textContent=(v===null||v===undefined||!isFinite(v))?'—':fmt(v)+(cell.dataset.unit?' '+cell.dataset.unit:'');
+        });
+        const noteMap={
+          latencyMin:strict.LatencyMin, latencyMax:strict.LatencyMax, latencyStd:strict.LatencyStd,
+          ttftMin:strict.TtftMin, ttftMax:strict.TtftMax, ttftStd:strict.TtftStd,
+          outputLenP50:snap.outputLenP50, outputLenP90:snap.outputLenP90, outputLenP99:snap.outputLenP99,
+          outputLenMax:snap.outputLenMax, outputLenStd:strict.OutputLenStd
+        };
+        document.querySelectorAll('[data-ux-note]').forEach(el=>{
+          const v=noteMap[el.getAttribute('data-ux-note')];
+          el.textContent=(v===null||v===undefined||!isFinite(v))?'—':fmt(v,0);
+        });
+        const p95=snap.ttftP95===null||snap.ttftP95===undefined?null:snap.ttftP95;
+        const verdict=p95!==null&&p95<=sc.sloMs?data.labels.sloMet:data.labels.sloOver;
+        note.textContent=data.labels.selection
+          .replace('{scenario}',sc.name)
+          .replace('{bucket}',bucket.name)
+          .replace('{streams}',fmt(snap.concurrency,0))
+          .replace('{planned}',fmt(snap.planned,0))
+          .replace('{success}',fmt(snap.success,0))
+          .replace('{failed}',fmt(snap.planned-snap.success,0))
+          .replace('{p95}',p95===null?'—':fmt(p95))
+          .replace('{verdict}',verdict)
+          .replace('{slo}',(sc.sloMs/1000).toFixed(1)+' s');
+      }
+      sSel.addEventListener('change',function(){
+        const sc=scenarioOf(sSel.value);
+        fillLevels(sc,sc?bucketOf(sc.bucket):null);
+        render();
+      });
+      cSel.addEventListener('change',render);
+      const initial=scenarioOf(sSel.value)||data.scenarios[0];
+      if(initial){ sSel.value=initial.key; fillLevels(initial,bucketOf(initial.bucket)); }
+      render();
+    })();
+    </script>
+    """;
+
     private static string Page(string title, string body, string stamp)
     {
         var lang = Loc.IsEnglish ? "en" : "zh-CN";
@@ -419,8 +515,8 @@ public static class ServiceAssessmentReport
             },
             rows, "scene-table"));
         sb.Append("<p class=\"note-line\">").Append(Loc.T(
-            "最后健康并发 = 未出现 429/错误且成功率 ≥99% 的最高档；安全并发 = 最后健康档 × 0.7；首错档只用于定位边界，持续失败档用于判断实际不可用点。",
-            "Last healthy concurrency = highest tier with no 429/errors and a success rate ≥99%; safe concurrency = last healthy tier × 0.7; the first-failure tier only marks the boundary, while the sustained-failure tier identifies the practical unavailability point."))
+            "最后健康并发 = 未出现 429/错误且成功率 ≥99% 的最高档；安全并发 = 最后健康档 × 0.7；首错档只用于定位边界，持续失败档用于判断实际不可用点。 此表只反映限流/成功率，不含场景首 Token 体验 SLO；可服务人数按各场景自己的 SLO 合格档折算，见第五节。",
+            "Last healthy concurrency = highest tier with no 429/errors and a success rate ≥99%; safe concurrency = last healthy tier × 0.7; the first-failure tier only marks the boundary, while the sustained-failure tier identifies the practical unavailability point. This table covers throttling/success only and excludes scenario TTFT experience SLOs; serviceable user counts use each scenario's own SLO-qualified tier (see Section 5)."))
             .Append("</p>");
 
         if (scenarios.Count > 0)
@@ -463,11 +559,167 @@ public static class ServiceAssessmentReport
         return sb.ToString();
     }
 
-    /// <summary>报告开头的“评估口径”：把测试负载、场景假设、使用强度和主场景分开写清楚。</summary>
+    /// <summary>第二节：唯一一张场景容量主表（场景、匹配档、假设、SLO、人数、瓶颈、目标缺口）。</summary>
+    private static string SceneCapacitySection(ServiceAssessment a, IReadOnlyList<ScenarioCapacity> scenarios)
+    {
+        var sb = new StringBuilder("<div class=\"section\"><h2>")
+            .Append(Loc.T("二、场景容量", "2. Scenario Capacity"))
+            .Append("</h2>");
+        if (scenarios.Count == 0)
+        {
+            sb.Append("<p class=\"note-line\">")
+                .Append(Loc.T("本次评估未提供人员场景画像，暂无场景容量折算。",
+                    "This assessment did not provide a user scenario profile, so no scenario capacity estimates are available."))
+                .Append("</p></div>");
+            return sb.ToString();
+        }
+
+        string AssumptionText(ScenarioCapacity s)
+            => Loc.F("{0}/{1} token · {2}s · RPM {3} · α{4}/β{5}",
+                "{0}/{1} token · {2}s · RPM {3} · α{4}/β{5}",
+                Num0(s.Scenario.InputTokens), Num0(s.Scenario.OutputTokens),
+                Num(s.Scenario.AvgRequestSeconds), Num(s.Scenario.ActiveUserRpm),
+                Num(s.Scenario.ActiveRatio), Num(s.Scenario.PeakFactor));
+
+        string GapText(ScenarioCapacity s)
+        {
+            if (!s.BucketMatched) return "—";
+            var parts = new List<string>();
+            foreach (var t in a.TargetBands)
+            {
+                if (s.MaxRegisteredUsers >= t * 0.95)
+                    parts.Add($"{Num0(t)} ✓");
+                else if (s.MaxRegisteredUsers > 0)
+                    parts.Add(Loc.F("{0} 不足 {1}", "{0} short {1}", Num0(t), RatioText(t / s.MaxRegisteredUsers)));
+                else
+                    parts.Add(Loc.F("{0} 无可用档", "{0} no tier", Num0(t)));
+            }
+            return string.Join(" · ", parts);
+        }
+
+        var rows = scenarios.Select(s => new[]
+        {
+            $"<td><b>{Esc(ScenarioName(s))}</b>" +
+            (string.IsNullOrWhiteSpace(s.Scenario.Key) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.Scenario.Key)}</span>") + "</td>",
+            $"<td>{(s.BucketMatched
+                ? $"<b>{Esc(s.BucketName)}</b><br><span class=\"tag-muted\">" + Loc.T("已采用", "Applied") + "</span>"
+                : "<span class=\"tag-muted\">" + Loc.T("未验证", "Not verified") + "</span>")}</td>",
+            $"<td>{Esc(AssumptionText(s))}</td>",
+            $"<td class=\"num\">{Esc(SloText(s))}</td>",
+            $"<td class=\"num\">{(s.BucketMatched ? $"<strong>{Cust(s.MaxRegisteredUsers)}</strong> / {Cust(s.MaxActiveUsers)}" : "—")}<br><span class=\"tag-muted\">{Loc.T("注册 / 活跃", "Registered / Active")}</span></td>",
+            $"<td>{Esc(s.Bottleneck)}{(string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.BottleneckSource)}</span>")}{(s.PrefillMatched ? "" : "<br><span class=\"tag-muted\">" + Loc.T("prefill 未匹配", "prefill not matched") + "</span>")}</td>",
+            $"<td>{Esc(GapText(s))}</td>",
+        });
+        sb.Append(Table(new[]
+        {
+            Loc.T("场景", "Scenario"),
+            Loc.T("匹配档", "Matched Tier"),
+            Loc.T("业务假设", "Business Assumptions"),
+            "~" + Loc.T("首 Token SLO（P95）/ 合格档", "TTFT SLO (P95) / Qualified Tier"),
+            "~" + Loc.T("可服务人数（注册 / 活跃）", "Serviceable Users (Reg / Active)"),
+            Loc.T("瓶颈", "Bottleneck"),
+            Loc.T("目标缺口", "Target Gap"),
+        }, rows, "scene-table"));
+        sb.Append("<p class=\"note-line\">").Append(Loc.T(
+            "可服务人数：先在各场景匹配输入档中取“无 429/错误、成功率 ≥99%、TTFT P95 ≤ 场景容忍上限、单流 TPS 达标”的最高合格档（×0.7），再对 RPM、TPM、并发、prefill、decode 五项上限取最小；目标缺口 = 目标人数 ÷ 当前可服务注册人数（“不足 N×”表示需把瓶颈提升约 N 倍）。完整公式与假设见第五节及折叠明细。",
+            "Serviceable users: in each scenario's matched input tier, take the highest qualifying tier (no 429/errors, ≥99% success, TTFT P95 within the scenario tolerance, target single-stream TPS) × 0.7, then take the minimum across the five limits (RPM, TPM, concurrency, prefill, decode). Target gap = target users ÷ serviceable registered users (“short N×” means the bottleneck needs roughly an N× increase). See Section 5 and the fold below for formulas and assumptions."))
+            .Append("</p>");
+
+        var detailRows = scenarios.Select(s =>
+        {
+            var effectiveRpm = s.Scenario.ActiveUserRpm * a.UsageIntensityFactor;
+            return new[]
+            {
+                $"<td><b>{Esc(ScenarioName(s))}</b></td>",
+                $"<td class=\"num\">{Num0(s.Scenario.InputTokens)} / {Num0(s.Scenario.OutputTokens)}</td>",
+                $"<td class=\"num\">{Num(s.Scenario.AvgRequestSeconds)} s</td>",
+                $"<td class=\"num\">{Num(s.Scenario.ActiveUserRpm)} / {Num(effectiveRpm)}</td>",
+                $"<td class=\"num\">{Num(s.Scenario.ActiveRatio)} / {Num(s.Scenario.PeakFactor)}</td>",
+                $"<td class=\"num\">{Num0(effectiveRpm * 8 * 60)}</td>",
+                $"<td class=\"num\">{Num0(s.RequiredTpmPerRegistered)}</td>",
+                $"<td class=\"num\">{Num(s.RequiredConcurrencyPerRegistered)}</td>",
+                $"<td class=\"num\">{(s.MeasuredAvgInputTokens is double mai ? Num0(mai) : "—")}</td>",
+                $"<td>{(s.PrefillMatched ? Loc.T("匹配", "Matched") : "<span class=\"tag-muted\">" + Loc.T("未匹配", "Not matched") + "</span>")}</td>",
+            };
+        });
+        sb.Append("<details class=\"fold\"><summary>").Append(Loc.T("场景假设与折算明细", "Scenario Assumptions & Conversion Details")).Append("</summary>");
+        sb.Append(Table(new[]
+        {
+            Loc.T("场景", "Scenario"),
+            "~" + Loc.T("输入 / 输出", "Input / Output"),
+            "~" + Loc.T("请求时长", "Request Duration"),
+            "~" + Loc.T("活跃 RPM（基准 / 强度后）", "Active RPM (Base / Adjusted)"),
+            "~α / β",
+            "~" + Loc.T("≈活跃请求/日", "≈Active Requests/Day"),
+            "~" + Loc.T("每注册用户 TPM", "TPM per Registered User"),
+            "~" + Loc.T("每注册用户并发", "Concurrency per Registered User"),
+            "~" + Loc.T("匹配档实测平均输入", "Measured Avg Input in Matched Tier"),
+            Loc.T("prefill", "prefill"),
+        }, detailRows, "scene-table"));
+        sb.Append("<p class=\"note-line\">").Append(Loc.T(
+            "场景是业务假设，不是逐场景实测；“≈活跃请求/日”按 8 小时工作制折算。prefill 仅在场景输入与匹配档实际平均输入接近时参与折算，未匹配场景只用 RPM、TPM、并发、decode 四项。",
+            "Scenarios are business assumptions, not per-scenario measurements; “≈Active Requests/Day” assumes an 8-hour workday. Prefill is included only when the scenario input is close to the actual average input of the matched tier; unmatched scenarios use only RPM, TPM, concurrency and decode."))
+            .Append("</p></details>");
+
+        if (a.CacheHitRate > 0 && a.CacheScenarios is { Count: > 0 })
+        {
+            var cacheRows = scenarios.Select(s =>
+            {
+                var adjusted = a.CacheScenarios.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
+                var before = s.MaxRegisteredUsers;
+                var after = adjusted?.MaxRegisteredUsers ?? 0;
+                var lift = before > 0 ? after / before : 0;
+                return new[]
+                {
+                    $"<td><b>{Esc(ScenarioName(s))}</b></td>",
+                    $"<td class=\"num\">{Cust(before)}</td>",
+                    $"<td class=\"num\"><strong>{Cust(after)}</strong></td>",
+                    $"<td class=\"num\">{RatioText(lift)}</td>",
+                };
+            });
+            sb.Append("<details class=\"fold\"><summary>").Append(Loc.T("缓存命中率折算", "Cache Hit Rate Adjustment")).Append("</summary>");
+            sb.Append(Table(new[]
+            {
+                Loc.T("场景", "Scenario"),
+                "~" + Loc.T("冷缓存注册人数", "Cold-Cache Registered Users"),
+                "~" + Loc.T("按命中率注册人数", "Hit-Rate Adjusted Users"),
+                "~" + Loc.T("提升", "Lift"),
+            }, cacheRows, "scene-table"));
+            sb.Append("<p class=\"note-line\">")
+                .Append(Loc.F("按生产命中率 {0} 折算；", "Scaled by production hit rate {0}; ", Pct(a.CacheHitRate * 100, 0)))
+                .Append(Loc.F("有效 prefill 需求 = 冷缓存需求 × ((1 - 命中率) + 命中率 × {0:0.0})。",
+                    "effective prefill demand = cold-cache demand × ((1 - hit rate) + hit rate × {0:0.0}).", a.CacheReadCost))
+                .Append(Loc.T(" 只折算 prefill；如果瓶颈是并发、decode 或 RPM，人数不会因为缓存而提升。",
+                    " Only prefill is adjusted; if the bottleneck is concurrency, decode or RPM, user counts do not increase because of caching."))
+                .Append("</p></details>");
+        }
+
+        if (a.BottleneckDetail is { } bd)
+        {
+            sb.Append("<details class=\"fold\"><summary>").Append(Loc.T("最紧场景瓶颈与提升建议", "Tightest Scenario: Bottleneck & Recommendations")).Append("</summary>");
+            sb.Append("<div class=\"cards\">")
+                .Append(Card(Loc.T("瓶颈类型", "Bottleneck Type"), bd.Kind, "", bd.Source))
+                .Append(Card(Loc.T("当前", "Current"), bd.CurrentValue, bd.Unit,
+                    Loc.T("本次评估的约束值", "Constraint value in this assessment")))
+                .Append(Card(Loc.T("建议目标", "Suggested Target"), bd.SuggestedTarget, "",
+                    Loc.T("目标人数需要达到的容量", "Capacity required to reach the target users")))
+                .Append("</div>");
+            sb.Append($"<p><b>{Loc.T("提升后预期：", "Expected After Improvement:")}</b>{Esc(bd.ExpectedEffect)}</p>");
+            sb.Append($"<p><b>{Loc.T("怎么提升：", "How to Improve:")}</b>{Esc(bd.Action)}</p>");
+            sb.Append("<p class=\"note-line\">")
+                .Append(Loc.T("提升到建议目标后，实际可服务人数仍受其他上限约束；以上为线性近似。",
+                    "Even after reaching the suggested target, actual serviceable users remain constrained by other limits; the above is a linear approximation."))
+                .Append("</p></details>");
+        }
+        sb.Append("</div>");
+        return sb.ToString();
+    }
+
+    /// <summary>报告末尾的“口径、边界与公式”：所有定义、SLO、公式、样本限制集中出现一次。</summary>
     private static string ScopeSection(ServiceAssessment a, IReadOnlyList<ScenarioCapacity> scenarios)
     {
         var sb = new StringBuilder("<div class=\"section\"><h2>")
-            .Append(Loc.T("四、评估口径", "4. Assessment Methodology"))
+            .Append(Loc.T("五、口径、边界与公式", "5. Methodology, Boundaries & Formulas"))
             .Append("</h2>");
         sb.Append("<div class=\"cards\">")
             .Append(Card(Loc.T("测试负载", "Test Load"), string.IsNullOrWhiteSpace(a.TestLoadName) ? Loc.T("未记录", "Not recorded") : a.TestLoadName, "",
@@ -476,68 +728,60 @@ public static class ServiceAssessmentReport
             .Append(Card(Loc.T("缓存口径", "Cache Mode"), ShortCacheMode(a.CacheMode), "",
                 a.CacheHitRate > 0
                     ? Loc.F("按命中率 {0} 折算", "Scaled by hit rate {0}", Pct(a.CacheHitRate * 100, 0))
-                    : Loc.T("本次实测缓存条件", "Cache condition during this measurement")))
+                    : Loc.T("按各场景内置命中率折算 prefill，或本次实测缓存条件", "Prefill scaled by each scenario's built-in hit rate, or the measured cache condition")))
             .Append(Card(Loc.T("使用强度", "Usage Intensity"), Loc.T("自动三档", "Auto (3 levels)"), "",
                 Loc.T("轻量 0.6× / 日常 1.0× / 重度 2.0×；不需要手动选择", "Light 0.6× / Daily 1.0× / Heavy 2.0×; no manual selection needed")))
-            .Append(Card(Loc.T("自动推演", "Auto Projection"), Loc.F("{0} 场景 × 3 强度", "{0} scenarios × 3 intensities", scenarios.Count), "",
-                Loc.T("另给 100 / 500 / 1000 / 2000 人的达标表；不再要求选报告主场景", "Also provides attainment tables for 100 / 500 / 1000 / 2000 users; no primary scenario selection required")))
+            .Append(Card(Loc.T("目标缺口", "Target Gap"), Loc.T("目标 ÷ 当前人数", "Target ÷ capacity"), "",
+                Loc.T("“不足 N×”表示当前容量约为目标的 1/N，需把瓶颈提升约 N 倍", "“Short N×” means capacity is about target/N; the bottleneck needs roughly an N× increase")))
             .Append("</div>");
 
-        if (scenarios.Count > 0)
-        {
-            var rows = scenarios.Select(s =>
-            {
-                var effectiveRpm = s.Scenario.ActiveUserRpm * a.UsageIntensityFactor;
-                return new[]
-                {
-                    $"<td><b>{Esc(ScenarioName(s))}</b></td>",
-                    $"<td class=\"num\">{Num0(s.Scenario.InputTokens)} / {Num0(s.Scenario.OutputTokens)}</td>",
-                    $"<td class=\"num\">{Num(s.Scenario.AvgRequestSeconds)} s</td>",
-                    $"<td class=\"num\">{Num(s.Scenario.ActiveUserRpm)}</td>",
-                    $"<td class=\"num\">{Num(effectiveRpm)}</td>",
-                    $"<td class=\"num\">{Num0(effectiveRpm * 8 * 60)}</td>",
-                    $"<td class=\"num\">{Num(s.Scenario.ActiveRatio)} / {Num(s.Scenario.PeakFactor)}</td>",
-                    $"<td class=\"num\">{Num0(a.TestInputTokens)}</td>",
-                    $"<td>{(s.PrefillMatched ? Loc.T("匹配", "Matched") : "<span class=\"tag-muted\">" + Loc.T("未匹配", "Not matched") + "</span>")}</td>",
-                };
-            });
-            sb.Append("<h3>").Append(Loc.T("场景假设与 prefill 匹配", "Scenario Assumptions & Prefill Matching")).Append("</h3>");
-            sb.Append(Table(
-                new[]
-                {
-                    Loc.T("场景", "Scenario"),
-                    "~" + Loc.T("场景输入 / 输出", "Scenario Input / Output"),
-                    "~" + Loc.T("请求时长", "Request Duration"),
-                    "~" + Loc.T("基准 RPM", "Base RPM"),
-                    "~" + Loc.T("强度后 RPM", "Intensity-Adjusted RPM"),
-                    "~" + Loc.T("≈活跃请求/日", "≈Active Requests/Day"),
-                    "~α / β",
-                    "~" + Loc.T("测试负载输入", "Test Load Input"),
-                    "prefill",
-                },
-                rows, "scene-table"));
-            sb.Append("<p class=\"note-line\">").Append(Loc.T(
-                "场景是业务假设，不是逐场景实测。测试负载只决定本次实测能力；prefill 仅在场景输入与测试负载输入接近时参与折算，未匹配场景只用 RPM、TPM、并发、decode 四项。 使用强度自动跑三档：轻量 0.6× / 日常 1.0× / 重度 2.0×；“≈活跃请求/日”按 8 小时工作制折算。",
-                "Scenarios are business assumptions, not per-scenario measurements. The test load determines only the measured capability of this run; prefill is included in the estimate only when the scenario input is close to the test load input, and unmatched scenarios use only the four limits: RPM, TPM, concurrency and decode. Usage intensity automatically runs three levels: Light 0.6× / Daily 1.0× / Heavy 2.0×; “≈Active Requests/Day” assumes an 8-hour workday."))
-                .Append("</p>");
-        }
-
-        sb.Append("<h3>").Append(Loc.T("怎么折算", "How the Conversion Works")).Append("</h3>");
+        sb.Append("<h3>").Append(Loc.T("5.1 折算公式与 SLO 口径", "5.1 Conversion Formulas & SLO Basis")).Append("</h3>");
         sb.Append("<ul class=\"findings\">" +
                   "<li><b>" + Loc.T("每注册用户 RPM", "RPM per Registered User") + "</b> = " +
-                  Loc.T("活跃人均 RPM × 使用强度倍率（轻量 0.6× / 日常 1.0× / 重度 2.0×）× α × β。",
-                        "Active RPM per user × usage intensity factor (Light 0.6× / Daily 1.0× / Heavy 2.0×) × α × β.") + "</li>" +
+                  Loc.T("活跃人均 RPM × 使用强度倍率（轻量 0.6× / 日常 1.0× / 重度 2.0×）× 忙时活跃比例 α × 峰值系数 β。",
+                        "Active RPM per user × usage intensity factor (Light 0.6× / Daily 1.0× / Heavy 2.0×) × peak-hour active ratio α × peak factor β.") + "</li>" +
                   "<li><b>" + Loc.T("每注册用户 TPM / 并发", "TPM / Concurrency per Registered User") + "</b> " +
-                  Loc.T("由该 RPM 和单请求输入/输出、请求时长推导。",
-                        "is derived from that RPM together with per-request input/output and request duration.") + "</li>" +
+                  Loc.T("由该 RPM 与单请求输入/输出 token、平均请求时长推导。",
+                        "is derived from that RPM together with per-request input/output tokens and average request duration.") + "</li>" +
+                  "<li><b>" + Loc.T("SLO 合格档", "SLO-Qualified Tier") + "</b>：" +
+                  Loc.T("在每个场景匹配的输入档内，取满足“无 429/错误、成功率 ≥99%、TTFT P95 ≤ 该场景首 Token 容忍上限、单流 TPS P50 ≥ 目标速度”的最高档；人数折算使用该档 × 0.7。",
+                        "within each scenario's matched input tier, take the highest tier meeting no 429/errors, ≥99% success, TTFT P95 ≤ the scenario's first-token tolerance, and single-stream TPS P50 ≥ target speed; user conversion uses that tier × 0.7.") + "</li>" +
                   "<li><b>" + Loc.T("可服务人数", "Serviceable Users") + "</b> = " +
-                  Loc.T("RPM、TPM、并发、prefill、decode 五项上限取最小；瓶颈列会标出来源。",
+                  Loc.T("RPM、TPM、并发、prefill、decode 五项上限取最小；瓶颈列标明来源。",
                         "the minimum of the five limits: RPM, TPM, concurrency, prefill and decode; the bottleneck column shows the source.") + "</li>" +
-                  "<li><b>" + Loc.T("报告不再要求选主场景", "No primary scenario selection") + "</b>" +
-                  Loc.T("：自动取日常强度下可服务人数最少的场景作为“最紧场景”。",
-                        ": the scenario with the fewest serviceable users at Daily intensity is automatically taken as the “tightest scenario”.") + "</li>" +
+                  "<li><b>" + Loc.T("最紧场景", "Tightest Scenario") + "</b>：" +
+                  Loc.T("自动取日常强度下可服务注册人数最少的已验证场景；目标缺口 = 目标人数 ÷ 当前可服务注册人数。",
+                        "automatically the verified scenario with the fewest serviceable registered users at Daily intensity; target gap = target users ÷ serviceable registered users.") + "</li>" +
+                  "<li><b>" + Loc.T("阶梯观测口径", "Ladder Observation Basis") + "</b>：" +
+                  Loc.T("阶梯表中的“TTFT≤SLO 占比”统一按 2,000 ms 观察口径展示；“单流速度变化”以该输入档最低可用样本档位为基准；“最后健康档”只按无 429/错误且成功率 ≥99% 判定，含首 Token 体验的合格档见第二节。",
+                        "the ladder table's “TTFT≤SLO Rate” uses a uniform 2,000 ms observation basis; “Single-Stream Speed Change” is based on the lowest usable sample tier of that input tier; “Last Healthy Tier” only checks no 429/errors and ≥99% success, while the TTFT SLO-qualified tier is in Section 2.") + "</li>" +
                   "</ul>");
-        sb.Append("</div>");
+        if (!string.IsNullOrWhiteSpace(a.SafeConcurrencyBasis))
+            sb.Append("<p class=\"note-line\"><b>").Append(Loc.T("主档吞吐安全并发口径：", "Main-tier throughput safe concurrency: "))
+                .Append("</b>").Append(Esc(a.SafeConcurrencyBasis)).Append("</p>");
+
+        sb.Append("<h3>").Append(Loc.T("5.2 测试条件与边界", "5.2 Test Conditions & Limitations")).Append("</h3>");
+        sb.Append("<p>").Append(Esc(string.IsNullOrWhiteSpace(a.TestConditions) ? "—" : a.TestConditions)).Append("</p>");
+        if (!string.IsNullOrWhiteSpace(a.Warning))
+            sb.Append("<div class=\"soft-note\"><b>").Append(Loc.T("需要注意：", "Note:"))
+                .Append("</b>").Append(Esc(a.Warning)).Append("</div>");
+        sb.Append("<ul class=\"findings\">")
+            .Append("<li><b>" + Loc.T("不做判定", "No Pass/Fail Judgment") + "</b>" +
+                    Loc.T("：报告只呈现实测指标与容量折算，不做通过 / 不通过判定，也不做分级着色；是否满足业务要求由使用方结合自身标准判断。",
+                          ": the report presents measured metrics and capacity estimates only; it makes no pass/fail judgment and applies no grading colors. Whether business requirements are met is left to the reader's own standards.") + "</li>")
+            .Append("<li><b>" + Loc.T("不做对比排名", "No Cross-Comparison or Ranking") + "</b>" +
+                    Loc.T("：不同端点、模型、输入规模与推理状态下的快照不能直接横向比较。",
+                          ": snapshots from different endpoints, models, input sizes or reasoning states cannot be compared directly.") + "</li>")
+            .Append("<li><b>" + Loc.T("聚焦服务侧", "Service-Side Focus") + "</b>" +
+                    Loc.T("：结论只描述服务表现与人数折算，不包含设备侧指标，也不包含成本模型。",
+                          ": conclusions describe service performance and user capacity estimates only; device-side metrics and cost models are not included.") + "</li>")
+            .Append("<li><b>" + Loc.T("人数折算为假设值", "User Capacity Is an Estimate Based on Assumptions") + "</b>" +
+                    Loc.T("：按给定人员场景画像折算，实际可服务量受忙时活跃比例、业务分布与请求长短变化影响。",
+                          ": estimates are derived from the given user scenario profile; actual capacity is affected by peak-hour active ratios, traffic distribution and changes in request length.") + "</li>")
+            .Append("<li><b>" + Loc.T("实测快照", "Measured Snapshot") + "</b>" +
+                    Loc.T("：结果受网络、上游负载与配额策略影响，复测数值可能变化；关键结论建议多次采样后观察趋势。",
+                          ": results are affected by network conditions, upstream load and quota policies, so re-tests may vary; for key conclusions, sample multiple times and observe trends.") + "</li>")
+            .Append("</ul></div>");
         return sb.ToString();
     }
 
@@ -560,15 +804,38 @@ public static class ServiceAssessmentReport
     private static string ScenarioName(ScenarioCapacity s)
         => string.IsNullOrWhiteSpace(s.Scenario.Name) ? s.Scenario.Key : s.Scenario.Name;
 
+    /// <summary>场景首 Token SLO 与采用的合格档，便于报告核对人数为何下降。</summary>
+    private static string SloText(ScenarioCapacity s)
+    {
+        var slo = $"{s.TtftSloMs / 1000.0:0.#} s";
+        if (!s.BucketMatched) return "—";
+        if (!s.TtftSloMet) return slo + Loc.T(" · 无合格档", " · no qualifying tier");
+        return s.SloLevelConcurrency is int c
+            ? slo + Loc.F(" · {0} 路档", " · {0}-stream tier", c)
+            : slo;
+    }
+
     private static string ScenarioNote(ScenarioCapacity s)
         => string.IsNullOrWhiteSpace(s.Bottleneck) ? "—" : s.Bottleneck;
 
     /// <summary>根据实测输入/输出流量占比，给出 prefill 与 decode 谁先紧的方向性说明。</summary>
     private static string BottleneckReading(ServiceAssessment a)
     {
-        var inputTps = a.MeasuredInputTps;
-        var outputTps = a.MeasuredOutputTps;
+        var primary = ScenariosOf(a)
+            .Where(s => s.BucketMatched)
+            .OrderBy(s => s.MaxRegisteredUsers)
+            .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
+            .FirstOrDefault();
+        var inputTps = primary?.MeasuredInputTps ?? a.MeasuredInputTps;
+        var outputTps = primary?.MeasuredOutputTps ?? a.MeasuredOutputTps;
         var sb = new StringBuilder();
+        if (primary is not null)
+        {
+            sb.Append(Loc.F("按最紧场景「{0}」的 SLO 合格档（{1}{2}）：",
+                "For the tightest scenario \"{0}\" at its SLO-qualified tier ({1}{2}): ",
+                ScenarioName(primary), primary.BucketName,
+                primary.SloLevelConcurrency is int lc ? Loc.F(" {0} 路", " {0} streams", lc) : ""));
+        }
 
         if (inputTps is double iv && outputTps is double ov && iv + ov > 0)
         {
@@ -576,35 +843,37 @@ public static class ServiceAssessmentReport
             if (inputShare >= 0.5)
             {
                 sb.Append(Loc.F(
-                    "实测输入 {0} tok/s，占本次 token 流量的 {1}；输入侧消化了更多 token，输入较长的场景里 prefill 通常更早逼近容量上限，表现为首 Token 变慢、排队上升。",
-                    "Measured input {0} tok/s, {1} of the token traffic in this run; the input side consumed more tokens, so in input-heavy scenarios prefill usually approaches the capacity limit earlier, manifesting as slower TTFT and growing queues.",
+                    "实测输入 {0} tok/s，占 token 流量的 {1}；输入侧消化了更多 token，输入较长的场景里 prefill 通常更早逼近容量上限，表现为首 Token 变慢、排队上升。",
+                    "measured input {0} tok/s, {1} of the token traffic; the input side consumed more tokens, so in input-heavy scenarios prefill usually approaches the capacity limit earlier, manifesting as slower TTFT and growing queues.",
                     Num(iv), Pct(inputShare * 100, 1)));
             }
             else
             {
                 sb.Append(Loc.F(
-                    "实测输出 {0} tok/s，占本次 token 流量的 {1}；输出侧消化了更多 token，长输出场景里 decode 通常更早逼近容量上限，表现为单流生成速率下降或请求长时间占用。",
-                    "Measured output {0} tok/s, {1} of the token traffic in this run; the output side consumed more tokens, so in long-output scenarios decode usually approaches the capacity limit earlier, manifesting as lower single-stream generation speed or long-held requests.",
+                    "实测输出 {0} tok/s，占 token 流量的 {1}；输出侧消化了更多 token，长输出场景里 decode 通常更早逼近容量上限，表现为单流生成速率下降或请求长时间占用。",
+                    "measured output {0} tok/s, {1} of the token traffic; the output side consumed more tokens, so in long-output scenarios decode usually approaches the capacity limit earlier, manifesting as lower single-stream generation speed or long-held requests.",
                     Num(ov), Pct((1 - inputShare) * 100, 1)));
             }
         }
         else
         {
             sb.Append(Loc.T(
-                "本次输入 / 输出 tok/s 至少缺一项，无法从流量占比直接判断 prefill 与 decode 谁先紧；请结合场景瓶颈列与实测 TPM 一起观察。",
+                "输入 / 输出 tok/s 至少缺一项，无法从流量占比直接判断 prefill 与 decode 谁先紧；请结合场景瓶颈列与实测 TPM 一起观察。",
                 "At least one of input / output tok/s is missing, so it is not possible to tell directly from traffic share whether prefill or decode is the tighter constraint; review it together with the scenario bottleneck column and measured TPM."));
         }
 
-        if (a.AvgInflight is double inflight && a.SafeConcurrency > 0 && inflight >= a.SafeConcurrency * 0.9)
+        var inflight = primary?.MeasuredAvgInflight ?? a.AvgInflight;
+        var safeConc = primary?.SloSafeConcurrency ?? a.SafeConcurrency;
+        if (inflight is double inf && safeConc > 0 && inf >= safeConc * 0.9)
             sb.Append(Loc.F(
-                " 平均在途 {0} 路，已接近安全并发 {1} 路，此时并发更可能是先触顶的约束，排队会直接抬高首 Token 与请求时长。",
-                " Average in-flight {0} streams, close to the safe concurrency of {1} streams; concurrency is more likely the first constraint to hit its ceiling here, and queuing directly increases TTFT and request duration.",
-                Num(inflight), Num0(a.SafeConcurrency)));
-        else if (a.AvgInflight is double inflight2)
+                " 平均在途 {0} 路，已达到或超过该场景 SLO 安全并发 {1} 路，此时并发更可能是先触顶的约束，排队会直接抬高首 Token 与请求时长。",
+                " Average in-flight {0} streams, at or above the scenario's SLO-safe concurrency of {1} streams; concurrency is more likely the first constraint to hit its ceiling here, and queuing directly increases TTFT and request duration.",
+                Num(inf), Num0(safeConc)));
+        else if (inflight is double inflight2)
             sb.Append(Loc.F(
-                " 平均在途 {0} 路，低于安全并发 {1} 路，并发尚未吃满，先紧的约束更可能来自 token 流量或配额。",
-                " Average in-flight {0} streams, below the safe concurrency of {1} streams; concurrency is not saturated, so the tighter constraint is more likely token traffic or quota.",
-                Num(inflight2), Num0(a.SafeConcurrency)));
+                " 平均在途 {0} 路，低于该场景 SLO 安全并发 {1} 路，并发尚未吃满，先紧的约束更可能来自 token 流量或配额。",
+                " Average in-flight {0} streams, below the scenario's SLO-safe concurrency of {1} streams; concurrency is not saturated, so the tighter constraint is more likely token traffic or quota.",
+                Num(inflight2), Num0(safeConc)));
 
         if (!string.IsNullOrWhiteSpace(a.PrimaryBottleneck))
             sb.Append(Loc.F(" 本次评估给出的首要瓶颈：{0}。", " Primary bottleneck given by this assessment: {0}.", a.PrimaryBottleneck));
@@ -644,218 +913,96 @@ public static class ServiceAssessmentReport
             .Append("</h2>");
         conclusion.Append($"<div class=\"summary\"><div class=\"headline\">{Esc(headline)}</div>")
             .Append($"<p><b>{Loc.T("首要瓶颈：", "Primary Bottleneck:")}</b>{Esc(bottleneck)}</p></div>");
-        conclusion.Append("<div class=\"cards\">")
-            .Append(Card(Loc.T("目标人数", "Target Users"), a.TargetUsers > 0 ? Num0(a.TargetUsers) : Loc.T("自动", "Auto"), a.TargetUsers > 0 ? Loc.T("人", "users") : "",
-                a.TargetUsers > 0
-                    ? Loc.T("按该目标做缺口分析", "Gap analysis against this target")
-                    : Loc.T("按 100 / 500 / 1000 / 2000 人生成达标表", "Attainment tables for 100 / 500 / 1000 / 2000 users")))
-            .Append(Card(Loc.T("实测安全并发", "Measured Safe Concurrency"), Num0(a.SafeConcurrency), Loc.T("路", "streams"),
-                Loc.F("{0}：实测健康档 {1} 路 × 安全系数 0.7", "{0}: measured healthy tier {1} streams × safety factor 0.7",
-                    string.IsNullOrWhiteSpace(a.TestLoadName) ? Loc.T("主输入档", "Primary input bucket") : a.TestLoadName,
-                    Num(a.HealthyConcurrency))))
-            .Append(Card(Loc.T("缓存口径", "Cache Mode"), ShortCacheMode(a.CacheMode), "",
-                a.CacheHitRate > 0
-                    ? a.PrefillLimit is null
-                        ? Loc.F("按命中率 {0} 设置，但本次 prefill 未匹配，未折算", "Hit rate {0} configured, but prefill was not matched in this run; not applied", Pct(a.CacheHitRate * 100, 0))
-                        : Loc.F("按命中率 {0} 折算，有效 prefill ×{1}", "Scaled by hit rate {0}; effective prefill ×{1}", Pct(a.CacheHitRate * 100, 0), Num(a.CachePrefillMultiplier))
-                    : a.CacheMode.Contains("内置", StringComparison.Ordinal)
-                      || a.CacheMode.Contains("Built-in", StringComparison.OrdinalIgnoreCase)
-                        ? Loc.T("按各场景内置命中率折算 prefill", "Prefill scaled by each scenario's built-in hit rate")
-                        : Loc.T("关闭缓存或实测热缓存", "Cache disabled or measured hot cache")))
-            .Append(Card(Loc.T("实测缓存命中", "Measured Cache Hit"), a.MeasuredCacheHitRate is double mh ? Pct(mh, 1) : Loc.T("未返回", "Not returned"), "",
-                a.MeasuredCacheHitRate is null
-                    ? Loc.T("本次响应未携带 cached tokens 字段", "Responses in this run did not include the cached tokens field")
-                    : Loc.T("来自供应商 usage 的缓存命中统计", "Cache hit statistics from the provider usage")))
+        var concludedMatched = scenarios
+            .Where(s => s.BucketMatched)
+            .OrderBy(s => s.MaxRegisteredUsers)
+            .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
+            .ToList();
+        var concludedPositive = concludedMatched.Where(s => s.MaxRegisteredUsers > 0).ToList();
+        var concludedWorst = concludedMatched.FirstOrDefault();
+        static string HeadPeople(double value) => value > 0 && value < 1 ? "<1" : value.ToString("N0", CultureInfo.InvariantCulture);
+        var concludedRange = concludedPositive.Count == 0
+            ? "—"
+            : (Math.Abs(concludedPositive[^1].MaxRegisteredUsers - concludedPositive[0].MaxRegisteredUsers) < 0.5
+                ? HeadPeople(concludedPositive[0].MaxRegisteredUsers)
+                : $"{HeadPeople(concludedPositive[0].MaxRegisteredUsers)}–{HeadPeople(concludedPositive[^1].MaxRegisteredUsers)}");
+        var concludedWorstSlo = concludedWorst is null ? "—" : $"≤{concludedWorst.TtftSloMs / 1000.0:0.#}s";
+        conclusion.Append("<div class=\"cards cards-4\">")
+            .Append(Card(Loc.T("已验证场景", "Verified Scenarios"), $"{concludedMatched.Count} / {scenarios.Count}", "",
+                concludedMatched.Count == scenarios.Count
+                    ? Loc.T("所有场景均有匹配输入档", "All scenarios have a matched input tier")
+                    : Loc.F("另有 {0} 个场景未验证", "{0} scenario(s) unverified", scenarios.Count - concludedMatched.Count)))
+            .Append(Card(Loc.T("可服务注册人数", "Serviceable Registered Users"), concludedRange, "",
+                Loc.T("首 Token P95 SLO 约束下，各已验证场景的范围", "Range across verified scenarios under TTFT P95 SLO")))
+            .Append(Card(Loc.T("最紧场景", "Tightest Scenario"), concludedWorst is null ? "—" : ScenarioName(concludedWorst), "",
+                concludedWorst is null
+                    ? "—"
+                    : Loc.F("{0} 注册 / {1} 活跃", "{0} registered / {1} active",
+                        Cust(concludedWorst.MaxRegisteredUsers), Cust(concludedWorst.MaxActiveUsers))))
+            .Append(Card(Loc.T("最紧场景首 Token SLO", "Tightest-Scenario TTFT SLO"), concludedWorstSlo, "",
+                concludedWorst is null ? "—" : SloText(concludedWorst)))
             .Append("</div>");
-        conclusion.Append("<p class=\"note-line\"><b>")
-            .Append(Loc.T("安全并发怎么来的：", "How Safe Concurrency Is Derived:"))
-            .Append("</b>")
-            .Append(Esc(a.SafeConcurrencyBasis))
-            .Append(Loc.F(" 实测安全并发 {0} 路；", " Measured safe concurrency {0} streams; ", Num0(a.SafeConcurrency)))
-            .Append(Loc.T("逐档成功率、限流、时延与单流速度见第三节的阶梯实测表。",
-                "per-tier success rate, throttling, latency and single-stream speed are shown in the ladder table in Section 3."))
-            .Append("</p>");
-
-        if (scenarios.Count > 0)
+        if (concludedMatched.Count > 0)
         {
-            conclusion.Append("<h3>").Append(Loc.T("各场景可服务人数", "Serviceable Users by Scenario")).Append("</h3><div class=\"cards cards-4\">");
-            foreach (var s in scenarios)
-            {
-                var detail = Loc.F("每注册用户 {0} TPM · {1} RPM", "{0} TPM · {1} RPM per registered user",
-                                   Num0(s.RequiredTpmPerRegistered), Num(s.RequiredRpmPerRegistered)) +
-                             (string.IsNullOrWhiteSpace(s.Bottleneck)
-                                 ? ""
-                                 : Loc.F(" · 瓶颈：{0}", " · Bottleneck: {0}", s.Bottleneck) +
-                                   (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.F("（{0}）", " ({0})", s.BottleneckSource))) +
-                             (s.TargetUsers > 0
-                                 ? Loc.F(" · 目标 {0} 人需 {1} RPM / {2} 路", " · Target {0} users need {1} RPM / {2} streams",
-                                     Num0(s.TargetUsers), Num0(s.TargetRpm), Num(s.TargetConcurrency))
-                                 : "");
-                var verified = s.MaxRegisteredUsers > 0;
-                conclusion.Append(Card(ScenarioName(s),
-                    verified ? $"{Cust(s.MaxRegisteredUsers)} / {Cust(s.MaxActiveUsers)}" : Loc.T("未验证", "Not verified"),
-                    verified ? Loc.T("注册 / 活跃", "Registered / Active") : "",
-                    verified ? detail : Loc.T("场景输入与已测输入档不是同一量级，需补测对应输入档",
-                        "Scenario input is not the same order of magnitude as the measured input bucket; the matching input bucket must be tested")));
-            }
-            conclusion.Append("</div>");
-            conclusion.Append("<p class=\"note-line\">").Append(Loc.F(
-                "人数按“注册用户”为主口径，括号内为忙时活跃人数；目标 {0} 人，使用强度「{1}」（×{2:0.0}）。α / β 为场景假设，实际受业务分布影响；结论不是承诺值。",
-                "User counts use “registered users” as the primary basis, with peak-hour active users in parentheses; target {0} users, usage intensity “{1}” (×{2:0.0}). α / β are scenario assumptions and actual results depend on traffic distribution; the conclusion is not a commitment.",
-                Num0(a.TargetUsers), Esc(a.UsageIntensity), a.UsageIntensityFactor)).Append("</p>");
+            var top3 = concludedMatched.Take(3).Select(s =>
+                $"{Esc(ScenarioName(s))} <b>{Cust(s.MaxRegisteredUsers)} / {Cust(s.MaxActiveUsers)}</b>（{Esc(s.Bottleneck)}）");
+            conclusion.Append("<p class=\"note-line\"><b>")
+                .Append(Loc.T("最紧场景（注册 / 活跃）：", "Tightest scenarios (registered / active): "))
+                .Append("</b>").Append(string.Join(" · ", top3)).Append("</p>");
         }
-        else
+        var targetInfo = a.TargetUsers > 0
+            ? Loc.F("目标 {0} 人", "target {0} users", Num0(a.TargetUsers))
+            : Loc.T("目标自动档位（100 / 500 / 1000 / 2000 人）", "automatic target tiers (100 / 500 / 1000 / 2000 users)");
+        conclusion.Append("<p class=\"note-line\">").Append(Loc.F(
+            "{0}；使用强度「{1}」（×{2:0.0}）；缓存口径：{3}。人数按注册用户口径，括号内为忙时活跃人数；完整公式、SLO 与边界见第五节。",
+            "{0}; usage intensity “{1}” (×{2:0.0}); cache mode: {3}. Counts use registered users, with peak-hour active users in parentheses; see Section 5 for formulas, SLOs and boundaries.",
+            targetInfo, Esc(a.UsageIntensity), a.UsageIntensityFactor, Esc(CacheModeDisplay(a.CacheMode))))
+            .Append("</p>");
+        if (scenarios.Count == 0)
         {
             conclusion.Append("<p class=\"note-line\">")
                 .Append(Loc.T("本次评估未提供人员场景画像，因此不展示可服务人数。",
                     "This assessment did not provide a user scenario profile, so serviceable user counts are not shown."))
                 .Append("</p>");
         }
-        conclusion.Append("</div>");
+        // 用户体验：按场景 × 并发查看，不再把单个主档快照当作全体用户体验
+        var uxScenarios = scenarios
+            .Where(s => s.BucketMatched && a.Buckets.Any(b => b.Name == s.BucketName && b.Snapshots.Count > 0))
+            .ToList();
+        var uxPrimary = uxScenarios
+            .OrderBy(s => s.MaxRegisteredUsers)
+            .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
+            .FirstOrDefault();
+        var uxInitialBucket = uxPrimary is null
+            ? null
+            : a.Buckets.FirstOrDefault(b => b.Name == uxPrimary.BucketName && b.Snapshots.Count > 0);
+        var uxInitialSnapshots = uxInitialBucket?.Snapshots ?? Array.Empty<AssessmentLevelSnapshot>();
+        var uxInitialSnap = uxPrimary?.SloLevelConcurrency is int initConc
+            ? uxInitialSnapshots.FirstOrDefault(x => Math.Abs(x.Concurrency - initConc) < 0.001)
+            : null;
+        uxInitialSnap ??= uxInitialSnapshots.OrderBy(x => x.Concurrency).LastOrDefault();
+        var uxHasSelector = uxScenarios.Count > 0 && uxInitialBucket is not null && uxInitialSnap is not null;
+        double? UxOf(Func<AssessmentLevelSnapshot, double?> get, double? fallback)
+            => uxHasSelector && uxInitialSnap is not null ? get(uxInitialSnap) : fallback;
+        var uxTtftP50 = UxOf(x => x.TtftP50, a.TtftP50);
+        var uxTtftP90 = UxOf(x => x.TtftP90, a.TtftP90);
+        var uxTtftP95 = UxOf(x => x.TtftP95, a.TtftP95);
+        var uxTpotP50 = UxOf(x => x.TpotP50, a.TpotP50);
+        var uxTpsP50 = UxOf(x => x.TpsP50, a.SingleStreamTpsP50);
+        var uxTpsP95 = UxOf(x => x.TpsP95, a.SingleStreamTpsP95);
+        var uxOutP50 = UxOf(x => x.OutputLenP50, a.OutputLenP50);
+        var uxOutP90 = UxOf(x => x.OutputLenP90, a.OutputLenP90);
+        var uxOutP99 = UxOf(x => x.OutputLenP99, a.OutputLenP99);
+        var uxOutMax = UxOf(x => x.OutputLenMax, a.OutputLenMax);
+        var uxMeasuredConc = uxHasSelector && uxInitialSnap is not null ? uxInitialSnap.Concurrency : a.MeasuredConcurrency;
+        var uxErrorRate = uxHasSelector && uxInitialSnap is not null
+            ? (uxInitialSnap.Planned > 0
+                ? 100.0 * Math.Max(0, uxInitialSnap.Planned - uxInitialSnap.Success) / uxInitialSnap.Planned
+                : 0)
+            : a.ErrorRate;
+        var uxThrottled = uxHasSelector && uxInitialSnap is not null ? uxInitialSnap.Throttled : a.Throttled;
+        var uxStrict = uxHasSelector && uxInitialSnap is not null ? uxInitialSnap.Strict : a.Strict;
 
-        // 服务容量与场景
-        var sceneSection = new StringBuilder("<div class=\"section\"><h2>")
-            .Append(Loc.T("五、按场景折算的可服务人数", "5. Serviceable Users by Scenario"))
-            .Append("</h2>");
-        if (scenarios.Count > 0)
-        {
-            var sceneRows = scenarios.Select(s => new[]
-            {
-                $"<td><b>{Esc(ScenarioName(s))}</b>" +
-                (string.IsNullOrWhiteSpace(s.Scenario.Key) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.Scenario.Key)}</span>") +
-                "</td>",
-                $"<td class=\"num\">{Num(s.Scenario.ActiveUserRpm)} / {Num(s.Scenario.ActiveUserRpm * a.UsageIntensityFactor)}</td>",
-                $"<td class=\"num\">{Num(s.Scenario.ActiveRatio)} / {Num(s.Scenario.PeakFactor)}</td>",
-                $"<td class=\"num\">{Num0(s.Scenario.InputTokens)} / {Num0(s.Scenario.OutputTokens)}</td>",
-                $"<td class=\"num\">{Num(s.Scenario.AvgRequestSeconds)} s</td>",
-                $"<td class=\"num\">{Num0(s.RequiredTpmPerRegistered)}</td>",
-                $"<td class=\"num\">{Num(s.RequiredConcurrencyPerRegistered)}</td>",
-                $"<td class=\"num\"><strong>{Cust(s.MaxRegisteredUsers)}</strong></td>",
-                $"<td class=\"num\">{Cust(s.MaxActiveUsers)}</td>",
-                $"<td class=\"num\">{Num(s.TargetConcurrency)}</td>",
-                $"<td>{Esc(s.Bottleneck)}{(string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.BottleneckSource)}</span>")}{(s.PrefillMatched ? "" : "<br><span class=\"tag-muted\">" + Loc.T("prefill 未匹配", "prefill not matched") + "</span>")}</td>",
-            });
-
-            sceneSection.Append(Table(
-                new[]
-                {
-                    Loc.T("场景", "Scenario"),
-                    "~" + Loc.T("活跃 RPM（基准 / 强度后）", "Active RPM (Base / Adjusted)"),
-                    "~α / β",
-                    "~" + Loc.T("输入 / 输出 token", "Input / Output Tokens"),
-                    "~" + Loc.T("请求时长", "Request Duration"),
-                    "~" + Loc.T("每注册用户 TPM", "TPM per Registered User"),
-                    "~" + Loc.T("每注册用户并发", "Concurrency per Registered User"),
-                    Loc.T("可服务注册人数", "Serviceable Registered Users"),
-                    "~" + Loc.T("忙时活跃人数", "Peak-Hour Active Users"),
-                    Loc.T("瓶颈", "Bottleneck"),
-                },
-                sceneRows, "scene-table"));
-            sceneSection.Append("<p class=\"note-line\">").Append(Loc.F(
-                "按场景折算（非逐场景实测）：注册用户人均需求 = 活跃人均 RPM × 全局使用强度（×{0:0.0}）× 忙时活跃比例 α × 峰值系数 β；五项上限（RPM、TPM、并发、prefill、decode）取最小得到可服务注册人数。 瓶颈标注了是合同配额还是实测服务能力；目标人数达标表另列。",
-                "Estimated by scenario (not measured per scenario): demand per registered user = active RPM per user × global usage intensity (×{0:0.0}) × peak-hour active ratio α × peak factor β; serviceable registered users is the minimum of the five limits (RPM, TPM, concurrency, prefill, decode). The bottleneck notes whether it is a contracted quota or measured service capability; target user attainment tables are listed separately.",
-                a.UsageIntensityFactor)).Append("</p>");
-
-            if (a.ScenarioBands.Count > 0)
-            {
-                var matrixRows = scenarios.Select(s =>
-                {
-                    var cells = a.ScenarioBands.Select(b =>
-                    {
-                        var cell = b.Capacities.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
-                        return $"<td class=\"num\">{Cust(cell?.MaxRegisteredUsers ?? 0)}</td>";
-                    }).ToList();
-                    var row = new List<string>
-                    {
-                        $"<td><b>{Esc(ScenarioName(s))}</b><br><span class=\"tag-muted\">{Esc(s.Scenario.Key)}</span></td>",
-                    };
-                    row.AddRange(cells);
-                    row.Add($"<td>{Esc(s.Bottleneck)}<br><span class=\"tag-muted\">{Esc(s.BottleneckSource)}</span></td>");
-                    return row.ToArray();
-                });
-                var bandHeaders = a.ScenarioBands.Select(b => $"~{b.Label}").ToList();
-                bandHeaders.Add(Loc.T("日常瓶颈", "Daily Bottleneck"));
-                sceneSection.Append("<h3>").Append(Loc.T("可服务注册人数矩阵", "Serviceable Registered Users Matrix")).Append("</h3>");
-                sceneSection.Append(Table(
-                    new[] { Loc.T("场景", "Scenario") }.Concat(bandHeaders).ToArray(),
-                    matrixRows, "scene-table"));
-                sceneSection.Append("<p class=\"note-line\">").Append(Loc.T(
-                    "自动推演：每个场景 × 轻量 / 日常 / 重度三档，取 RPM、TPM、并发、prefill、decode 五项上限的最小值。数值为可服务注册人数，忙时活跃人数 = 注册人数 × α。",
-                    "Auto projection: for each scenario × Light / Daily / Heavy level, take the minimum of the five limits: RPM, TPM, concurrency, prefill and decode. Values are serviceable registered users; peak-hour active users = registered users × α."))
-                    .Append("</p>");
-            }
-
-            var targetRows = scenarios.Select(s =>
-            {
-                var cells = a.TargetBands.Select(t =>
-                {
-                    var enough = s.MaxRegisteredUsers >= t * 0.95;
-                    var gap = s.MaxRegisteredUsers > 0 ? t / s.MaxRegisteredUsers : 0;
-                    return enough
-                        ? "<td class=\"num\">" + Loc.T("满足", "Met") + "</td>"
-                        : $"<td class=\"num\"><span class=\"tag-muted\">" + Loc.F("不足 {0}", "Short {0}", RatioText(gap)) + "</span></td>";
-                }).ToList();
-                var row = new List<string> { $"<td><b>{Esc(ScenarioName(s))}</b></td>" };
-                row.AddRange(cells);
-                row.Add($"<td>{Esc(s.Bottleneck)}</td>");
-                return row.ToArray();
-            });
-            var targetHeaders = a.TargetBands.Select(t => "~" + Loc.F("{0:N0} 人", "{0:N0} users", t)).ToList();
-            targetHeaders.Add(Loc.T("日常瓶颈", "Daily Bottleneck"));
-            sceneSection.Append("<h3>").Append(Loc.T("目标人数达标表（日常强度）", "Target User Attainment Table (Daily Intensity)")).Append("</h3>");
-            sceneSection.Append(Table(
-                new[] { Loc.T("场景", "Scenario") }.Concat(targetHeaders).ToArray(),
-                targetRows, "scene-table"));
-            sceneSection.Append("<p class=\"note-line\">").Append(Loc.T(
-                "“不足 2.1×”表示当前容量约为目标的 1/2.1，需要把瓶颈提升约 2.1 倍；目标人数只用于达标判断，不参与容量本身。",
-                "“Short 2.1×” means current capacity is about 1/2.1 of the target, so the bottleneck needs roughly a 2.1× increase; target user counts are used only for attainment checks and do not affect capacity itself."))
-                .Append("</p>");
-
-            if (a.CacheHitRate > 0 && a.CacheScenarios is { Count: > 0 })
-            {
-                var cacheRows = scenarios.Select(s =>
-                {
-                    var adjusted = a.CacheScenarios.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
-                    var before = s.MaxRegisteredUsers;
-                    var after = adjusted?.MaxRegisteredUsers ?? 0;
-                    var lift = before > 0 ? after / before : 0;
-                    return new[]
-                    {
-                        $"<td><b>{Esc(ScenarioName(s))}</b></td>",
-                        $"<td class=\"num\">{Cust(before)}</td>",
-                        $"<td class=\"num\"><strong>{Cust(after)}</strong></td>",
-                        $"<td class=\"num\">{RatioText(lift)}</td>",
-                    };
-                });
-                sceneSection.Append("<h3>").Append(Loc.T("缓存命中率折算", "Cache Hit Rate Adjustment")).Append("</h3>");
-                sceneSection.Append(Table(
-                    new[]
-                    {
-                        Loc.T("场景", "Scenario"),
-                        "~" + Loc.T("冷缓存注册人数", "Cold-Cache Registered Users"),
-                        "~" + Loc.T("按命中率注册人数", "Hit-Rate Adjusted Users"),
-                        "~" + Loc.T("提升", "Lift"),
-                    },
-                    cacheRows, "scene-table"));
-                sceneSection.Append("<p class=\"note-line\">")
-                    .Append(Loc.F("按生产命中率 {0} 折算；", "Scaled by production hit rate {0}; ", Pct(a.CacheHitRate * 100, 0)))
-                    .Append(Loc.F("有效 prefill 需求 = 冷缓存需求 × ((1 - 命中率) + 命中率 × {0:0.0})。",
-                        "effective prefill demand = cold-cache demand × ((1 - hit rate) + hit rate × {0:0.0}).", a.CacheReadCost))
-                    .Append(Loc.T(" 这里只折算 prefill；如果瓶颈是并发、decode 或 RPM，人数不会因为缓存而提升。 缓存读仍可能计入 TPM/账单，实际容量以供应商计费口径为准。",
-                        " Only prefill is adjusted here; if the bottleneck is concurrency, decode or RPM, user counts do not increase because of caching. Cache reads may still count toward TPM/billing; actual capacity is subject to the provider's billing rules."))
-                    .Append("</p>");
-            }
-        }
-        else
-        {
-            sceneSection.Append("<p class=\"note-line\">")
-                .Append(Loc.T("本次评估未提供人员场景画像，暂无场景容量折算。",
-                    "This assessment did not provide a user scenario profile, so no scenario capacity estimates are available."))
-                .Append("</p>");
-        }
-        sceneSection.Append("</div>");
-
-        // 用户体验
         var ttftP50 = Explain(a, new[] { "TTFT P50", "TTFT", "首TokenP50" },
             Loc.T("首 Token 更慢：排队或 prefill 更久，交互体感变差，长上下文和高并发时更明显。",
                   "Slower TTFT: longer queuing or prefill makes interaction feel worse, more noticeably with long contexts and high concurrency."),
@@ -891,75 +1038,135 @@ public static class ServiceAssessmentReport
                   "More throttling: request rate or concurrency exceeded the allowed range; clients need backoff and retry."),
             Loc.T("限流更少：请求节奏在允许范围内，说明当前负载未频繁触达配额。",
                   "Less throttling: request pacing is within the allowed range, indicating the current load does not frequently reach the quota."));
+
+        string UxNum(double? value, string unit)
+            => value is double d && double.IsFinite(d)
+                ? $"{Num(d)}{(unit.Length > 0 ? " " + unit : "")}"
+                : "—";
+        string UxCell(string field, string text) => $"<td class=\"num\" data-ux=\"{field}\">{text}</td>";
+        string StrictCell(string field, double? value, string unit)
+            => $"<td class=\"num\" data-ux-strict=\"{field}\" data-unit=\"{unit}\">{UxNum(value, unit)}</td>";
+        var concLabel = $"<span data-ux=\"concurrencyLabel\">{Num(uxMeasuredConc)}</span>";
         var uxRows = new[]
         {
             new[]
             {
                 "<td><b>TTFT P50</b><br><span class=\"tag-muted\">" + Loc.T("首 Token 中位时延", "Median TTFT") + "</span></td>",
-                $"<td class=\"num\">{Num(a.TtftP50)} ms</td>",
+                UxCell("ttftP50", UxNum(uxTtftP50, "ms")),
                 $"<td>{Esc(ttftP50.High)}</td>",
                 $"<td>{Esc(ttftP50.Low)}</td>",
             },
             new[]
             {
                 "<td><b>TTFT P90</b><br><span class=\"tag-muted\">" + Loc.T("首 Token 生产常用尾延迟", "Common production tail TTFT") + "</span></td>",
-                $"<td class=\"num\">{Num(a.TtftP90)} ms</td>",
+                UxCell("ttftP90", UxNum(uxTtftP90, "ms")),
                 $"<td>{Esc(ttftP95.High)}</td>",
                 $"<td>{Esc(ttftP95.Low)}</td>",
             },
             new[]
             {
                 "<td><b>TTFT P95</b><br><span class=\"tag-muted\">" + Loc.T("首 Token 长尾时延", "Long-tail TTFT") + "</span></td>",
-                $"<td class=\"num\">{Num(a.TtftP95)} ms</td>",
+                UxCell("ttftP95", UxNum(uxTtftP95, "ms")),
                 $"<td>{Esc(ttftP95.High)}</td>",
                 $"<td>{Esc(ttftP95.Low)}</td>",
             },
             new[]
             {
                 "<td><b>TPOT P50</b><br><span class=\"tag-muted\">" + Loc.T("每输出 token 间隔", "Time per output token") + "</span></td>",
-                $"<td class=\"num\">{Num(a.TpotP50)} ms</td>",
+                UxCell("tpotP50", UxNum(uxTpotP50, "ms")),
                 $"<td>{Esc(tpotP50.High)}</td>",
                 $"<td>{Esc(tpotP50.Low)}</td>",
             },
             new[]
             {
                 "<td><b>" + Loc.T("单流 TPS P50", "Single-Stream TPS P50") + "</b><br><span class=\"tag-muted\">" +
-                Loc.F("在 {0} 路并发下测得的单请求生成速率", "Per-request generation rate measured at {0} concurrent streams", Num(a.MeasuredConcurrency)) + "</span></td>",
-                $"<td class=\"num\">{Num(a.SingleStreamTpsP50)} tok/s</td>",
+                Loc.F("在 {0} 路并发下测得的单请求生成速率", "Per-request generation rate measured at {0} concurrent streams", concLabel) + "</span></td>",
+                UxCell("tpsP50", UxNum(uxTpsP50, "tok/s")),
                 $"<td>{Esc(tpsP50.High)}</td>",
                 $"<td>{Esc(tpsP50.Low)}</td>",
             },
             new[]
             {
                 "<td><b>" + Loc.T("单流 TPS P95", "Single-Stream TPS P95") + "</b><br><span class=\"tag-muted\">" +
-                Loc.F("在 {0} 路并发下的单请求生成速率长尾", "Long-tail per-request generation rate at {0} concurrent streams", Num(a.MeasuredConcurrency)) + "</span></td>",
-                $"<td class=\"num\">{Num(a.SingleStreamTpsP95)} tok/s</td>",
+                Loc.F("在 {0} 路并发下的单请求生成速率长尾", "Long-tail per-request generation rate at {0} concurrent streams", concLabel) + "</span></td>",
+                UxCell("tpsP95", UxNum(uxTpsP95, "tok/s")),
                 $"<td>{Esc(tpsP95.High)}</td>",
                 $"<td>{Esc(tpsP95.Low)}</td>",
             },
             new[]
             {
+                "<td><b>" + Loc.T("输出长度 P50 / P90 / P99", "Output Length P50 / P90 / P99") + "</b><br><span class=\"tag-muted\">" +
+                Loc.T("成功请求的输出 token 分布", "Output token distribution of successful requests") + "</span></td>",
+                UxCell("outputLenCombined", $"{Num0(uxOutP50)} / {Num0(uxOutP90)} / {Num0(uxOutP99)} token"),
+                $"<td>{Esc(Loc.T("输出越长，长回答越耗时，也更容易放大高并发下的等待。", "Longer outputs take longer and amplify waiting under high concurrency."))}</td>",
+                $"<td>{Esc(Loc.T("输出较短，回答更快结束。", "Shorter outputs finish sooner."))}</td>",
+            },
+            new[]
+            {
                 "<td><b>" + Loc.T("错误率", "Error Rate") + "</b><br><span class=\"tag-muted\">" + Loc.T("失败请求占比", "Share of failed requests") + "</span></td>",
-                $"<td class=\"num\">{Pct(a.ErrorRate)}</td>",
+                UxCell("errorRate", Pct(uxErrorRate)),
                 $"<td>{Esc(errRate.High)}</td>",
                 $"<td>{Esc(errRate.Low)}</td>",
             },
             new[]
             {
                 "<td><b>" + Loc.T("429 限流", "429 Throttling") + "</b><br><span class=\"tag-muted\">" + Loc.T("被拒绝的请求次数", "Number of rejected requests") + "</span></td>",
-                $"<td class=\"num\">{Loc.F("{0} 次", "{0} times", Num0(a.Throttled))}</td>",
+                UxCell("throttledText", Loc.F("{0} 次", "{0} times", Num0(uxThrottled))),
                 $"<td>{Esc(throttled.High)}</td>",
                 $"<td>{Esc(throttled.Low)}</td>",
             },
         };
 
-        var uxSection = new StringBuilder("<div class=\"section\"><h2>")
-            .Append(Loc.T("六、用户体验", "6. User Experience"))
-            .Append("</h2>");
-        uxSection.Append("<p class=\"note-line\">")
-            .Append(Loc.T("数值为本次采集的快照，高 / 低的含义用于辅助解读方向，不代表通过或不通过的判断。",
-                "Values are snapshots from this run; the meaning of higher / lower is to help interpret direction and does not represent a pass/fail judgment."))
+        var uxSection = new StringBuilder("<h3>")
+            .Append(Loc.T("4.1 用户体验（按场景 × 并发）", "4.1 User Experience (Scenario × Concurrency)"))
+            .Append("</h3>");
+        if (uxHasSelector)
+        {
+            var scenarioOptions = new StringBuilder();
+            foreach (var s in uxScenarios)
+            {
+                var selected = uxPrimary is not null && s.Scenario.Key == uxPrimary.Scenario.Key ? " selected" : "";
+                scenarioOptions.Append($"<option value=\"{Esc(s.Scenario.Key)}\"{selected}>{Esc(ScenarioName(s))}</option>");
+            }
+            var concOptions = new StringBuilder();
+            foreach (var x in uxInitialSnapshots.OrderBy(x => x.Concurrency))
+            {
+                var selected = uxInitialSnap is not null && Math.Abs(x.Concurrency - uxInitialSnap.Concurrency) < 0.001 ? " selected" : "";
+                var qualified = uxPrimary?.SloLevelConcurrency is int qc && Math.Abs(x.Concurrency - qc) < 0.001
+                    ? Loc.T("（SLO 合格档）", " (SLO-qualified)") : "";
+                concOptions.Append($"<option value=\"{x.Concurrency.ToString("0.###", Inv)}\"{selected}>{Num0(x.Concurrency)}{qualified}</option>");
+            }
+            uxSection.Append("<div class=\"ux-controls\">")
+                .Append("<label>").Append(Esc(Loc.T("场景", "Scenario"))).Append("<select id=\"ux-scenario\">")
+                .Append(scenarioOptions).Append("</select></label>")
+                .Append("<label>").Append(Esc(Loc.T("并发路数", "Concurrency"))).Append("<select id=\"ux-concurrency\">")
+                .Append(concOptions).Append("</select></label>")
+                .Append("</div>");
+        }
+        var uxInitialVerdict = uxHasSelector && uxInitialSnap?.TtftP95 is double initP95 && uxPrimary is not null
+            ? (initP95 <= uxPrimary.TtftSloMs ? Loc.T("达标", "within SLO") : Loc.T("超 SLO", "over SLO"))
+            : "";
+        var uxSelectionText = uxHasSelector && uxPrimary is not null && uxInitialSnap is not null
+            ? Loc.F(
+                "当前查看：场景 {0} · 输入档 {1} · 并发 {2} 路 · 请求 {3} / 成功 {4} / 失败 {5} · TTFT P95 {6} ms（SLO {7:0.#}s，{8}）",
+                "Viewing: scenario {0} · input tier {1} · {2} concurrent streams · {3} requests / {4} succeeded / {5} failed · TTFT P95 {6} ms (SLO {7:0.#}s, {8})",
+                ScenarioName(uxPrimary), uxInitialBucket!.Name, Num0(uxInitialSnap.Concurrency),
+                Num0(uxInitialSnap.Planned), Num0(uxInitialSnap.Success), Num0(uxInitialSnap.Planned - uxInitialSnap.Success),
+                Num(uxInitialSnap.TtftP95), uxPrimary.TtftSloMs / 1000.0, uxInitialVerdict)
+            : "";
+        uxSection.Append("<p class=\"note-line\" id=\"ux-selection-note\">")
+            .Append(Esc(uxSelectionText.Length > 0
+                ? uxSelectionText
+                : Loc.T("数值为本次采集的快照，高 / 低的含义用于辅助解读方向，不代表通过或不通过的判断。",
+                    "Values are snapshots from this run; the meaning of higher / lower is to help interpret direction and does not represent a pass/fail judgment.")))
             .Append("</p>");
+        if (uxHasSelector)
+        {
+            uxSection.Append("<p class=\"note-line\">")
+                .Append(Loc.T("场景决定使用哪个匹配输入档，并发决定查看该档的哪个实测阶梯；默认选中最紧场景的 SLO 合格档。",
+                    "The scenario selects its matched input tier; concurrency selects a measured ladder tier within that bucket; the default is the tightest scenario's SLO-qualified tier."))
+                .Append("</p>");
+        }
         uxSection.Append(Table(new[]
         {
             Loc.T("指标", "Metric"),
@@ -968,34 +1175,20 @@ public static class ServiceAssessmentReport
             Loc.T("低了意味着", "Lower Means"),
         }, uxRows));
 
-        var strict = a.Strict;
-        if (strict is not null)
+        if (uxStrict is not null || uxHasSelector)
         {
             var strictRows = new[]
             {
-                new[] { "<td>Time to Second Token</td>", $"<td class=\"num\">{Num(strict.TtstP50)} ms</td>", $"<td class=\"num\">{Num(strict.TtstP90)} ms</td>", $"<td class=\"num\">{Num(strict.TtstP99)} ms</td>", "<td>" + Loc.T("首 token 到第二 token 的间隔", "Interval from first token to second token") + "</td>" },
-                new[] { "<td>Time to First Output Token</td>", $"<td class=\"num\">{Num(strict.TtfaP50)} ms</td>", $"<td class=\"num\">{Num(strict.TtfaP90)} ms</td>", $"<td class=\"num\">{Num(strict.TtfaP99)} ms</td>", "<td>" + Loc.T("首个可见正文 token；与 TTFT 分开", "First visible output token; tracked separately from TTFT") + "</td>" },
-                new[] { "<td>Request Latency</td>", $"<td class=\"num\">{Num(strict.LatencyP50)} ms</td>", $"<td class=\"num\">{Num(strict.LatencyP90)} ms</td>", $"<td class=\"num\">{Num(strict.LatencyP99)} ms</td>", "<td>" + Loc.T("端到端请求耗时（含失败请求）", "End-to-end request latency (including failed requests)") + "</td>" },
-                new[] { "<td>Decode Duration</td>", $"<td class=\"num\">{Num(strict.DecodeDurationP50)} ms</td>", $"<td class=\"num\">{Num(strict.DecodeDurationP90)} ms</td>", $"<td class=\"num\">{Num(strict.DecodeDurationP99)} ms</td>", "<td>" + Loc.T("总耗时减 TTFT；成功请求", "Total latency minus TTFT; successful requests") + "</td>" },
-                new[] { "<td>Full Decode Duration</td>", $"<td class=\"num\">{Num(strict.FullDecodeDurationP50)} ms</td>", $"<td class=\"num\">{Num(strict.FullDecodeDurationP90)} ms</td>", $"<td class=\"num\">{Num(strict.FullDecodeDurationP99)} ms</td>", "<td>" + Loc.T("总耗时减首个可见输出 token；成功请求", "Total latency minus first visible output token; successful requests") + "</td>" },
-                new[] { "<td>Inter Token Latency</td>", $"<td class=\"num\">{Num(strict.ItlP50)} ms</td>", $"<td class=\"num\">{Num(strict.ItlP90)} ms</td>", $"<td class=\"num\">{Num(strict.ItlP99)} ms</td>", "<td>" + Loc.T("单请求 token 间隔", "Per-request inter-token interval") + "</td>" },
-                new[] { "<td>" + Loc.T("E2E 单用户输出吞吐", "E2E Single-User Output Throughput") + "</td>", $"<td class=\"num\">{Num(strict.E2eTpsP50)} tok/s</td>", $"<td class=\"num\">{Num(strict.E2eTpsP90)} tok/s</td>", $"<td class=\"num\">{Num(strict.E2eTpsP99)} tok/s</td>", "<td>" + Loc.T("输出 token ÷ 总请求耗时", "Output tokens ÷ total request latency") + "</td>" },
-                new[] { "<td>" + Loc.T("Full-Response 单用户吞吐", "Full-Response Single-User Throughput") + "</td>", $"<td class=\"num\">{Num(strict.FullResponseTpsP50)} tok/s</td>", $"<td class=\"num\">{Num(strict.FullResponseTpsP90)} tok/s</td>", $"<td class=\"num\">{Num(strict.FullResponseTpsP99)} tok/s</td>", "<td>" + Loc.T("输出 token ÷（总耗时 - 首个可见输出 token）", "Output tokens ÷ (total latency − first visible output token)") + "</td>" },
-                new[] { "<td>Error-adjusted Request Latency</td>", $"<td class=\"num\">{Num(strict.SuccessLatencyP50)} ms</td>", $"<td class=\"num\">{Num(strict.SuccessLatencyP90)} ms</td>", $"<td class=\"num\">{Num(strict.SuccessLatencyP99)} ms</td>", "<td>" + Loc.T("只统计成功请求；与原始值对比", "Successful requests only; compare with the raw value") + "</td>" },
+                new[] { "<td>Time to Second Token</td>", StrictCell("TtstP50", uxStrict?.TtstP50, "ms"), StrictCell("TtstP90", uxStrict?.TtstP90, "ms"), StrictCell("TtstP99", uxStrict?.TtstP99, "ms"), "<td>" + Loc.T("首 token 到第二 token 的间隔", "Interval from first token to second token") + "</td>" },
+                new[] { "<td>Time to First Output Token</td>", StrictCell("TtfaP50", uxStrict?.TtfaP50, "ms"), StrictCell("TtfaP90", uxStrict?.TtfaP90, "ms"), StrictCell("TtfaP99", uxStrict?.TtfaP99, "ms"), "<td>" + Loc.T("首个可见正文 token；与 TTFT 分开", "First visible output token; tracked separately from TTFT") + "</td>" },
+                new[] { "<td>Request Latency</td>", StrictCell("LatencyP50", uxStrict?.LatencyP50, "ms"), StrictCell("LatencyP90", uxStrict?.LatencyP90, "ms"), StrictCell("LatencyP99", uxStrict?.LatencyP99, "ms"), "<td>" + Loc.T("端到端请求耗时（含失败请求）", "End-to-end request latency (including failed requests)") + "</td>" },
+                new[] { "<td>Decode Duration</td>", StrictCell("DecodeDurationP50", uxStrict?.DecodeDurationP50, "ms"), StrictCell("DecodeDurationP90", uxStrict?.DecodeDurationP90, "ms"), StrictCell("DecodeDurationP99", uxStrict?.DecodeDurationP99, "ms"), "<td>" + Loc.T("总耗时减 TTFT；成功请求", "Total latency minus TTFT; successful requests") + "</td>" },
+                new[] { "<td>Full Decode Duration</td>", StrictCell("FullDecodeDurationP50", uxStrict?.FullDecodeDurationP50, "ms"), StrictCell("FullDecodeDurationP90", uxStrict?.FullDecodeDurationP90, "ms"), StrictCell("FullDecodeDurationP99", uxStrict?.FullDecodeDurationP99, "ms"), "<td>" + Loc.T("总耗时减首个可见输出 token；成功请求", "Total latency minus first visible output token; successful requests") + "</td>" },
+                new[] { "<td>Inter Token Latency</td>", StrictCell("ItlP50", uxStrict?.ItlP50, "ms"), StrictCell("ItlP90", uxStrict?.ItlP90, "ms"), StrictCell("ItlP99", uxStrict?.ItlP99, "ms"), "<td>" + Loc.T("单请求 token 间隔", "Per-request inter-token interval") + "</td>" },
+                new[] { "<td>" + Loc.T("E2E 单用户输出吞吐", "E2E Single-User Output Throughput") + "</td>", StrictCell("E2eTpsP50", uxStrict?.E2eTpsP50, "tok/s"), StrictCell("E2eTpsP90", uxStrict?.E2eTpsP90, "tok/s"), StrictCell("E2eTpsP99", uxStrict?.E2eTpsP99, "tok/s"), "<td>" + Loc.T("输出 token ÷ 总请求耗时", "Output tokens ÷ total request latency") + "</td>" },
+                new[] { "<td>" + Loc.T("Full-Response 单用户吞吐", "Full-Response Single-User Throughput") + "</td>", StrictCell("FullResponseTpsP50", uxStrict?.FullResponseTpsP50, "tok/s"), StrictCell("FullResponseTpsP90", uxStrict?.FullResponseTpsP90, "tok/s"), StrictCell("FullResponseTpsP99", uxStrict?.FullResponseTpsP99, "tok/s"), "<td>" + Loc.T("输出 token ÷（总耗时 - 首个可见输出 token）", "Output tokens ÷ (total latency − first visible output token)") + "</td>" },
+                new[] { "<td>Error-adjusted Request Latency</td>", StrictCell("SuccessLatencyP50", uxStrict?.SuccessLatencyP50, "ms"), StrictCell("SuccessLatencyP90", uxStrict?.SuccessLatencyP90, "ms"), StrictCell("SuccessLatencyP99", uxStrict?.SuccessLatencyP99, "ms"), "<td>" + Loc.T("只统计成功请求；与原始值对比", "Successful requests only; compare with the raw value") + "</td>" },
             };
-            var selectedSnapshot = a.LevelSnapshots.FirstOrDefault(s => s.IsSelected);
-            if (selectedSnapshot is not null)
-            {
-                var errorRate = selectedSnapshot.Planned > 0
-                    ? 100.0 * (selectedSnapshot.Planned - selectedSnapshot.Success) / selectedSnapshot.Planned
-                    : 0;
-                uxSection.Append("<p class=\"note-line\">")
-                    .Append(Loc.F("选用档：请求 {0}，成功 {1}，失败 {2}，错误率 {3}。",
-                        "Selected tier: {0} requests, {1} succeeded, {2} failed, error rate {3}.",
-                        Num0(selectedSnapshot.Planned), Num0(selectedSnapshot.Success),
-                        Num0(selectedSnapshot.Planned - selectedSnapshot.Success), Pct(errorRate, 2)))
-                    .Append("</p>");
-            }
             uxSection.Append("<h3>").Append(Loc.T("严格分位指标（NVIDIA GenAI-Perf / AIPerf 兼容口径）",
                 "Strict Percentile Metrics (NVIDIA GenAI-Perf / AIPerf Compatible)")).Append("</h3>");
             uxSection.Append(Table(new[]
@@ -1005,60 +1198,135 @@ public static class ServiceAssessmentReport
                 Loc.T("说明", "Note"),
             }, strictRows, "scene-table"));
             uxSection.Append("<p class=\"note-line\">")
-                .Append(Loc.F(
-                    "Request Latency min / max / std：{0} / {1} / {2} ms；TTFT min / max / std：{3} / {4} / {5} ms；输出长度 P50/P90/P99/Max/std：{6} / {7} / {8} / {9} / {10} token。 Error-adjusted 只统计成功请求；原始 Request Latency 含失败请求，两者差距大时说明失败请求返回很快、把原始分位数拉低了。",
-                    "Request Latency min / max / std: {0} / {1} / {2} ms; TTFT min / max / std: {3} / {4} / {5} ms; Output length P50/P90/P99/Max/std: {6} / {7} / {8} / {9} / {10} tokens. Error-adjusted counts successful requests only; raw Request Latency includes failed requests, so a large gap means failed requests returned very quickly and pulled the raw percentiles down.",
-                    Num(strict.LatencyMin), Num(strict.LatencyMax), Num(strict.LatencyStd),
-                    Num(strict.TtftMin), Num(strict.TtftMax), Num(strict.TtftStd),
-                    Num0(a.OutputLenP50), Num0(a.OutputLenP90), Num0(a.OutputLenP99), Num0(a.OutputLenMax), Num(strict.OutputLenStd)))
+                .Append(Loc.T("Request Latency min / max / std：", "Request Latency min / max / std: "))
+                .Append("<span data-ux-note=\"latencyMin\">").Append(Num(uxStrict?.LatencyMin)).Append("</span> / ")
+                .Append("<span data-ux-note=\"latencyMax\">").Append(Num(uxStrict?.LatencyMax)).Append("</span> / ")
+                .Append("<span data-ux-note=\"latencyStd\">").Append(Num(uxStrict?.LatencyStd)).Append("</span> ms")
+                .Append(Loc.T("；TTFT min / max / std：", "; TTFT min / max / std: "))
+                .Append("<span data-ux-note=\"ttftMin\">").Append(Num(uxStrict?.TtftMin)).Append("</span> / ")
+                .Append("<span data-ux-note=\"ttftMax\">").Append(Num(uxStrict?.TtftMax)).Append("</span> / ")
+                .Append("<span data-ux-note=\"ttftStd\">").Append(Num(uxStrict?.TtftStd)).Append("</span> ms")
+                .Append(Loc.T("；输出长度 P50/P90/P99/Max/std：", "; Output length P50/P90/P99/Max/std: "))
+                .Append("<span data-ux-note=\"outputLenP50\">").Append(Num0(uxOutP50)).Append("</span> / ")
+                .Append("<span data-ux-note=\"outputLenP90\">").Append(Num0(uxOutP90)).Append("</span> / ")
+                .Append("<span data-ux-note=\"outputLenP99\">").Append(Num0(uxOutP99)).Append("</span> / ")
+                .Append("<span data-ux-note=\"outputLenMax\">").Append(Num0(uxOutMax)).Append("</span> / ")
+                .Append("<span data-ux-note=\"outputLenStd\">").Append(Num(uxStrict?.OutputLenStd)).Append("</span> token")
+                .Append(Loc.T("。 Error-adjusted 只统计成功请求；原始 Request Latency 含失败请求，两者差距大时说明失败请求返回很快、把原始分位数拉低了。",
+                    ". Error-adjusted counts successful requests only; raw Request Latency includes failed requests, so a large gap means failed requests returned very quickly and pulled the raw percentiles down."))
                 .Append("</p>");
         }
 
-        uxSection.Append("</div>");
+        if (uxHasSelector)
+        {
+            var uxLabels = new
+            {
+                qualified = Loc.T("SLO 合格档", "SLO-qualified"),
+                times = Loc.T("{0} 次", "{0} times"),
+                sloMet = Loc.T("达标", "within SLO"),
+                sloOver = Loc.T("超 SLO", "over SLO"),
+                selection = Loc.T(
+                    "当前查看：场景 {scenario} · 输入档 {bucket} · 并发 {streams} 路 · 请求 {planned} / 成功 {success} / 失败 {failed} · TTFT P95 {p95} ms（SLO {slo}，{verdict}）",
+                    "Viewing: scenario {scenario} · input tier {bucket} · {streams} concurrent streams · {planned} requests / {success} succeeded / {failed} failed · TTFT P95 {p95} ms (SLO {slo}, {verdict})")
+            };
+            var uxData = new
+            {
+                scenarios = uxScenarios.Select(s => new
+                {
+                    key = s.Scenario.Key,
+                    name = ScenarioName(s),
+                    bucket = s.BucketName,
+                    sloMs = s.TtftSloMs,
+                    qualified = s.SloLevelConcurrency,
+                    sloMet = s.TtftSloMet,
+                }).ToList(),
+                buckets = a.Buckets.Where(b => b.Snapshots.Count > 0).Select(b => new
+                {
+                    name = b.Name,
+                    key = b.Key,
+                    snapshots = b.Snapshots.Select(x => new
+                    {
+                        concurrency = x.Concurrency,
+                        planned = x.Planned,
+                        success = x.Success,
+                        throttled = x.Throttled,
+                        ttftP50 = x.TtftP50,
+                        ttftP90 = x.TtftP90,
+                        ttftP95 = x.TtftP95,
+                        tpotP50 = x.TpotP50,
+                        tpsP50 = x.TpsP50,
+                        tpsP95 = x.TpsP95,
+                        outputLenP50 = x.OutputLenP50,
+                        outputLenP90 = x.OutputLenP90,
+                        outputLenP99 = x.OutputLenP99,
+                        outputLenMax = x.OutputLenMax,
+                        strict = x.Strict,
+                    }).ToList(),
+                }).ToList(),
+                labels = uxLabels,
+            };
+            uxSection.Append("<script type=\"application/json\" id=\"ux-data\">")
+                .Append(JsonSerializer.Serialize(uxData))
+                .Append("</script>")
+                .Append(UxScript);
+        }
 
         var ladderSection = new StringBuilder("<div class=\"section\"><h2>")
-            .Append(Loc.T("三、阶梯实测与安全并发口径", "3. Ladder Measurements & Safe Concurrency Basis"))
+            .Append(Loc.T("三、输入档实测", "3. Input-Tier Measurements"))
             .Append("</h2>");
         var ladderBuckets = a.Buckets.Where(b => b.Snapshots.Count > 0).ToList();
         if (ladderBuckets.Count > 0)
         {
-            var primaryBucket = ladderBuckets.FirstOrDefault(b => b.Name == a.TestLoadName)
-                                ?? ladderBuckets.FirstOrDefault(b => b.Key == "32k")
-                                ?? ladderBuckets[0];
-            ladderSection.Append("<p class=\"note-line\">")
-                .Append(Loc.T("每个已选输入档独立从 1 路爬坡；点击输入档展开该档的完整阶梯。",
-                    "Each selected input bucket ramps independently from 1 stream; click an input bucket to expand its full ladder."))
+            var summaryRows = ladderBuckets.Select(b =>
+            {
+                var orderedLevels = b.Levels.OrderBy(l => l.Concurrency).ToList();
+                var levelsText = orderedLevels.Count == 0
+                    ? "—"
+                    : Loc.F("{0} 档（{1}→{2} 路）", "{0} tiers ({1}→{2} streams)",
+                        orderedLevels.Count, Num0(orderedLevels[0].Concurrency), Num0(orderedLevels[^1].Concurrency));
+                return new[]
+                {
+                    $"<td><b>{Esc(b.Name)}</b></td>",
+                    $"<td class=\"num\">{Num0(b.InputTokens)}</td>",
+                    $"<td class=\"num\">{levelsText}</td>",
+                    $"<td class=\"num\">{Loc.F("{0} 路", "{0} streams", Num0(b.LastHealthy?.Concurrency))}</td>",
+                    $"<td>{Esc(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)}</td>",
+                    $"<td class=\"num\">{Loc.F("{0} 路", "{0} streams", Num0(b.SafeConcurrency))}</td>",
+                };
+            });
+            ladderSection.Append(Table(new[]
+            {
+                Loc.T("输入档", "Input Tier"),
+                "~" + Loc.T("测试输入", "Test Input"),
+                "~" + Loc.T("已测档位", "Tested Tiers"),
+                "~" + Loc.T("最后健康档", "Last Healthy Tier"),
+                Loc.T("停止原因", "Stop Reason"),
+                "~" + Loc.T("参考安全并发", "Reference Safe Concurrency"),
+            }, summaryRows, "scene-table"));
+            ladderSection.Append("<p class=\"note-line\">").Append(Loc.T(
+                "最后健康档只按“无 429/错误且成功率 ≥99%”判定；参考安全并发 = 最后健康档 × 0.7，只作吞吐/成功率参考，不代表首 Token 体验；场景人数使用各场景自己的 SLO 合格档（见第二节）。点击下方档位可展开完整逐档明细。",
+                "Last healthy tier uses “no 429/errors and success rate ≥99%” only; reference safe concurrency = last healthy tier × 0.7 for throughput/success reference only and does not represent TTFT experience; scenario user counts use each scenario's own SLO-qualified tier (see Section 2). Expand a tier below for the full ladder."))
                 .Append("</p>");
             foreach (var bucket in ladderBuckets)
             {
-                var levelsText = string.Join(" / ", bucket.Levels
-                    .OrderBy(l => l.Concurrency)
-                    .Select(l => Num0(l.Concurrency)));
-                var open = ReferenceEquals(bucket, primaryBucket) || bucket.Key == primaryBucket.Key ? " open" : "";
-                ladderSection.Append($"<details class=\"fold ladder-fold\"{open}>")
-                    .Append("<summary><b>").Append(Esc(bucket.Name)).Append("</b>")
-                    .Append("<span class=\"fold-sub\">")
-                    .Append(Loc.F("约 {0} 输入 · 已测 {1} 路（{2} 档）", "≈ {0} input · Tested {1} streams ({2} tiers)",
-                        Num0(bucket.InputTokens), levelsText, bucket.Levels.Count))
-                    .Append(Loc.F(" · 健康档 {0} 路 · 安全并发 {1} 路", " · Healthy tier {0} streams · Safe concurrency {1} streams",
-                        Num0(bucket.LastHealthy?.Concurrency), Num0(bucket.SafeConcurrency)))
+                ladderSection.Append("<details class=\"fold ladder-fold\">")
+                    .Append("<summary><b>").Append(Esc(bucket.Name)).Append("</b><span class=\"fold-sub\">")
+                    .Append(Loc.F("{0} 档 · 逐档指标与判定", "{0} tiers · per-tier metrics & verdict", bucket.Levels.Count))
                     .Append("</span></summary>");
                 ladderSection.Append(LadderTable(bucket.Snapshots));
                 ladderSection.Append("</details>");
             }
-            ladderSection.Append("<p class=\"note-line\">")
-                .Append(Loc.T(
-                    "安全并发 = 最高的“未限流且成功率 ≥99%”档位 × 0.7；配额探测建议值仅作参考，不直接压容量。 “单流速度变化”以该输入档最低的可用样本档位为基准，用于观察加压后是否出现性能衰减；没有限流不代表没有衰减，需结合该列与 TTFT 一起看。 SLO：TTFT ≤ 2,000 ms；达标率 = TTFT≤SLO 的成功请求 ÷ 成功请求；严重超 SLO = 达标率 <50%，超 SLO = 达标率 <95%。 安全并发是规划余量，不是接口的硬性上限。",
-                    "Safe concurrency = highest tier with “no throttling and success rate ≥99%” × 0.7; quota-probe suggestions are for reference only and do not directly define capacity. “Single-Stream Speed Change” is measured against the lowest usable sample tier of the input bucket to observe performance degradation under load; no throttling does not mean no degradation, so read it together with TTFT. SLO: TTFT ≤ 2,000 ms; attainment rate = successful requests with TTFT≤SLO ÷ successful requests; severe SLO breach = attainment rate <50%, SLO breach = attainment rate <95%. Safe concurrency is a planning margin, not a hard API limit."))
+            ladderSection.Append("<p class=\"note-line\">").Append(Loc.T(
+                "“TTFT≤SLO 占比”按统一的 2,000 ms 观察口径展示；判定与阈值说明见第五节。",
+                "The “TTFT≤SLO Rate” column uses a uniform 2,000 ms observation basis; see Section 5 for verdict definitions and thresholds."))
                 .Append("</p>");
         }
         else if (a.LevelSnapshots.Count > 0)
         {
             ladderSection.Append(LadderTable(a.LevelSnapshots));
             ladderSection.Append("<p class=\"note-line\">")
-                .Append(Loc.T(
-                    "安全并发 = 最高的“未限流且成功率 ≥99%”档位 × 0.7；安全并发是规划余量，不是接口的硬性上限。",
-                    "Safe concurrency = highest tier with “no throttling and success rate ≥99%” × 0.7; safe concurrency is a planning margin, not a hard API limit."))
+                .Append(Loc.T("安全并发是规划余量，不是接口的硬性上限。",
+                    "Safe concurrency is a planning margin, not a hard API limit."))
                 .Append("</p>");
         }
         else
@@ -1071,18 +1339,18 @@ public static class ServiceAssessmentReport
 
 
         // 资源与瓶颈
-        var resource = new StringBuilder("<div class=\"section\"><h2>")
-            .Append(Loc.T("七、资源与瓶颈", "7. Resources & Bottlenecks"))
-            .Append("</h2>");
+        var resource = new StringBuilder("<h3>")
+            .Append(Loc.T("4.2 资源与瓶颈", "4.2 Resources & Bottlenecks"))
+            .Append("</h3>");
         resource.Append("<div class=\"cards\">")
             .Append(Card(Loc.T("实测输入 tok/s", "Measured Input tok/s"), Num(a.MeasuredInputTps), "tok/s",
                 Loc.T("平均口径：输入 token ÷ 总请求耗时", "Average basis: input tokens ÷ total request latency")))
             .Append(Card(Loc.T("实测输出 tok/s", "Measured Output tok/s"), Num(a.MeasuredOutputTps), "tok/s",
                 Loc.T("平均口径：输出 token ÷ 总请求耗时", "Average basis: output tokens ÷ total request latency")))
-            .Append(Card(Loc.T("实测输入能力", "Measured Input Capacity"), Num0(a.PrefillCapacityTps), "tok/s",
-                Loc.T("本次压测实测输入吞吐", "Measured input throughput in this load test")))
-            .Append(Card(Loc.T("实测输出能力", "Measured Output Capacity"), Num0(a.DecodeCapacityTps), "tok/s",
-                Loc.T("本次压测实测输出吞吐", "Measured output throughput in this load test")))
+            .Append(Card(Loc.T("输入侧折算能力（P50）", "Input-Side Capacity Estimate (P50)"), Num0(a.PrefillCapacityTps), "tok/s",
+                Loc.T("主档安全并发 × 平均输入 ÷ TTFT P50 的折算值，不是直接实测吞吐", "Estimated from main-bucket safe concurrency × avg input ÷ TTFT P50; not directly measured throughput")))
+            .Append(Card(Loc.T("输出侧折算能力（P50）", "Output-Side Capacity Estimate (P50)"), Num0(a.DecodeCapacityTps), "tok/s",
+                Loc.T("主档安全并发 × 平均输出 ÷ (耗时 P50 - TTFT P50) 的折算值", "Estimated from main-bucket safe concurrency × avg output ÷ (Duration P50 − TTFT P50)")))
             .Append(Card(Loc.T("平均输入 / 输出", "Avg Input / Output"), $"{Num0(a.AvgInputTokens)} / {Num0(a.AvgOutputTokens)}",
                 Loc.T("token/请求", "token/request"),
                 a.InputTokensEstimated
@@ -1174,19 +1442,53 @@ public static class ServiceAssessmentReport
 
         resource.Append("<h3>").Append(Loc.T("prefill 与 decode 谁先紧", "Which Is Tighter: Prefill or Decode?"))
             .Append("</h3><div class=\"soft-note\">").Append(Esc(BottleneckReading(a))).Append("</div>");
-        resource.Append("</div>");
+        var experienceSection = new StringBuilder("<div class=\"section\"><h2>")
+            .Append(Loc.T("四、体验与资源", "4. Experience & Resources"))
+            .Append("</h2>")
+            .Append(uxSection)
+            .Append(resource)
+            .Append("</div>");
 
-        // 指标怎么读
-        var metricSection = new StringBuilder("<div class=\"section\"><h2>")
-            .Append(Loc.T("八、指标怎么读", "8. How to Read the Metrics"))
+        // 附录：强度矩阵与指标说明（折叠）
+        var appendix = new StringBuilder("<div class=\"section\"><h2>")
+            .Append(Loc.T("附录", "Appendix"))
             .Append("</h2>");
+        if (a.ScenarioBands.Count > 0 && scenarios.Count > 0)
+        {
+            var matrixRows = scenarios.Select(s =>
+            {
+                var cells = a.ScenarioBands.Select(b =>
+                {
+                    var cell = b.Capacities.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
+                    return $"<td class=\"num\">{Cust(cell?.MaxRegisteredUsers ?? 0)}</td>";
+                }).ToList();
+                var row = new List<string>
+                {
+                    $"<td><b>{Esc(ScenarioName(s))}</b><br><span class=\"tag-muted\">{Esc(s.Scenario.Key)}</span></td>",
+                };
+                row.AddRange(cells);
+                row.Add($"<td>{Esc(s.Bottleneck)}<br><span class=\"tag-muted\">{Esc(s.BottleneckSource)}</span></td>");
+                return row.ToArray();
+            });
+            var bandHeaders = a.ScenarioBands.Select(b => $"~{b.Label}").ToList();
+            bandHeaders.Add(Loc.T("日常瓶颈", "Daily Bottleneck"));
+            appendix.Append("<details class=\"fold\"><summary>").Append(Loc.T("使用强度矩阵（轻量 / 日常 / 重度）", "Usage-Intensity Matrix (Light / Daily / Heavy)")).Append("</summary>");
+            appendix.Append(Table(
+                new[] { Loc.T("场景", "Scenario") }.Concat(bandHeaders).ToArray(),
+                matrixRows, "scene-table"));
+            appendix.Append("<p class=\"note-line\">")
+                .Append(Loc.T("每个场景先取首 Token P95 达标的 SLO 合格档，再在轻量 0.6× / 日常 1.0× / 重度 2.0× 三档强度下对五项上限取最小值；数值为注册人数，忙时活跃人数 = 注册人数 × α。",
+                    "For each scenario, first take the SLO-qualified tier (TTFT P95 within tolerance), then take the minimum of the five limits at Light 0.6× / Daily 1.0× / Heavy 2.0×; values are registered users, and peak-hour active users = registered users × α."))
+                .Append("</p></details>");
+        }
         if (metrics.Count > 0)
         {
-            metricSection.Append("<p class=\"note-line\">")
+            appendix.Append("<details class=\"fold\"><summary>").Append(Loc.T("指标怎么读", "How to Read the Metrics")).Append("</summary>");
+            appendix.Append("<p class=\"note-line\">")
                 .Append(Loc.T("逐项列出本次评估涉及的指标、所在层、实测值与高 / 低的解读。数值为本次快照，仅用于理解方向。",
                     "Lists each metric involved in this assessment, its layer, measured value and the meaning of higher / lower. Values are snapshots from this run, for directional understanding only."))
                 .Append("</p>");
-            metricSection.Append(Table(new[]
+            appendix.Append(Table(new[]
             {
                 Loc.T("层", "Layer"),
                 Loc.T("指标", "Metric"),
@@ -1201,77 +1503,25 @@ public static class ServiceAssessmentReport
                 $"<td>{Esc(string.IsNullOrWhiteSpace(m.HighMeans) ? "—" : m.HighMeans)}</td>",
                 $"<td>{Esc(string.IsNullOrWhiteSpace(m.LowMeans) ? "—" : m.LowMeans)}</td>",
             })));
+            appendix.Append("</details>");
         }
         else
         {
-            metricSection.Append("<p class=\"note-line\">")
-                .Append(Loc.T("本次评估未提供指标说明明细；各指标的解读已在上文对应章节直接给出。",
-                    "This assessment did not provide metric explanations; interpretations of each metric are given directly in the corresponding sections above."))
+            appendix.Append("<p class=\"note-line\">")
+                .Append(Loc.T("本次评估未提供指标说明明细。",
+                    "This assessment did not provide a metric explanation list."))
                 .Append("</p>");
         }
-        metricSection.Append("</div>");
-
-        // 测试条件与边界
-        var boundary = new StringBuilder("<div class=\"section\"><h2>")
-            .Append(Loc.T("九、测试条件与边界", "9. Test Conditions & Limitations"))
-            .Append("</h2>");
-        boundary.Append("<h3>").Append(Loc.T("测试条件", "Test Conditions")).Append("</h3>");
-        boundary.Append($"<p>{Esc(string.IsNullOrWhiteSpace(a.TestConditions) ? "—" : a.TestConditions)}</p>");
-        if (!string.IsNullOrWhiteSpace(a.Warning))
-            boundary.Append("<div class=\"soft-note\"><b>")
-                .Append(Loc.T("需要注意：", "Note:"))
-                .Append("</b>").Append(Esc(a.Warning)).Append("</div>");
-        boundary.Append("<h3>").Append(Loc.T("结论边界", "Assessment Limitations")).Append("</h3><ul class=\"findings\">")
-            .Append("<li><b>" + Loc.T("不做判定", "No Pass/Fail Judgment") + "</b>" +
-                    Loc.T("：报告只呈现实测指标与容量折算，不做通过 / 不通过判定，也不做分级着色；是否满足业务要求由使用方结合自身标准判断。",
-                          ": the report presents measured metrics and capacity estimates only; it makes no pass/fail judgment and applies no grading colors. Whether business requirements are met is left to the reader's own standards.") + "</li>")
-            .Append("<li><b>" + Loc.T("不做对比排名", "No Cross-Comparison or Ranking") + "</b>" +
-                    Loc.T("：不同端点、模型、输入规模与推理状态下的快照不能直接横向比较。",
-                          ": snapshots from different endpoints, models, input sizes or reasoning states cannot be compared directly.") + "</li>")
-            .Append("<li><b>" + Loc.T("聚焦服务侧", "Service-Side Focus") + "</b>" +
-                    Loc.T("：结论只描述服务表现与人数折算，不包含设备侧指标，也不包含成本模型。",
-                          ": conclusions describe service performance and user capacity estimates only; device-side metrics and cost models are not included.") + "</li>")
-            .Append("<li><b>" + Loc.T("人数折算为假设值", "User Capacity Is an Estimate Based on Assumptions") + "</b>" +
-                    Loc.T("：按给定人员场景画像折算，实际可服务量受忙时活跃比例、业务分布与请求长短变化影响。",
-                          ": estimates are derived from the given user scenario profile; actual capacity is affected by peak-hour active ratios, traffic distribution and changes in request length.") + "</li>")
-            .Append("<li><b>" + Loc.T("实测快照", "Measured Snapshot") + "</b>" +
-                    Loc.T("：结果受网络、上游负载与配额策略影响，复测数值可能变化；关键结论建议多次采样后观察趋势。",
-                          ": results are affected by network conditions, upstream load and quota policies, so re-tests may vary; for key conclusions, sample multiple times and observe trends.") + "</li>")
-            .Append("</ul></div>");
-
-        var bottleneckSection = new StringBuilder();
-        if (a.BottleneckDetail is { } b)
-        {
-            bottleneckSection.Append("<div class=\"section\"><h2>")
-                .Append(Loc.T("十、瓶颈与提升建议", "10. Bottlenecks & Recommendations"))
-                .Append("</h2>");
-            bottleneckSection.Append("<div class=\"cards\">")
-                .Append(Card(Loc.T("瓶颈类型", "Bottleneck Type"), Esc(b.Kind), "", Esc(b.Source)))
-                .Append(Card(Loc.T("当前", "Current"), Esc(b.CurrentValue), Esc(b.Unit),
-                    Loc.T("本次评估的约束值", "Constraint value in this assessment")))
-                .Append(Card(Loc.T("建议目标", "Suggested Target"), Esc(b.SuggestedTarget), "",
-                    Loc.T("目标人数需要达到的容量", "Capacity required to reach the target users")))
-                .Append("</div>");
-            bottleneckSection.Append($"<p><b>{Loc.T("提升后预期：", "Expected After Improvement:")}</b>{Esc(b.ExpectedEffect)}</p>");
-            bottleneckSection.Append($"<p><b>{Loc.T("怎么提升：", "How to Improve:")}</b>{Esc(b.Action)}</p>");
-            bottleneckSection.Append("<p class=\"note-line\">")
-                .Append(Loc.T("提升到建议目标后，实际可服务人数仍受其他上限约束；以上为线性近似。",
-                    "Even after reaching the suggested target, actual serviceable users remain constrained by other limits; the above is a linear approximation."))
-                .Append("</p></div>");
-        }
+        appendix.Append("</div>");
 
         var body = new StringBuilder()
             .Append(hero)
             .Append(conclusion)
-            .Append(BucketSection(a, scenarios))
+            .Append(SceneCapacitySection(a, scenarios))
             .Append(ladderSection)
+            .Append(experienceSection)
             .Append(ScopeSection(a, scenarios))
-            .Append(sceneSection)
-            .Append(uxSection)
-            .Append(resource)
-            .Append(metricSection)
-            .Append(boundary)
-            .Append(bottleneckSection)
+            .Append(appendix)
             .ToString();
 
         return Page(Loc.F("模型服务能力评估报告 · {0} · {1} · {2}", "Model Service Capability Assessment Report · {0} · {1} · {2}",
@@ -1297,127 +1547,90 @@ public static class ServiceAssessmentReport
         sb.AppendLine(Loc.F("- **采集时间**：{0}", "- **Collected**: {0}", stamp));
         sb.AppendLine(Loc.F("- **测试档位**：{0} 个", "- **Test Tiers**: {0}", Math.Max(0, a.LevelCount))).AppendLine();
 
-        // 评估口径
-        sb.AppendLine(Loc.T("## 评估口径", "## Assessment Methodology")).AppendLine();
-        sb.AppendLine(Loc.F(
-            "- **测试负载**：{0}，约 {1} 输入 / {2} 输出上限；只用于测量服务能力",
-            "- **Test Load**: {0}, ≈ {1} input / {2} output cap; used only to measure service capability",
-            MdText(string.IsNullOrWhiteSpace(a.TestLoadName) ? Loc.T("未记录", "Not recorded") : a.TestLoadName),
-            Num0(a.TestInputTokens), Num0(a.TestMaxTokens)));
-        sb.AppendLine(Loc.F("- **缓存口径**：{0}", "- **Cache Mode**: {0}", MdText(CacheModeDisplay(a.CacheMode))));
-        sb.AppendLine(Loc.T("- **使用强度**：自动三档（轻量 0.6× / 日常 1.0× / 重度 2.0×）",
-            "- **Usage Intensity**: auto (3 levels: Light 0.6× / Daily 1.0× / Heavy 2.0×)")).AppendLine();
-        if (scenarios.Count > 0)
+        string GapMd(ScenarioCapacity s)
         {
-            sb.AppendLine(Loc.T(
-                "| 场景 | 场景输入 / 输出 | 请求时长 | 基准 RPM | 强度后 RPM | ≈活跃请求/日 | α / β | 测试负载输入 | prefill |",
-                "| Scenario | Scenario Input / Output | Request Duration | Base RPM | Intensity-Adjusted RPM | ≈Active Requests/Day | α / β | Test Load Input | prefill |"));
-            sb.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
-            foreach (var s in scenarios)
+            if (!s.BucketMatched) return "—";
+            var parts = new List<string>();
+            foreach (var t in a.TargetBands)
             {
-                var effectiveRpm = s.Scenario.ActiveUserRpm * a.UsageIntensityFactor;
-                sb.AppendLine($"| {MdText(ScenarioName(s))} | {Num0(s.Scenario.InputTokens)} / {Num0(s.Scenario.OutputTokens)} | {Num(s.Scenario.AvgRequestSeconds)} s | {Num(s.Scenario.ActiveUserRpm)} | {Num(effectiveRpm)} | {Num0(effectiveRpm * 8 * 60)} | {Num(s.Scenario.ActiveRatio)} / {Num(s.Scenario.PeakFactor)} | {Num0(a.TestInputTokens)} | {(s.PrefillMatched ? Loc.T("匹配", "Matched") : Loc.T("未匹配", "Not matched"))} |");
+                if (s.MaxRegisteredUsers >= t * 0.95)
+                    parts.Add($"{Num0(t)} ✓");
+                else if (s.MaxRegisteredUsers > 0)
+                    parts.Add(Loc.F("{0} 不足 {1}", "{0} short {1}", Num0(t), RatioText(t / s.MaxRegisteredUsers)));
+                else
+                    parts.Add(Loc.F("{0} 无可用档", "{0} no tier", Num0(t)));
             }
-            sb.AppendLine();
-            sb.AppendLine(Loc.T(
-                "> 场景是业务假设，不是逐场景实测。测试负载只决定本次实测能力；prefill 仅在场景输入与测试负载输入接近时参与折算，未匹配场景只用 RPM、TPM、并发、decode 四项。使用强度自动跑轻量 0.6× / 日常 1.0× / 重度 2.0×，“≈活跃请求/日”按 8 小时折算。",
-                "> Scenarios are business assumptions, not per-scenario measurements. The test load determines only the measured capability of this run; prefill is included in the estimate only when the scenario input is close to the test load input, and unmatched scenarios use only the four limits: RPM, TPM, concurrency and decode. Usage intensity automatically runs Light 0.6× / Daily 1.0× / Heavy 2.0×; “≈Active Requests/Day” assumes 8 hours.")).AppendLine();
+            return string.Join(" · ", parts);
         }
 
-        // 一页结论
+        // 一、一页结论
         sb.AppendLine(Loc.T("## 一、一页结论", "## 1. One-Page Summary")).AppendLine();
         sb.AppendLine($"> **{(string.IsNullOrWhiteSpace(a.Headline) ? Loc.T("本次评估未提供结论摘要。", "No summary was provided for this assessment.") : MdText(a.Headline))}**").AppendLine();
         sb.AppendLine(Loc.F("- **首要瓶颈**：{0}", "- **Primary Bottleneck**: {0}",
             MdText(string.IsNullOrWhiteSpace(a.PrimaryBottleneck) ? "—" : a.PrimaryBottleneck)));
-        sb.AppendLine(a.TargetUsers > 0
-            ? Loc.F("- **目标人数**：{0} 人", "- **Target Users**: {0} users", Num0(a.TargetUsers))
-            : Loc.T("- **目标人数**：自动档位（100 / 500 / 1000 / 2000 人）",
-                    "- **Target Users**: Auto tiers (100 / 500 / 1000 / 2000 users)"));
-        sb.AppendLine(Loc.F("- **实测安全并发**：{0} 路（实测健康档 {1} 路 × 0.7）",
-            "- **Measured Safe Concurrency**: {0} streams (measured healthy tier {1} streams × 0.7)",
-            Num0(a.SafeConcurrency), Num(a.HealthyConcurrency)));
-        sb.AppendLine(Loc.F("- **安全并发口径**：{0}", "- **Safe Concurrency Basis**: {0}", MdText(a.SafeConcurrencyBasis)));
-        var contractRpm = a.ContractRpm > 0 ? Loc.F("{0} 次/分", "{0} req/min", Num0(a.ContractRpm)) : Loc.T("未填", "not set");
-        var contractTpm = a.ContractTpm is > 0 ? Loc.F("{0} tok/分", "{0} tok/min", Num0(a.ContractTpm)) : Loc.T("未填", "not set");
-        var contractConc = a.ContractConcurrency is double cc ? Loc.F("{0} 路", "{0} streams", Num0(cc)) : Loc.T("未填", "not set");
-        sb.AppendLine(Loc.F("- **合同 RPM / TPM / 并发**：{0} / {1} / {2}",
-            "- **Contracted RPM / TPM / Concurrency**: {0} / {1} / {2}", contractRpm, contractTpm, contractConc));
-        sb.AppendLine(Loc.F("- **缓存口径**：{0}；实测缓存命中 {1}", "- **Cache Mode**: {0}; measured cache hit {1}",
-            MdText(CacheModeDisplay(a.CacheMode)), (a.MeasuredCacheHitRate is double mh ? Pct(mh, 1) : "—")));
-        if (a.CacheHitRate > 0)
-            sb.AppendLine(Loc.F("- **命中率折算**：按 {0} 折算，有效 prefill ×{1}",
-                "- **Hit Rate Adjustment**: scaled by {0}; effective prefill ×{1}",
-                Pct(a.CacheHitRate * 100, 0), Num(a.CachePrefillMultiplier)));
-        sb.AppendLine(Loc.F("- **实测 RPM / TPM**：{0} 次/分 / {1} tok/分", "- **Measured RPM / TPM**: {0} req/min / {1} tok/min",
-            Num0(a.MeasuredRpm), Num0(a.MeasuredTpm))).AppendLine();
+        var mdMatched = scenarios.Where(s => s.BucketMatched).OrderBy(s => s.MaxRegisteredUsers).ThenBy(s => s.Scenario.Key, StringComparer.Ordinal).ToList();
+        var mdPositive = mdMatched.Where(s => s.MaxRegisteredUsers > 0).ToList();
+        var mdWorst = mdMatched.FirstOrDefault();
+        sb.AppendLine(Loc.F("- **已验证场景**：{0} / {1}", "- **Verified Scenarios**: {0} / {1}", mdMatched.Count, scenarios.Count));
+        if (mdPositive.Count > 0)
+            sb.AppendLine(Loc.F("- **可服务注册人数**：{0}", "- **Serviceable Registered Users**: {0}",
+                $"{Cust(mdPositive[0].MaxRegisteredUsers)}–{Cust(mdPositive[^1].MaxRegisteredUsers)}"));
+        if (mdWorst is not null)
+            sb.AppendLine(Loc.F("- **最紧场景**：{0}（{1} 注册 / {2} 活跃，{3}，SLO {4}）",
+                "- **Tightest Scenario**: {0} ({1} registered / {2} active, {3}, SLO {4})",
+                MdText(ScenarioName(mdWorst)), Cust(mdWorst.MaxRegisteredUsers), Cust(mdWorst.MaxActiveUsers),
+                MdText(mdWorst.Bottleneck), SloText(mdWorst)));
+        if (mdMatched.Count > 0)
+            sb.AppendLine(Loc.T("- **最紧场景**：", "- **Tightest scenarios**: ") +
+                string.Join(" · ", mdMatched.Take(3).Select(s =>
+                    $"{MdText(ScenarioName(s))} {Cust(s.MaxRegisteredUsers)} / {Cust(s.MaxActiveUsers)}（{MdText(s.Bottleneck)}）")));
+        sb.AppendLine(Loc.F("- **目标人数**：{0}", "- **Target Users**: {0}",
+            a.TargetUsers > 0 ? Loc.F("{0} 人", "{0} users", Num0(a.TargetUsers)) : Loc.T("自动档位（100 / 500 / 1000 / 2000 人）", "auto tiers (100 / 500 / 1000 / 2000 users)")));
+        sb.AppendLine(Loc.F("- **口径摘要**：使用强度「{0}」（×{1:0.0}）；缓存口径：{2}；人数按注册用户口径，括号内为忙时活跃人数；完整公式、SLO 与边界见第五节。",
+            "- **Scope summary**: usage intensity “{0}” (×{1:0.0}); cache mode: {2}; counts use registered users with peak-hour active users in parentheses; see Section 5 for formulas, SLOs and boundaries.",
+            MdText(a.UsageIntensity), a.UsageIntensityFactor, MdText(CacheModeDisplay(a.CacheMode)))).AppendLine();
 
+        // 二、场景容量
+        sb.AppendLine(Loc.T("## 二、场景容量", "## 2. Scenario Capacity")).AppendLine();
         if (scenarios.Count > 0)
         {
-            sb.AppendLine(Loc.T("| 场景 | 可服务注册人数 | 忙时活跃人数 | 每注册用户 TPM | 每注册用户 RPM | 瓶颈 |",
-                "| Scenario | Serviceable Registered Users | Peak-Hour Active Users | TPM per Registered User | RPM per Registered User | Bottleneck |"));
-            sb.AppendLine("| --- | ---: | ---: | ---: | ---: | --- |");
-            foreach (var s in scenarios)
-                sb.AppendLine($"| {MdText(ScenarioName(s))} | {Cust(s.MaxRegisteredUsers)} | {Cust(s.MaxActiveUsers)} | {Num0(s.RequiredTpmPerRegistered)} | {Num(s.RequiredRpmPerRegistered)} | {MdText(s.Bottleneck + (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.T("（", " (") + s.BottleneckSource + Loc.T("）", ")")) + (s.PrefillMatched ? "" : Loc.T("（prefill 未匹配）", " (prefill not matched)")))} |");
-            sb.AppendLine();
-            sb.AppendLine(Loc.T("> 人数按“注册用户”为主口径，忙时活跃人数 = 注册人数 × 繁忙比例 α。α / β 为场景假设，实际受业务分布影响。",
-                "> User counts use “registered users” as the primary basis; peak-hour active users = registered users × peak-hour active ratio α. α / β are scenario assumptions and actual results depend on traffic distribution.")).AppendLine();
-        }
-        else
-        {
-            sb.AppendLine(Loc.T("本次评估未提供人员场景画像，因此不展示可服务人数。",
-                "This assessment did not provide a user scenario profile, so serviceable user counts are not shown.")).AppendLine();
-        }
-
-        // 服务容量与场景
-        sb.AppendLine(Loc.T("## 五、按场景折算的可服务人数", "## 5. Serviceable Users by Scenario")).AppendLine();
-        if (scenarios.Count > 0)
-        {
-            sb.AppendLine(Loc.T("| 场景 | 活跃 RPM（基准） | α / β | 输入 / 输出 token | 请求时长 (s) | 每注册用户 TPM | 每注册用户并发 | 可服务注册人数 | 忙时活跃人数 | 瓶颈 |",
-                "| Scenario | Active RPM (Base) | α / β | Input / Output Tokens | Request Duration (s) | TPM per Registered User | Concurrency per Registered User | Serviceable Registered Users | Peak-Hour Active Users | Bottleneck |"));
-            sb.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
-            foreach (var s in scenarios)
-                sb.AppendLine($"| {MdText(ScenarioName(s))} | {Num(s.Scenario.ActiveUserRpm)} / {Num(s.Scenario.ActiveUserRpm * a.UsageIntensityFactor)} | {Num(s.Scenario.ActiveRatio)} / {Num(s.Scenario.PeakFactor)} | {Num0(s.Scenario.InputTokens)} / {Num0(s.Scenario.OutputTokens)} | {Num(s.Scenario.AvgRequestSeconds)} | {Num0(s.RequiredTpmPerRegistered)} | {Num(s.RequiredConcurrencyPerRegistered)} | {Cust(s.MaxRegisteredUsers)} | {Cust(s.MaxActiveUsers)} | {MdText(s.Bottleneck + (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.T("（", " (") + s.BottleneckSource + Loc.T("）", ")")) + (s.PrefillMatched ? "" : Loc.T("（prefill 未匹配）", " (prefill not matched)")))} |");
-            sb.AppendLine();
-            sb.AppendLine(Loc.T("> 按场景折算（非逐场景实测）：注册用户人均需求 = 活跃人均 RPM × 使用强度倍率 × α × β；五项上限（RPM、TPM、并发、prefill、decode）取最小得到可服务注册人数。",
-                "> Estimated by scenario (not measured per scenario): demand per registered user = active RPM per user × usage intensity factor × α × β; serviceable registered users is the minimum of the five limits (RPM, TPM, concurrency, prefill, decode).")).AppendLine();
-
-            if (a.ScenarioBands.Count > 0)
-            {
-                var bandHeaders = string.Join(" | ", a.ScenarioBands.Select(b => b.Label));
-                sb.AppendLine(Loc.T("### 可服务注册人数矩阵", "### Serviceable Registered Users Matrix")).AppendLine();
-                sb.AppendLine($"| {Loc.T("场景", "Scenario")} | {bandHeaders} | {Loc.T("日常瓶颈", "Daily Bottleneck")} |");
-                sb.AppendLine($"| --- | {string.Join(" | ", a.ScenarioBands.Select(_ => "---:"))} | --- |");
-                foreach (var s in scenarios)
-                {
-                    var cells = a.ScenarioBands.Select(b =>
-                    {
-                        var cell = b.Capacities.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
-                        return Cust(cell?.MaxRegisteredUsers ?? 0);
-                    });
-                    sb.AppendLine($"| {MdText(ScenarioName(s))} | {string.Join(" | ", cells)} | {MdText(s.Bottleneck + (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.T("（", " (") + s.BottleneckSource + Loc.T("）", ")")))} |");
-                }
-                sb.AppendLine();
-                sb.AppendLine(Loc.T("> 自动推演：每个场景 × 轻量 / 日常 / 重度三档，取 RPM、TPM、并发、prefill、decode 五项上限的最小值。数值为可服务注册人数，忙时活跃人数 = 注册人数 × α。",
-                    "> Auto projection: for each scenario × Light / Daily / Heavy level, take the minimum of the five limits: RPM, TPM, concurrency, prefill and decode. Values are serviceable registered users; peak-hour active users = registered users × α.")).AppendLine();
-            }
-
-            sb.AppendLine(Loc.T("### 目标人数达标表（日常强度）", "### Target User Attainment Table (Daily Intensity)")).AppendLine();
-            var targetHeaders = string.Join(" | ", a.TargetBands.Select(t => Loc.F("{0:N0} 人", "{0:N0} users", t)));
-            sb.AppendLine($"| {Loc.T("场景", "Scenario")} | {targetHeaders} | {Loc.T("日常瓶颈", "Daily Bottleneck")} |");
-            sb.AppendLine($"| --- | {string.Join(" | ", a.TargetBands.Select(_ => "---:"))} | --- |");
+            sb.AppendLine(Loc.T(
+                "| 场景 | 匹配档 | 业务假设 | 首 Token SLO（P95）/ 合格档 | 可服务人数（注册 / 活跃） | 瓶颈 | 目标缺口 |",
+                "| Scenario | Matched Tier | Business Assumptions | TTFT SLO (P95) / Qualified Tier | Serviceable Users (Reg / Active) | Bottleneck | Target Gap |"));
+            sb.AppendLine("| --- | --- | --- | ---: | ---: | --- | --- |");
             foreach (var s in scenarios)
             {
-                var cells = a.TargetBands.Select(t =>
-                {
-                    var enough = s.MaxRegisteredUsers >= t * 0.95;
-                    var gap = s.MaxRegisteredUsers > 0 ? t / s.MaxRegisteredUsers : 0;
-                    return enough ? Loc.T("满足", "Met") : Loc.F("不足 {0}", "Short {0}", RatioText(gap));
-                });
-                sb.AppendLine($"| {MdText(ScenarioName(s))} | {string.Join(" | ", cells)} | {MdText(s.Bottleneck + (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.T("（", " (") + s.BottleneckSource + Loc.T("）", ")")))} |");
+                var assumptions = Loc.F("{0}/{1} token · {2}s · RPM {3} · α{4}/β{5}",
+                    "{0}/{1} token · {2}s · RPM {3} · α{4}/β{5}",
+                    Num0(s.Scenario.InputTokens), Num0(s.Scenario.OutputTokens),
+                    Num(s.Scenario.AvgRequestSeconds), Num(s.Scenario.ActiveUserRpm),
+                    Num(s.Scenario.ActiveRatio), Num(s.Scenario.PeakFactor));
+                var bucket = s.BucketMatched ? $"{MdText(s.BucketName)} · {Loc.T("已采用", "Applied")}" : Loc.T("未验证", "Not verified");
+                var users = s.BucketMatched ? $"{Cust(s.MaxRegisteredUsers)} / {Cust(s.MaxActiveUsers)}" : "—";
+                var bottleneck = MdText(s.Bottleneck) +
+                    (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.T("（", " (") + MdText(s.BottleneckSource) + Loc.T("）", ")") ) +
+                    (s.PrefillMatched ? "" : Loc.T("（prefill 未匹配）", " (prefill not matched)"));
+                sb.AppendLine($"| {MdText(ScenarioName(s))} | {bucket} | {MdText(assumptions)} | {MdText(SloText(s))} | {users} | {bottleneck} | {MdText(GapMd(s))} |");
             }
             sb.AppendLine();
-            sb.AppendLine(Loc.T("> “不足 2.1×”表示当前容量约为目标的 1/2.1，需要把瓶颈提升约 2.1 倍；目标人数只用于达标判断，不参与容量本身。",
-                "> “Short 2.1×” means current capacity is about 1/2.1 of the target, so the bottleneck needs roughly a 2.1× increase; target user counts are used only for attainment checks and do not affect capacity itself.")).AppendLine();
+            sb.AppendLine(Loc.T(
+                "> 可服务人数：先在各场景匹配输入档中取“无 429/错误、成功率 ≥99%、TTFT P95 ≤ 场景容忍上限、单流 TPS 达标”的最高合格档（×0.7），再对 RPM、TPM、并发、prefill、decode 五项上限取最小；目标缺口 = 目标人数 ÷ 当前可服务注册人数（“不足 N×”表示需把瓶颈提升约 N 倍）。完整公式见第五节。",
+                "> Serviceable users: in each scenario's matched input tier, take the highest qualifying tier (no 429/errors, ≥99% success, TTFT P95 within the scenario tolerance, target single-stream TPS) × 0.7, then take the minimum across the five limits (RPM, TPM, concurrency, prefill, decode). Target gap = target users ÷ serviceable registered users (“short N×” means the bottleneck needs roughly an N× increase). See Section 5 for formulas.")).AppendLine();
+
+            sb.AppendLine(Loc.T("### 场景假设与折算明细", "### Scenario Assumptions & Conversion Details")).AppendLine();
+            sb.AppendLine(Loc.T(
+                "| 场景 | 输入 / 输出 | 请求时长 | 活跃 RPM（基准 / 强度后） | α / β | ≈活跃请求/日 | 每注册用户 TPM | 每注册用户并发 | 匹配档实测平均输入 | prefill |",
+                "| Scenario | Input / Output | Request Duration | Active RPM (Base / Adjusted) | α / β | ≈Active Requests/Day | TPM per Registered User | Concurrency per Registered User | Measured Avg Input in Matched Tier | prefill |"));
+            sb.AppendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |");
+            foreach (var s in scenarios)
+            {
+                var effectiveRpm = s.Scenario.ActiveUserRpm * a.UsageIntensityFactor;
+                sb.AppendLine($"| {MdText(ScenarioName(s))} | {Num0(s.Scenario.InputTokens)} / {Num0(s.Scenario.OutputTokens)} | {Num(s.Scenario.AvgRequestSeconds)} s | {Num(s.Scenario.ActiveUserRpm)} / {Num(effectiveRpm)} | {Num(s.Scenario.ActiveRatio)} / {Num(s.Scenario.PeakFactor)} | {Num0(effectiveRpm * 8 * 60)} | {Num0(s.RequiredTpmPerRegistered)} | {Num(s.RequiredConcurrencyPerRegistered)} | {(s.MeasuredAvgInputTokens is double mai ? Num0(mai) : "—")} | {(s.PrefillMatched ? Loc.T("匹配", "Matched") : Loc.T("未匹配", "Not matched"))} |");
+            }
+            sb.AppendLine();
+            sb.AppendLine(Loc.T(
+                "> 场景是业务假设，不是逐场景实测；“≈活跃请求/日”按 8 小时工作制折算。prefill 仅在场景输入与匹配档实际平均输入接近时参与折算，未匹配场景只用 RPM、TPM、并发、decode 四项。",
+                "> Scenarios are business assumptions, not per-scenario measurements; “≈Active Requests/Day” assumes an 8-hour workday. Prefill is included only when the scenario input is close to the actual average input of the matched tier; unmatched scenarios use only RPM, TPM, concurrency and decode.")).AppendLine();
 
             if (a.CacheHitRate > 0 && a.CacheScenarios is { Count: > 0 })
             {
@@ -1434,9 +1647,20 @@ public static class ServiceAssessmentReport
                     sb.AppendLine($"| {MdText(ScenarioName(s))} | {Cust(before)} | {Cust(after)} | {RatioText(lift)} |");
                 }
                 sb.AppendLine();
-                sb.AppendLine(Loc.F("> 按生产命中率 {0} 折算；有效 prefill 需求 = 冷缓存需求 × ((1 - 命中率) + 命中率 × {1:0.0})。这里只折算 prefill；如果瓶颈是并发、decode 或 RPM，人数不会因为缓存而提升。缓存读仍可能计入 TPM/账单，实际容量以供应商计费口径为准。",
-                    "> Scaled by production hit rate {0}; effective prefill demand = cold-cache demand × ((1 - hit rate) + hit rate × {1:0.0}). Only prefill is adjusted here; if the bottleneck is concurrency, decode or RPM, user counts do not increase because of caching. Cache reads may still count toward TPM/billing; actual capacity is subject to the provider's billing rules.",
+                sb.AppendLine(Loc.F(
+                    "> 按生产命中率 {0} 折算；有效 prefill 需求 = 冷缓存需求 × ((1 - 命中率) + 命中率 × {1:0.0})。只折算 prefill；如果瓶颈是并发、decode 或 RPM，人数不会因为缓存而提升。",
+                    "> Scaled by production hit rate {0}; effective prefill demand = cold-cache demand × ((1 - hit rate) + hit rate × {0:0.0}). Only prefill is adjusted; if the bottleneck is concurrency, decode or RPM, user counts do not increase because of caching.",
                     Pct(a.CacheHitRate * 100, 0), a.CacheReadCost)).AppendLine();
+            }
+
+            if (a.BottleneckDetail is { } bdm)
+            {
+                sb.AppendLine(Loc.T("### 最紧场景瓶颈与提升建议", "### Tightest Scenario: Bottleneck & Recommendations")).AppendLine();
+                sb.AppendLine(Loc.F("- **瓶颈类型**：{0}（{1}）", "- **Bottleneck Type**: {0} ({1})", MdText(bdm.Kind), MdText(bdm.Source)));
+                sb.AppendLine(Loc.F("- **当前**：{0} {1}", "- **Current**: {0} {1}", MdText(bdm.CurrentValue), MdText(bdm.Unit)));
+                sb.AppendLine(Loc.F("- **建议目标**：{0}", "- **Suggested Target**: {0}", MdText(bdm.SuggestedTarget)));
+                sb.AppendLine(Loc.F("- **提升后预期**：{0}", "- **Expected After Improvement**: {0}", MdText(bdm.ExpectedEffect)));
+                sb.AppendLine(Loc.F("- **怎么提升**：{0}", "- **How to Improve**: {0}", MdText(bdm.Action))).AppendLine();
             }
         }
         else
@@ -1445,242 +1669,169 @@ public static class ServiceAssessmentReport
                 "This assessment did not provide a user scenario profile, so no scenario capacity estimates are available.")).AppendLine();
         }
 
-        if (a.BottleneckDetail is { } bdm)
-        {
-            sb.AppendLine(Loc.T("## 瓶颈与提升建议", "## Bottlenecks & Recommendations")).AppendLine();
-            sb.AppendLine(Loc.F("- **瓶颈类型**：{0}（{1}）", "- **Bottleneck Type**: {0} ({1})", MdText(bdm.Kind), MdText(bdm.Source)));
-            sb.AppendLine(Loc.F("- **当前**：{0} {1}", "- **Current**: {0} {1}", MdText(bdm.CurrentValue), MdText(bdm.Unit)));
-            sb.AppendLine(Loc.F("- **建议目标**：{0}", "- **Suggested Target**: {0}", MdText(bdm.SuggestedTarget)));
-            sb.AppendLine(Loc.F("- **提升后预期**：{0}", "- **Expected After Improvement**: {0}", MdText(bdm.ExpectedEffect)));
-            sb.AppendLine(Loc.F("- **怎么提升**：{0}", "- **How to Improve**: {0}", MdText(bdm.Action))).AppendLine();
-        }
-
-        // 用户体验
-        var ttftP50 = Explain(a, new[] { "TTFT P50", "TTFT", "首TokenP50" },
-            Loc.T("首 Token 更慢：排队或 prefill 更久，交互体感变差，长上下文和高并发时更明显。",
-                  "Slower TTFT: longer queuing or prefill makes interaction feel worse, more noticeably with long contexts and high concurrency."),
-            Loc.T("首 Token 更快；但过低也可能来自极短输入或缓存命中，需结合输入规模解读。",
-                  "Faster TTFT; however, very low values may come from extremely short inputs or cache hits, so interpret together with input size."));
-        var ttftP95 = Explain(a, new[] { "TTFT P95", "首TokenP95" },
-            Loc.T("长尾等待明显：少量用户会明显感到卡顿，常见于排队、重试或突发流量。",
-                  "Noticeable tail latency: a few users experience clear stutters, typically from queuing, retries or traffic bursts."),
-            Loc.T("长尾更收敛：整体体验更稳定，少数慢请求的影响更小。",
-                  "Tighter tail: overall experience is more stable and a few slow requests matter less."));
-        var tpotP50 = Explain(a, new[] { "TPOT P50", "TPOT", "每Token间隔" },
-            Loc.T("每个输出 token 间隔更长：长回答整体更慢，通常是解码受限或并发抢占。",
-                  "Longer per-output-token interval: long responses are slower overall, usually due to limited decoding capacity or concurrency contention."),
-            Loc.T("解码更快：长输出更流畅，同样的输出量耗时更短。",
-                  "Faster decoding: long outputs stream more smoothly and take less time for the same output volume."));
-        var tpsP50 = Explain(a, new[] { "单流TPS P50", "TPS P50", "单流吞吐", "SingleStreamTpsP50" },
-            Loc.T("单路生成更快：单用户长文输出体验更好。",
-                  "Faster single-stream generation: better experience for a single user producing long output."),
-            Loc.T("单路生成更慢：长文输出耗时增加，解码能力受限或资源被并发分流。",
-                  "Slower single-stream generation: long outputs take more time; decoding capacity is limited or resources are shared with concurrency."));
-        var tpsP95 = Explain(a, new[] { "单流TPS P95", "TPS P95", "SingleStreamTpsP95" },
-            Loc.T("部分请求生成偏快，但长尾里仍可能有慢请求，需结合 P95 与 P50 的差距看抖动。",
-                  "Some requests generate faster, but slow requests may remain in the tail; check jitter by comparing P95 with P50."),
-            Loc.T("生成速率的长尾偏低：少量请求明显变慢，通常是排队或降级导致。",
-                  "Slow tail of generation rate: a few requests are noticeably slower, usually due to queuing or degradation."));
-        var errRate = Explain(a, new[] { "错误率", "ErrorRate" },
-            Loc.T("可用性下降：需排查网关、上游服务或容量是否触顶。",
-                  "Lower availability: check the gateway, upstream service or whether capacity has been reached."),
-            Loc.T("请求更稳定：失败请求占比更低，重试与用户感知的失败更少。",
-                  "More stable requests: fewer failed requests and fewer retries and user-visible failures."));
-        var throttled = Explain(a, new[] { "429", "限流", "Throttled" },
-            Loc.T("触发限流的次数变多：请求速率或并发超过了允许范围，客户端需要退避重试。",
-                  "More throttling: request rate or concurrency exceeded the allowed range; clients need backoff and retry."),
-            Loc.T("限流更少：请求节奏在允许范围内，说明当前负载未频繁触达配额。",
-                  "Less throttling: request pacing is within the allowed range, indicating the current load does not frequently reach the quota."));
-
-        sb.AppendLine(Loc.T("## 六、用户体验", "## 6. User Experience")).AppendLine();
-        sb.AppendLine(Loc.T("> 数值为本次采集的快照，高 / 低的含义用于辅助解读方向，不代表通过或不通过的判断。",
-            "> Values are snapshots from this run; the meaning of higher / lower is to help interpret direction and does not represent a pass/fail judgment.")).AppendLine();
-        sb.AppendLine(Loc.T("| 指标 | 数值 | 高了意味着 | 低了意味着 |", "| Metric | Value | Higher Means | Lower Means |"));
-        sb.AppendLine("| --- | ---: | --- | --- |");
-        sb.AppendLine(Loc.F("| TTFT P50（首 Token 中位时延） | {0} ms | {1} | {2} |",
-            "| TTFT P50 (Median TTFT) | {0} ms | {1} | {2} |", Num(a.TtftP50), MdText(ttftP50.High), MdText(ttftP50.Low)));
-        sb.AppendLine(Loc.F("| TTFT P90（首 Token 生产尾延迟） | {0} ms | {1} | {2} |",
-            "| TTFT P90 (Common production tail TTFT) | {0} ms | {1} | {2} |", Num(a.TtftP90), MdText(ttftP95.High), MdText(ttftP95.Low)));
-        sb.AppendLine(Loc.F("| TTFT P95（首 Token 长尾时延） | {0} ms | {1} | {2} |",
-            "| TTFT P95 (Long-tail TTFT) | {0} ms | {1} | {2} |", Num(a.TtftP95), MdText(ttftP95.High), MdText(ttftP95.Low)));
-        sb.AppendLine(Loc.F("| TPOT P50（每输出 token 间隔） | {0} ms | {1} | {2} |",
-            "| TPOT P50 (Time per output token) | {0} ms | {1} | {2} |", Num(a.TpotP50), MdText(tpotP50.High), MdText(tpotP50.Low)));
-        sb.AppendLine(Loc.F("| 单流 TPS P50（在 {0} 路并发下） | {1} tok/s | {2} | {3} |",
-            "| Single-Stream TPS P50 (at {0} concurrent streams) | {1} tok/s | {2} | {3} |",
-            Num(a.MeasuredConcurrency), Num(a.SingleStreamTpsP50), MdText(tpsP50.High), MdText(tpsP50.Low)));
-        sb.AppendLine(Loc.F("| 单流 TPS P95（在 {0} 路并发下） | {1} tok/s | {2} | {3} |",
-            "| Single-Stream TPS P95 (at {0} concurrent streams) | {1} tok/s | {2} | {3} |",
-            Num(a.MeasuredConcurrency), Num(a.SingleStreamTpsP95), MdText(tpsP95.High), MdText(tpsP95.Low)));
-        sb.AppendLine(Loc.F("| 错误率（失败请求占比） | {0} | {1} | {2} |",
-            "| Error Rate (share of failed requests) | {0} | {1} | {2} |", Pct(a.ErrorRate), MdText(errRate.High), MdText(errRate.Low)));
-        sb.AppendLine(Loc.F("| 429 限流（被拒绝请求次数） | {0} 次 | {1} | {2} |",
-            "| 429 Throttling (number of rejected requests) | {0} times | {1} | {2} |", Num0(a.Throttled), MdText(throttled.High), MdText(throttled.Low)));
-        sb.AppendLine();
-
-        if (a.Strict is { } strict)
-        {
-            var selectedSnapshot = a.LevelSnapshots.FirstOrDefault(s => s.IsSelected);
-            if (selectedSnapshot is not null)
-            {
-                var errorRate = selectedSnapshot.Planned > 0
-                    ? 100.0 * (selectedSnapshot.Planned - selectedSnapshot.Success) / selectedSnapshot.Planned
-                    : 0;
-                sb.AppendLine(Loc.F("> 选用档：请求 {0}，成功 {1}，失败 {2}，错误率 {3}。",
-                    "> Selected tier: {0} requests, {1} succeeded, {2} failed, error rate {3}.",
-                    Num0(selectedSnapshot.Planned), Num0(selectedSnapshot.Success),
-                    Num0(selectedSnapshot.Planned - selectedSnapshot.Success), Pct(errorRate, 2))).AppendLine();
-            }
-            sb.AppendLine(Loc.T("### 严格分位指标（NVIDIA GenAI-Perf / AIPerf 兼容口径）",
-                "### Strict Percentile Metrics (NVIDIA GenAI-Perf / AIPerf Compatible)")).AppendLine();
-            sb.AppendLine(Loc.T("| 指标 | P50 | P90 | P99 | 说明 |", "| Metric | P50 | P90 | P99 | Note |"));
-            sb.AppendLine("| --- | ---: | ---: | ---: | --- |");
-            sb.AppendLine(Loc.F("| Time to Second Token | {0} ms | {1} ms | {2} ms | 首 token 到第二 token 的间隔 |",
-                "| Time to Second Token | {0} ms | {1} ms | {2} ms | Interval from first token to second token |",
-                Num(strict.TtstP50), Num(strict.TtstP90), Num(strict.TtstP99)));
-            sb.AppendLine(Loc.F("| Time to First Output Token | {0} ms | {1} ms | {2} ms | 首个可见正文 token；与 TTFT 分开 |",
-                "| Time to First Output Token | {0} ms | {1} ms | {2} ms | First visible output token; tracked separately from TTFT |",
-                Num(strict.TtfaP50), Num(strict.TtfaP90), Num(strict.TtfaP99)));
-            sb.AppendLine(Loc.F("| Request Latency | {0} ms | {1} ms | {2} ms | 端到端请求耗时（含失败请求） |",
-                "| Request Latency | {0} ms | {1} ms | {2} ms | End-to-end request latency (including failed requests) |",
-                Num(strict.LatencyP50), Num(strict.LatencyP90), Num(strict.LatencyP99)));
-            sb.AppendLine(Loc.F("| Decode Duration | {0} ms | {1} ms | {2} ms | 总耗时减 TTFT；成功请求 |",
-                "| Decode Duration | {0} ms | {1} ms | {2} ms | Total latency minus TTFT; successful requests |",
-                Num(strict.DecodeDurationP50), Num(strict.DecodeDurationP90), Num(strict.DecodeDurationP99)));
-            sb.AppendLine(Loc.F("| Full Decode Duration | {0} ms | {1} ms | {2} ms | 总耗时减首个可见输出 token；成功请求 |",
-                "| Full Decode Duration | {0} ms | {1} ms | {2} ms | Total latency minus first visible output token; successful requests |",
-                Num(strict.FullDecodeDurationP50), Num(strict.FullDecodeDurationP90), Num(strict.FullDecodeDurationP99)));
-            sb.AppendLine(Loc.F("| Inter Token Latency | {0} ms | {1} ms | {2} ms | 单请求 token 间隔 |",
-                "| Inter Token Latency | {0} ms | {1} ms | {2} ms | Per-request inter-token interval |",
-                Num(strict.ItlP50), Num(strict.ItlP90), Num(strict.ItlP99)));
-            sb.AppendLine(Loc.F("| E2E 单用户输出吞吐 | {0} tok/s | {1} tok/s | {2} tok/s | 输出 token ÷ 总请求耗时 |",
-                "| E2E Single-User Output Throughput | {0} tok/s | {1} tok/s | {2} tok/s | Output tokens ÷ total request latency |",
-                Num(strict.E2eTpsP50), Num(strict.E2eTpsP90), Num(strict.E2eTpsP99)));
-            sb.AppendLine(Loc.F("| Full-Response 单用户吞吐 | {0} tok/s | {1} tok/s | {2} tok/s | 输出 token ÷（总耗时 - 首个可见输出 token） |",
-                "| Full-Response Single-User Throughput | {0} tok/s | {1} tok/s | {2} tok/s | Output tokens ÷ (total latency − first visible output token) |",
-                Num(strict.FullResponseTpsP50), Num(strict.FullResponseTpsP90), Num(strict.FullResponseTpsP99)));
-            sb.AppendLine(Loc.F("| Error-adjusted Request Latency | {0} ms | {1} ms | {2} ms | 只统计成功请求 |",
-                "| Error-adjusted Request Latency | {0} ms | {1} ms | {2} ms | Successful requests only |",
-                Num(strict.SuccessLatencyP50), Num(strict.SuccessLatencyP90), Num(strict.SuccessLatencyP99)));
-            sb.AppendLine();
-            sb.AppendLine(Loc.F(
-                "> Request Latency min / max / std：{0} / {1} / {2} ms；TTFT min / max / std：{3} / {4} / {5} ms；输出长度 P50/P90/P99/Max/std：{6} / {7} / {8} / {9} / {10} token。Error-adjusted 只统计成功请求；原始 Request Latency 含失败请求，两者差距大时说明失败请求返回很快、把原始分位数拉低了。",
-                "> Request Latency min / max / std: {0} / {1} / {2} ms; TTFT min / max / std: {3} / {4} / {5} ms; Output length P50/P90/P99/Max/std: {6} / {7} / {8} / {9} / {10} tokens. Error-adjusted counts successful requests only; raw Request Latency includes failed requests, so a large gap means failed requests returned very quickly and pulled the raw percentiles down.",
-                Num(strict.LatencyMin), Num(strict.LatencyMax), Num(strict.LatencyStd),
-                Num(strict.TtftMin), Num(strict.TtftMax), Num(strict.TtftStd),
-                Num0(a.OutputLenP50), Num0(a.OutputLenP90), Num0(a.OutputLenP99), Num0(a.OutputLenMax), Num(strict.OutputLenStd))).AppendLine();
-        }
-
-        // 资源与瓶颈
-        sb.AppendLine(Loc.T("## 七、资源与瓶颈", "## 7. Resources & Bottlenecks")).AppendLine();
-        sb.AppendLine(Loc.F("- **实测输入 tok/s**：{0} tok/s（平均口径：输入 token ÷ 总请求耗时）",
-            "- **Measured Input tok/s**: {0} tok/s (average basis: input tokens ÷ total request latency)", Num(a.MeasuredInputTps)));
-        sb.AppendLine(Loc.F("- **实测输出 tok/s**：{0} tok/s（平均口径：输出 token ÷ 总请求耗时）",
-            "- **Measured Output tok/s**: {0} tok/s (average basis: output tokens ÷ total request latency)", Num(a.MeasuredOutputTps)));
-        sb.AppendLine(Loc.F("- **实测输入能力**：{0} tok/s（本次压测实测输入吞吐）",
-            "- **Measured Input Capacity**: {0} tok/s (measured input throughput in this load test)", Num0(a.PrefillCapacityTps)));
-        sb.AppendLine(Loc.F("- **实测输出能力**：{0} tok/s（本次压测实测输出吞吐）",
-            "- **Measured Output Capacity**: {0} tok/s (measured output throughput in this load test)", Num0(a.DecodeCapacityTps)));
-        sb.AppendLine(Loc.F("- **平均输入 / 输出**：{0} / {1} token/请求{2}",
-            "- **Avg Input / Output**: {0} / {1} token/request{2}",
-            Num0(a.AvgInputTokens), Num0(a.AvgOutputTokens),
-            a.InputTokensEstimated ? Loc.T("（供应商 usage 异常，输入按本次负载估算）", " (provider usage anomaly; input estimated from this test load)") : ""));
-        sb.AppendLine(Loc.F("- **输出长度 P50 / P90 / P99 / Max**：{0} / {1} / {2} / {3} token",
-            "- **Output Length P50 / P90 / P99 / Max**: {0} / {1} / {2} / {3} tokens",
-            Num0(a.OutputLenP50), Num0(a.OutputLenP90), Num0(a.OutputLenP99), Num0(a.OutputLenMax)));
-        sb.AppendLine(Loc.F("- **prefill:decode 需求比**：{0}:1（输入吞吐 ÷ 输出吞吐）",
-            "- **prefill:decode Demand Ratio**: {0}:1 (input throughput ÷ output throughput)", Num(a.PrefillDecodeDemandRatio)));
-        sb.AppendLine(Loc.F("- **缓存口径**：{0}", "- **Cache Mode**: {0}", MdText(CacheModeDisplay(a.CacheMode))));
-        sb.AppendLine(Loc.F("- **平均在途**：{0} 路", "- **Avg In-Flight**: {0} streams", Num(a.AvgInflight)));
-        sb.AppendLine(Loc.F("- **请求时长 P90**：{0} ms", "- **Request Duration P90**: {0} ms", Num(a.DurationP90)));
-        sb.AppendLine(Loc.F("- **实测 RPM**：{0} 次/分", "- **Measured RPM**: {0} req/min", Num0(a.MeasuredRpm)));
-        sb.AppendLine(Loc.F("- **实测 TPM**：{0} tok/分", "- **Measured TPM**: {0} tok/min", Num0(a.MeasuredTpm)));
-        sb.AppendLine(Loc.F("- **实测输出 TPM**：{0} tok/分", "- **Measured Output TPM**: {0} tok/min", Num0(a.MeasuredOutputTpm))).AppendLine();
-
-        sb.AppendLine(Loc.T("### 阶梯实测与安全并发口径", "### Ladder Measurements & Safe Concurrency Basis")).AppendLine();
+        // 三、输入档实测
+        sb.AppendLine(Loc.T("## 三、输入档实测", "## 3. Input-Tier Measurements")).AppendLine();
         var mdBuckets = a.Buckets.Where(b => b.Snapshots.Count > 0).ToList();
         if (mdBuckets.Count > 0)
         {
-            sb.AppendLine(Loc.T("每个已选输入档独立从 1 路爬坡，以下按输入档分组。",
-                "Each selected input bucket ramps independently from 1 stream; grouped by input bucket below.")).AppendLine();
+            sb.AppendLine(Loc.T(
+                "| 输入档 | 测试输入 | 已测档位 | 最后健康档 | 停止原因 | 参考安全并发 |",
+                "| Input Tier | Test Input | Tested Tiers | Last Healthy Tier | Stop Reason | Reference Safe Concurrency |"));
+            sb.AppendLine("| --- | ---: | ---: | ---: | --- | ---: |");
             foreach (var b in mdBuckets)
             {
-                sb.AppendLine(Loc.F("#### {0}（约 {1} 输入，已测 {2} 档，安全并发 {3} 路）",
-                    "#### {0} (≈ {1} input, {2} tiers tested, safe concurrency {3} streams)",
-                    MdText(b.Name), Num0(b.InputTokens), b.Levels.Count, Num0(b.SafeConcurrency))).AppendLine();
+                var ordered = b.Levels.OrderBy(l => l.Concurrency).ToList();
+                var levelsText = ordered.Count == 0 ? "—" : Loc.F("{0} 档（{1}→{2} 路）", "{0} tiers ({1}→{2} streams)", ordered.Count, Num0(ordered[0].Concurrency), Num0(ordered[^1].Concurrency));
+                sb.AppendLine($"| {MdText(b.Name)} | {Num0(b.InputTokens)} | {levelsText} | {Num0(b.LastHealthy?.Concurrency)} | {MdText(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)} | {Num0(b.SafeConcurrency)} |");
+            }
+            sb.AppendLine();
+            sb.AppendLine(Loc.T(
+                "> 最后健康档只按“无 429/错误且成功率 ≥99%”判定；参考安全并发 = 最后健康档 × 0.7，只作吞吐/成功率参考，不代表首 Token 体验；场景人数使用各场景自己的 SLO 合格档（见第二节）。",
+                "> Last healthy tier uses “no 429/errors and success rate ≥99%” only; reference safe concurrency = last healthy tier × 0.7 for throughput/success reference only and does not represent TTFT experience; scenario user counts use each scenario's own SLO-qualified tier (see Section 2).")).AppendLine();
+            foreach (var b in mdBuckets)
+            {
+                sb.AppendLine(Loc.F("### {0}（{1} 档）", "### {0} ({1} tiers)", MdText(b.Name), b.Snapshots.Count)).AppendLine();
                 sb.AppendLine(Loc.T("| 并发 | 请求 / 成功 | 成功率 | 429 | TTFT P95 | TTFT≤SLO 占比 | 单流 TPS P50 | 输出长度 P50 / P90 / P99 | 单流速度变化 | 平均在途 | 判定 | 说明 |",
                     "| Concurrency | Requests / Success | Success Rate | 429 | TTFT P95 | TTFT≤SLO Rate | Single-Stream TPS P50 | Output Length P50 / P90 / P99 | Single-Stream Speed Change | Avg In-Flight | Verdict | Note |"));
-                sb.AppendLine("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |");
+                sb.AppendLine("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |");
                 foreach (var x in b.Snapshots)
                     sb.AppendLine($"| {Num0(x.Concurrency)}{(x.IsSelected ? Loc.T(" · 选用", " · Selected") : "")} | {Num0(x.Planned)} / {Num0(x.Success)} | {Pct(x.SuccessRate, 1)} | {Num0(x.Throttled)} | {Num(x.TtftP95)} ms | {Pct(x.GoodRate, 1)} | {Num(x.TpsP50)} tok/s | {Num(x.OutputLenP50)} / {Num(x.OutputLenP90)} / {Num(x.OutputLenP99)} | {SignedPct(x.TpsChangePct)} | {Num(x.AvgInflight)} | {MdText(x.Health)} | {MdText(x.Verdict + (string.IsNullOrWhiteSpace(x.ErrorSummary) ? "" : Loc.T("；", "; ") + x.ErrorSummary))} |");
                 sb.AppendLine();
             }
-            sb.AppendLine(Loc.T("> 安全并发 = 最高的“未限流且成功率 ≥99%”档位 × 0.7；配额探测建议值仅作参考，不直接压容量。单流速度变化以各输入档最低的可用样本档位为基准；没有限流不代表没有衰减。安全并发是规划余量，不是接口硬性上限。",
-                "> Safe concurrency = highest tier with “no throttling and success rate ≥99%” × 0.7; quota-probe suggestions are for reference only and do not directly define capacity. Single-stream speed change is measured against the lowest usable sample tier of each input bucket; no throttling does not mean no degradation. Safe concurrency is a planning margin, not a hard API limit.")).AppendLine();
+            sb.AppendLine(Loc.T(
+                "> “TTFT≤SLO 占比”按统一的 2,000 ms 观察口径展示；判定与阈值说明见第五节。",
+                "> The “TTFT≤SLO Rate” column uses a uniform 2,000 ms observation basis; see Section 5 for verdict definitions and thresholds.")).AppendLine();
         }
         else if (a.LevelSnapshots.Count > 0)
         {
             sb.AppendLine(Loc.T("| 并发 | 请求 / 成功 | 成功率 | 429 | TTFT P95 | TTFT≤SLO 占比 | 单流 TPS P50 | 输出长度 P50 / P90 / P99 | 单流速度变化 | 平均在途 | 判定 | 说明 |",
                 "| Concurrency | Requests / Success | Success Rate | 429 | TTFT P95 | TTFT≤SLO Rate | Single-Stream TPS P50 | Output Length P50 / P90 / P99 | Single-Stream Speed Change | Avg In-Flight | Verdict | Note |"));
-            sb.AppendLine("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |");
+            sb.AppendLine("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |");
             foreach (var x in a.LevelSnapshots)
                 sb.AppendLine($"| {Num0(x.Concurrency)}{(x.IsSelected ? Loc.T(" · 选用", " · Selected") : "")} | {Num0(x.Planned)} / {Num0(x.Success)} | {Pct(x.SuccessRate, 1)} | {Num0(x.Throttled)} | {Num(x.TtftP95)} ms | {Pct(x.GoodRate, 1)} | {Num(x.TpsP50)} tok/s | {Num(x.OutputLenP50)} / {Num(x.OutputLenP90)} / {Num(x.OutputLenP99)} | {SignedPct(x.TpsChangePct)} | {Num(x.AvgInflight)} | {MdText(x.Health)} | {MdText(x.Verdict + (string.IsNullOrWhiteSpace(x.ErrorSummary) ? "" : Loc.T("；", "; ") + x.ErrorSummary))} |");
             sb.AppendLine();
-            sb.AppendLine(Loc.T("> 安全并发 = 最高的“未限流且成功率 ≥99%”档位 × 0.7；安全并发是规划余量，不是接口硬性上限。",
-                "> Safe concurrency = highest tier with “no throttling and success rate ≥99%” × 0.7; safe concurrency is a planning margin, not a hard API limit.")).AppendLine();
         }
         else
         {
             sb.AppendLine(Loc.T("本次没有可展示的阶梯档位明细。", "No ladder tier details are available for this run.")).AppendLine();
         }
 
+        // 四、体验与资源
+        sb.AppendLine(Loc.T("## 四、体验与资源", "## 4. Experience & Resources")).AppendLine();
+        var uxScenariosMd = scenarios
+            .Where(s => s.BucketMatched && a.Buckets.Any(b => b.Name == s.BucketName && b.Snapshots.Count > 0))
+            .ToList();
+        var uxPrimaryMd = uxScenariosMd
+            .OrderBy(s => s.MaxRegisteredUsers)
+            .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
+            .FirstOrDefault();
+        AssessmentLevelSnapshot? UxSnapMd(ScenarioCapacity s)
+        {
+            var b = a.Buckets.FirstOrDefault(x => x.Name == s.BucketName && x.Snapshots.Count > 0);
+            if (b is null) return null;
+            var snap = s.SloLevelConcurrency is int qc
+                ? b.Snapshots.FirstOrDefault(x => Math.Abs(x.Concurrency - qc) < 0.001)
+                : null;
+            return snap ?? b.Snapshots.OrderBy(x => x.Concurrency).LastOrDefault();
+        }
+        sb.AppendLine(Loc.T("### 4.1 用户体验（按场景 × 并发）", "### 4.1 User Experience (Scenario × Concurrency)")).AppendLine();
+        sb.AppendLine(Loc.T(
+            "> 每个场景按自身匹配输入档的 SLO 合格档展示；HTML 报告支持在该节切换场景与并发查看全部档位。",
+            "> Each scenario is shown at the SLO-qualified tier of its matched input bucket; the HTML report lets you switch scenario and concurrency to inspect every tier.")).AppendLine();
+        sb.AppendLine(Loc.T(
+            "| 场景 | 输入档 / SLO 合格档 | TTFT P50 / P95 | TPOT P50 | 单流 TPS P50 / P95 | 输出长度 P50 / P90 / P99 | 错误率 | 429 |",
+            "| Scenario | Input Tier / SLO-Qualified Tier | TTFT P50 / P95 | TPOT P50 | Single-Stream TPS P50 / P95 | Output Length P50 / P90 / P99 | Error Rate | 429 |"));
+        sb.AppendLine("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |");
+        foreach (var s in uxScenariosMd)
+        {
+            var snap = UxSnapMd(s);
+            if (snap is null) continue;
+            var errorRate = snap.Planned > 0 ? 100.0 * Math.Max(0, snap.Planned - snap.Success) / snap.Planned : 0;
+            var tierText = Loc.F("{0} · {1} 路", "{0} · {1} streams", s.BucketName, Num0(snap.Concurrency));
+            sb.AppendLine($"| {MdText(ScenarioName(s))} | {MdText(tierText)} | {Num(snap.TtftP50)} / {Num(snap.TtftP95)} ms | {Num(snap.TpotP50)} ms | {Num(snap.TpsP50)} / {Num(snap.TpsP95)} tok/s | {Num0(snap.OutputLenP50)} / {Num0(snap.OutputLenP90)} / {Num0(snap.OutputLenP99)} | {Pct(errorRate)} | {Num0(snap.Throttled)} |");
+        }
+        sb.AppendLine();
+        if (uxPrimaryMd is not null && UxSnapMd(uxPrimaryMd) is { } uxSnapMd && uxSnapMd.Strict is { } strict)
+        {
+            sb.AppendLine(Loc.F(
+                "> 以下严格分位以最紧场景「{0}」的 SLO 合格档（{1} 路）为例。",
+                "> Strict percentiles below use the tightest scenario \"{0}\" at its SLO-qualified tier ({1} streams) as an example.",
+                MdText(ScenarioName(uxPrimaryMd)), Num0(uxSnapMd.Concurrency))).AppendLine();
+            sb.AppendLine(Loc.T("| 指标 | P50 | P90 | P99 | 说明 |", "| Metric | P50 | P90 | P99 | Note |"));
+            sb.AppendLine("| --- | ---: | ---: | ---: | --- |");
+            sb.AppendLine(Loc.F("| Time to Second Token | {0} ms | {1} ms | {2} ms | 首 token 到第二 token 的间隔 |", "| Time to Second Token | {0} ms | {1} ms | {2} ms | Interval from first token to second token |", Num(strict.TtstP50), Num(strict.TtstP90), Num(strict.TtstP99)));
+            sb.AppendLine(Loc.F("| Time to First Output Token | {0} ms | {1} ms | {2} ms | 首个可见正文 token；与 TTFT 分开 |", "| Time to First Output Token | {0} ms | {1} ms | {2} ms | First visible output token; tracked separately from TTFT |", Num(strict.TtfaP50), Num(strict.TtfaP90), Num(strict.TtfaP99)));
+            sb.AppendLine(Loc.F("| Request Latency | {0} ms | {1} ms | {2} ms | 端到端请求耗时（含失败请求） |", "| Request Latency | {0} ms | {1} ms | {2} ms | End-to-end request latency (including failed requests) |", Num(strict.LatencyP50), Num(strict.LatencyP90), Num(strict.LatencyP99)));
+            sb.AppendLine(Loc.F("| Decode Duration | {0} ms | {1} ms | {2} ms | 总耗时减 TTFT；成功请求 |", "| Decode Duration | {0} ms | {1} ms | {2} ms | Total latency minus TTFT; successful requests |", Num(strict.DecodeDurationP50), Num(strict.DecodeDurationP90), Num(strict.DecodeDurationP99)));
+            sb.AppendLine(Loc.F("| Full Decode Duration | {0} ms | {1} ms | {2} ms | 总耗时减首个可见输出 token；成功请求 |", "| Full Decode Duration | {0} ms | {1} ms | {2} ms | Total latency minus first visible output token; successful requests |", Num(strict.FullDecodeDurationP50), Num(strict.FullDecodeDurationP90), Num(strict.FullDecodeDurationP99)));
+            sb.AppendLine(Loc.F("| Inter Token Latency | {0} ms | {1} ms | {2} ms | 单请求 token 间隔 |", "| Inter Token Latency | {0} ms | {1} ms | {2} ms | Per-request inter-token interval |", Num(strict.ItlP50), Num(strict.ItlP90), Num(strict.ItlP99)));
+            sb.AppendLine(Loc.F("| E2E 单用户输出吞吐 | {0} tok/s | {1} tok/s | {2} tok/s | 输出 token ÷ 总请求耗时 |", "| E2E Single-User Output Throughput | {0} tok/s | {1} tok/s | {2} tok/s | Output tokens ÷ total request latency |", Num(strict.E2eTpsP50), Num(strict.E2eTpsP90), Num(strict.E2eTpsP99)));
+            sb.AppendLine(Loc.F("| Full-Response 单用户吞吐 | {0} tok/s | {1} tok/s | {2} tok/s | 输出 token ÷（总耗时 - 首个可见输出 token） |", "| Full-Response Single-User Throughput | {0} tok/s | {1} tok/s | {2} tok/s | Output tokens ÷ (total latency − first visible output token) |", Num(strict.FullResponseTpsP50), Num(strict.FullResponseTpsP90), Num(strict.FullResponseTpsP99)));
+            sb.AppendLine(Loc.F("| Error-adjusted Request Latency | {0} ms | {1} ms | {2} ms | 只统计成功请求 |", "| Error-adjusted Request Latency | {0} ms | {1} ms | {2} ms | Successful requests only |", Num(strict.SuccessLatencyP50), Num(strict.SuccessLatencyP90), Num(strict.SuccessLatencyP99)));
+            sb.AppendLine();
+            sb.AppendLine(Loc.F(
+                "> Request Latency min / max / std：{0} / {1} / {2} ms；TTFT min / max / std：{3} / {4} / {5} ms；输出长度 P50/P90/P99/Max/std：{6} / {7} / {8} / {9} / {10} token。",
+                "> Request Latency min / max / std: {0} / {1} / {2} ms; TTFT min / max / std: {3} / {4} / {5} ms; Output length P50/P90/P99/Max/std: {6} / {7} / {8} / {9} / {10} tokens.",
+                Num(strict.LatencyMin), Num(strict.LatencyMax), Num(strict.LatencyStd),
+                Num(strict.TtftMin), Num(strict.TtftMax), Num(strict.TtftStd),
+                Num0(uxSnapMd.OutputLenP50), Num0(uxSnapMd.OutputLenP90), Num0(uxSnapMd.OutputLenP99),
+                Num0(uxSnapMd.OutputLenMax), Num(strict.OutputLenStd))).AppendLine();
+        }
+
+        sb.AppendLine(Loc.T("### 4.2 资源与瓶颈", "### 4.2 Resources & Bottlenecks")).AppendLine();
+        sb.AppendLine(Loc.F("- **实测输入 tok/s**：{0} tok/s（平均口径：输入 token ÷ 总请求耗时）", "- **Measured Input tok/s**: {0} tok/s (average basis: input tokens ÷ total request latency)", Num(a.MeasuredInputTps)));
+        sb.AppendLine(Loc.F("- **实测输出 tok/s**：{0} tok/s（平均口径：输出 token ÷ 总请求耗时）", "- **Measured Output tok/s**: {0} tok/s (average basis: output tokens ÷ total request latency)", Num(a.MeasuredOutputTps)));
+        sb.AppendLine(Loc.F("- **输入侧折算能力（P50）**：{0} tok/s（主档安全并发 × 平均输入 ÷ TTFT P50；不是直接实测吞吐）", "- **Input-Side Capacity Estimate (P50)**: {0} tok/s (main-bucket safe concurrency × avg input ÷ TTFT P50; not directly measured throughput)", Num0(a.PrefillCapacityTps)));
+        sb.AppendLine(Loc.F("- **输出侧折算能力（P50）**：{0} tok/s（主档安全并发 × 平均输出 ÷ (耗时 P50 - TTFT P50)）", "- **Output-Side Capacity Estimate (P50)**: {0} tok/s (main-bucket safe concurrency × avg output ÷ (Duration P50 − TTFT P50))", Num0(a.DecodeCapacityTps)));
+        sb.AppendLine(Loc.F("- **平均输入 / 输出**：{0} / {1} token/请求{2}", "- **Avg Input / Output**: {0} / {1} token/request{2}", Num0(a.AvgInputTokens), Num0(a.AvgOutputTokens), a.InputTokensEstimated ? Loc.T("（供应商 usage 异常，输入按本次负载估算）", " (provider usage anomaly; input estimated from this test load)") : ""));
+        sb.AppendLine(Loc.F("- **输出长度 P50 / P90 / P99 / Max**：{0} / {1} / {2} / {3} token", "- **Output Length P50 / P90 / P99 / Max**: {0} / {1} / {2} / {3} tokens", Num0(a.OutputLenP50), Num0(a.OutputLenP90), Num0(a.OutputLenP99), Num0(a.OutputLenMax)));
+        sb.AppendLine(Loc.F("- **prefill:decode 需求比**：{0}:1（输入吞吐 ÷ 输出吞吐）", "- **prefill:decode Demand Ratio**: {0}:1 (input throughput ÷ output throughput)", Num(a.PrefillDecodeDemandRatio)));
+        sb.AppendLine(Loc.F("- **缓存口径**：{0}", "- **Cache Mode**: {0}", MdText(CacheModeDisplay(a.CacheMode))));
+        sb.AppendLine(Loc.F("- **平均在途**：{0} 路", "- **Avg In-Flight**: {0} streams", Num(a.AvgInflight)));
+        sb.AppendLine(Loc.F("- **请求时长 P90**：{0} ms", "- **Request Duration P90**: {0} ms", Num(a.DurationP90)));
+        sb.AppendLine(Loc.F("- **实测 RPM**：{0} 次/分", "- **Measured RPM**: {0} req/min", Num0(a.MeasuredRpm)));
+        sb.AppendLine(Loc.F("- **实测 TPM**：{0} tok/分", "- **Measured TPM**: {0} tok/min", Num0(a.MeasuredTpm)));
+        sb.AppendLine(Loc.F("- **实测输出 TPM**：{0} tok/分", "- **Measured Output TPM**: {0} tok/min", Num0(a.MeasuredOutputTpm))).AppendLine();
         var hasQuota = a.QuotaRpm is not null || a.QuotaTpm is not null || a.QuotaConcurrency is not null;
-        sb.AppendLine(Loc.T("### 配额快照", "### Quota Snapshot")).AppendLine();
         if (hasQuota)
         {
             sb.AppendLine(Loc.T("| 配额项 | 数值 | 说明 |", "| Quota Item | Value | Note |"));
             sb.AppendLine("| --- | ---: | --- |");
-            sb.AppendLine(Loc.F("| RPM 配额 | {0} 次/分 | 接口侧允许的每分钟请求上限 |",
-                "| RPM Quota | {0} req/min | API-side request limit per minute |", Num0(a.QuotaRpm)));
-            sb.AppendLine(Loc.F("| TPM 配额 | {0} tok/分 | 接口侧允许的每分钟 token 上限 |",
-                "| TPM Quota | {0} tok/min | API-side token limit per minute |", Num0(a.QuotaTpm)));
-            sb.AppendLine(Loc.F("| 并发配额 | {0} 路 | 接口侧允许的同时进行请求上限 |",
-                "| Concurrency Quota | {0} streams | API-side limit on simultaneous in-flight requests |", Num0(a.QuotaConcurrency)));
+            sb.AppendLine(Loc.F("| RPM 配额 | {0} 次/分 | 接口侧允许的每分钟请求上限 |", "| RPM Quota | {0} req/min | API-side request limit per minute |", Num0(a.QuotaRpm)));
+            sb.AppendLine(Loc.F("| TPM 配额 | {0} tok/分 | 接口侧允许的每分钟 token 上限 |", "| TPM Quota | {0} tok/min | API-side token limit per minute |", Num0(a.QuotaTpm)));
+            sb.AppendLine(Loc.F("| 并发配额 | {0} 路 | 接口侧允许的同时进行请求上限 |", "| Concurrency Quota | {0} streams | API-side limit on simultaneous in-flight requests |", Num0(a.QuotaConcurrency))).AppendLine();
         }
-        else
-        {
-            sb.AppendLine(Loc.T("本次未获取配额快照，以下判断仅基于实测吞吐与场景折算。",
-                "No quota snapshot was obtained in this run; the assessment below is based only on measured throughput and scenario estimates."));
-        }
-        sb.AppendLine();
-        sb.AppendLine(Loc.T("### prefill 与 decode 谁先紧", "### Which Is Tighter: Prefill or Decode?")).AppendLine();
         sb.AppendLine($"- {MdText(BottleneckReading(a))}").AppendLine();
 
-        // 指标怎么读
-        sb.AppendLine(Loc.T("## 八、指标怎么读", "## 8. How to Read the Metrics")).AppendLine();
-        if (metrics.Count > 0)
-        {
-            sb.AppendLine(Loc.T("> 逐项列出本次评估涉及的指标、所在层、实测值与高 / 低的解读。",
-                "> Lists each metric involved in this assessment, its layer, measured value and the meaning of higher / lower.")).AppendLine();
-            sb.AppendLine(Loc.T("| 层 | 指标 | 值 | 高了意味着 | 低了意味着 |",
-                "| Layer | Metric | Value | Higher Means | Lower Means |"));
-            sb.AppendLine("| --- | --- | ---: | --- | --- |");
-            foreach (var m in metrics)
-                sb.AppendLine($"| {MdText(string.IsNullOrWhiteSpace(m.Layer) ? "—" : m.Layer)} | {MdText(string.IsNullOrWhiteSpace(m.Name) ? "—" : m.Name)} | {MdText(MetricWithUnit(m.Value, m.Unit))} | {MdText(string.IsNullOrWhiteSpace(m.HighMeans) ? "—" : m.HighMeans)} | {MdText(string.IsNullOrWhiteSpace(m.LowMeans) ? "—" : m.LowMeans)} |");
-            sb.AppendLine();
-        }
-        else
-        {
-            sb.AppendLine(Loc.T("本次评估未提供指标说明明细；各指标的解读已在上文对应章节直接给出。",
-                "This assessment did not provide metric explanations; interpretations of each metric are given directly in the corresponding sections above.")).AppendLine();
-        }
-
-        // 测试条件与边界
-        sb.AppendLine(Loc.T("## 九、测试条件与边界", "## 9. Test Conditions & Limitations")).AppendLine();
-        sb.AppendLine(Loc.T("### 测试条件", "### Test Conditions")).AppendLine();
+        // 五、口径、边界与公式
+        sb.AppendLine(Loc.T("## 五、口径、边界与公式", "## 5. Methodology, Boundaries & Formulas")).AppendLine();
+        sb.AppendLine(Loc.F("- **测试负载**：{0}，约 {1} 输入 / {2} 输出上限；只用于测量服务能力",
+            "- **Test Load**: {0}, ≈ {1} input / {2} output cap; used only to measure service capability",
+            MdText(string.IsNullOrWhiteSpace(a.TestLoadName) ? Loc.T("未记录", "Not recorded") : a.TestLoadName), Num0(a.TestInputTokens), Num0(a.TestMaxTokens)));
+        sb.AppendLine(Loc.F("- **缓存口径**：{0}；实测缓存命中 {1}", "- **Cache Mode**: {0}; measured cache hit {1}", MdText(CacheModeDisplay(a.CacheMode)), a.MeasuredCacheHitRate is double mh ? Pct(mh, 1) : "—"));
+        sb.AppendLine(Loc.T("- **使用强度**：自动三档（轻量 0.6× / 日常 1.0× / 重度 2.0×）", "- **Usage Intensity**: auto (3 levels: Light 0.6× / Daily 1.0× / Heavy 2.0×)"));
+        var contractRpm = a.ContractRpm > 0 ? Loc.F("{0} 次/分", "{0} req/min", Num0(a.ContractRpm)) : Loc.T("未填", "not set");
+        var contractTpm = a.ContractTpm is > 0 ? Loc.F("{0} tok/分", "{0} tok/min", Num0(a.ContractTpm)) : Loc.T("未填", "not set");
+        var contractConc = a.ContractConcurrency is double cc ? Loc.F("{0} 路", "{0} streams", Num0(cc)) : Loc.T("未填", "not set");
+        sb.AppendLine(Loc.F("- **合同 RPM / TPM / 并发**：{0} / {1} / {2}", "- **Contracted RPM / TPM / Concurrency**: {0} / {1} / {2}", contractRpm, contractTpm, contractConc)).AppendLine();
+        sb.AppendLine(Loc.T("### 5.1 折算公式与 SLO 口径", "### 5.1 Conversion Formulas & SLO Basis")).AppendLine();
+        sb.AppendLine(Loc.T("- **每注册用户 RPM** = 活跃人均 RPM × 使用强度倍率（轻量 0.6× / 日常 1.0× / 重度 2.0×）× 忙时活跃比例 α × 峰值系数 β。",
+            "- **RPM per Registered User** = active RPM per user × usage intensity factor (Light 0.6× / Daily 1.0× / Heavy 2.0×) × peak-hour active ratio α × peak factor β."));
+        sb.AppendLine(Loc.T("- **每注册用户 TPM / 并发**：由该 RPM 与单请求输入/输出 token、平均请求时长推导。",
+            "- **TPM / Concurrency per Registered User**: derived from that RPM together with per-request input/output tokens and average request duration."));
+        sb.AppendLine(Loc.T("- **SLO 合格档**：在每个场景匹配的输入档内，取满足“无 429/错误、成功率 ≥99%、TTFT P95 ≤ 该场景首 Token 容忍上限、单流 TPS P50 ≥ 目标速度”的最高档；人数折算使用该档 × 0.7。",
+            "- **SLO-Qualified Tier**: within each scenario's matched input tier, take the highest tier meeting no 429/errors, ≥99% success, TTFT P95 ≤ the scenario's first-token tolerance, and single-stream TPS P50 ≥ target speed; user conversion uses that tier × 0.7."));
+        sb.AppendLine(Loc.T("- **可服务人数** = RPM、TPM、并发、prefill、decode 五项上限取最小；瓶颈列标明来源；**目标缺口** = 目标人数 ÷ 当前可服务注册人数（“不足 N×”表示需把瓶颈提升约 N 倍）。",
+            "- **Serviceable Users** = minimum of the five limits (RPM, TPM, concurrency, prefill, decode); **Target Gap** = target users ÷ serviceable registered users (“short N×” means the bottleneck needs roughly an N× increase)."));
+        sb.AppendLine(Loc.T("- **最紧场景**：自动取日常强度下可服务注册人数最少的已验证场景；**阶梯观测**：“TTFT≤SLO 占比”统一按 2,000 ms 观察口径，“单流速度变化”以该输入档最低可用样本档位为基准，“最后健康档”只按无 429/错误且成功率 ≥99% 判定。",
+            "- **Tightest Scenario**: automatically the verified scenario with the fewest serviceable registered users at Daily intensity; **ladder observation**: “TTFT≤SLO Rate” uses a uniform 2,000 ms observation basis, “Single-Stream Speed Change” uses the lowest usable sample tier of that input bucket, and “Last Healthy Tier” only checks no 429/errors and ≥99% success."));
+        if (!string.IsNullOrWhiteSpace(a.SafeConcurrencyBasis))
+            sb.AppendLine(Loc.F("- **主档吞吐安全并发口径**：{0}", "- **Main-tier throughput safe concurrency**: {0}", MdText(a.SafeConcurrencyBasis)));
+        sb.AppendLine();
+        sb.AppendLine(Loc.T("### 5.2 测试条件与边界", "### 5.2 Test Conditions & Limitations")).AppendLine();
         sb.AppendLine(MdText(string.IsNullOrWhiteSpace(a.TestConditions) ? "—" : a.TestConditions)).AppendLine();
         if (!string.IsNullOrWhiteSpace(a.Warning))
             sb.AppendLine(Loc.F("> **需要注意**：{0}", "> **Note**: {0}", MdText(a.Warning))).AppendLine();
-        sb.AppendLine(Loc.T("### 结论边界", "### Assessment Limitations")).AppendLine();
         sb.AppendLine(Loc.T("- **不做判定**：报告只呈现实测指标与容量折算，不做通过 / 不通过判定，也不做分级着色；是否满足业务要求由使用方结合自身标准判断。",
             "- **No Pass/Fail Judgment**: the report presents measured metrics and capacity estimates only; it makes no pass/fail judgment and applies no grading colors. Whether business requirements are met is left to the reader's own standards."));
         sb.AppendLine(Loc.T("- **不做对比排名**：不同端点、模型、输入规模与推理状态下的快照不能直接横向比较。",
@@ -1691,6 +1842,42 @@ public static class ServiceAssessmentReport
             "- **User Capacity Is an Estimate Based on Assumptions**: estimates are derived from the given user scenario profile; actual capacity is affected by peak-hour active ratios, traffic distribution and changes in request length."));
         sb.AppendLine(Loc.T("- **实测快照**：结果受网络、上游负载与配额策略影响，复测数值可能变化；关键结论建议多次采样后观察趋势。",
             "- **Measured Snapshot**: results are affected by network conditions, upstream load and quota policies, so re-tests may vary; for key conclusions, sample multiple times and observe trends.")).AppendLine();
+
+        // 附录
+        sb.AppendLine(Loc.T("## 附录", "## Appendix")).AppendLine();
+        if (a.ScenarioBands.Count > 0 && scenarios.Count > 0)
+        {
+            var bandHeaders = string.Join(" | ", a.ScenarioBands.Select(b => b.Label));
+            sb.AppendLine(Loc.T("### 使用强度矩阵（轻量 / 日常 / 重度）", "### Usage-Intensity Matrix (Light / Daily / Heavy)")).AppendLine();
+            sb.AppendLine($"| {Loc.T("场景", "Scenario")} | {bandHeaders} | {Loc.T("日常瓶颈", "Daily Bottleneck")} |");
+            sb.AppendLine($"| --- | {string.Join(" | ", a.ScenarioBands.Select(_ => "---:"))} | --- |");
+            foreach (var s in scenarios)
+            {
+                var cells = a.ScenarioBands.Select(b =>
+                {
+                    var cell = b.Capacities.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
+                    return Cust(cell?.MaxRegisteredUsers ?? 0);
+                });
+                sb.AppendLine($"| {MdText(ScenarioName(s))} | {string.Join(" | ", cells)} | {MdText(s.Bottleneck + (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.T("（", " (") + s.BottleneckSource + Loc.T("）", ")")))} |");
+            }
+            sb.AppendLine();
+            sb.AppendLine(Loc.T("> 每个场景先取首 Token P95 达标的 SLO 合格档，再在轻量 / 日常 / 重度三档下对 RPM、TPM、并发、prefill、decode 五项上限取最小值；数值为注册人数，忙时活跃人数 = 注册人数 × α。",
+                "> For each scenario, first take the SLO-qualified tier (TTFT P95 within tolerance), then take the minimum of the five limits at Light / Daily / Heavy; values are registered users, and peak-hour active users = registered users × α.")).AppendLine();
+        }
+        sb.AppendLine(Loc.T("### 指标怎么读", "### How to Read the Metrics")).AppendLine();
+        if (metrics.Count > 0)
+        {
+            sb.AppendLine(Loc.T("| 层 | 指标 | 值 | 高了意味着 | 低了意味着 |", "| Layer | Metric | Value | Higher Means | Lower Means |"));
+            sb.AppendLine("| --- | --- | ---: | --- | --- |");
+            foreach (var m in metrics)
+                sb.AppendLine($"| {MdText(string.IsNullOrWhiteSpace(m.Layer) ? "—" : m.Layer)} | {MdText(string.IsNullOrWhiteSpace(m.Name) ? "—" : m.Name)} | {MdText(MetricWithUnit(m.Value, m.Unit))} | {MdText(string.IsNullOrWhiteSpace(m.HighMeans) ? "—" : m.HighMeans)} | {MdText(string.IsNullOrWhiteSpace(m.LowMeans) ? "—" : m.LowMeans)} |");
+            sb.AppendLine();
+        }
+        else
+        {
+            sb.AppendLine(Loc.T("本次评估未提供指标说明明细。", "This assessment did not provide a metric explanation list.")).AppendLine();
+        }
+
         sb.AppendLine("---").AppendLine();
         sb.AppendLine(Loc.F("由 Token Lens 于 {0} 生成。结果为实测快照，网络与服务波动会影响复测结果；人数折算基于假设，实际受忙时活跃比例与业务分布影响。",
             "Generated by Token Lens at {0}. Results are measured snapshots; network and service fluctuations may affect re-tests. User-capacity estimates are based on assumptions and are affected by peak-hour active ratio and traffic distribution.",

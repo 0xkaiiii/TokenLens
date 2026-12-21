@@ -4,6 +4,7 @@ namespace MultimodalTool.Core;
 /// 人员场景画像：按“活跃用户”的需求折算可服务人数。
 /// ActiveUserRpm 是活跃用户人均请求/分；忙时并不会所有人都同时活跃，用 ActiveRatio 表示；
 /// PeakFactor 表示活跃用户里同时发起请求的峰值倍数。
+/// TtftSloMs 是该场景业务侧可接受的首 Token P95 上限（毫秒），用于把体验纳入容量折算。
 /// </summary>
 public sealed record CustomerScenario(
     string Key,
@@ -15,7 +16,8 @@ public sealed record CustomerScenario(
     double ActiveRatio,
     double PeakFactor,
     double TargetStreamTps = 12,
-    double CacheHitRate = 0.4)
+    double CacheHitRate = 0.4,
+    double TtftSloMs = 2000)
 {
     /// <summary>按 8 小时工作制折算的活跃用户人均请求/日，用于报告展示。</summary>
     public double RequestsPerActiveUserPerDay => ActiveUserRpm * 8 * 60;
@@ -69,7 +71,38 @@ public sealed record ScenarioCapacity(
     double TargetConcurrency,
     double TargetInputTps,
     double TargetOutputTps,
-    double ThroughputUsers = 0);
+    double ThroughputUsers = 0)
+{
+    /// <summary>是否有与场景输入量级匹配的测试输入档；false 表示“未验证”。</summary>
+    public bool BucketMatched { get; init; } = true;
+    /// <summary>是否存在满足该场景 TTFT SLO 的健康测试档；false 时人数按 0 计。</summary>
+    public bool TtftSloMet { get; init; } = true;
+    /// <summary>该场景的 TTFT P95 容忍上限（毫秒）。</summary>
+    public double TtftSloMs { get; init; }
+    /// <summary>该场景实际采用的 SLO 合格档并发（未乘安全系数）。</summary>
+    public int? SloLevelConcurrency { get; init; }
+    /// <summary>该场景 SLO 合格档的成功样本数。</summary>
+    public int? SloLevelSamples { get; init; }
+    /// <summary>该场景 SLO 合格档乘以安全系数后的可用并发。</summary>
+    public double? SloSafeConcurrency { get; init; }
+    /// <summary>匹配到的测试输入档名称和标称输入规模。</summary>
+    public string BucketName { get; init; } = "";
+    public int BucketInputTokens { get; init; }
+    /// <summary>该场景折算实际使用的各项上限（均为已乘安全系数/折算后的值）。</summary>
+    public double? RpmLimit { get; init; }
+    public double? TpmLimit { get; init; }
+    public double? ConcurrencyLimit { get; init; }
+    public double? PrefillLimit { get; init; }
+    public double? DecodeLimit { get; init; }
+    /// <summary>该场景 SLO 合格档的实测输入/输出吞吐，用于判断 TPM 瓶颈先卡哪一侧。</summary>
+    public double? MeasuredInputTps { get; init; }
+    public double? MeasuredOutputTps { get; init; }
+    public double? MeasuredAvgInputTokens { get; init; }
+    public double? MeasuredAvgOutputTokens { get; init; }
+    public double? MeasuredAvgInflight { get; init; }
+    /// <summary>SLO 未达标时，健康档里观察到的最低 TTFT P95（毫秒）。</summary>
+    public double? LowestTtftP95Ms { get; init; }
+}
 
 /// <summary>主要瓶颈的具体说明：是什么、当前多少、提升后大概改善多少。</summary>
 public sealed record BottleneckDetail(
@@ -133,7 +166,17 @@ public sealed record AssessmentLevelSnapshot(
     StrictMetrics? Strict,
     int TtftSloMs,
     double GoodRate,
-    bool IsSelected);
+    bool IsSelected)
+{
+    /// <summary>按场景/并发查看体验指标时需要的分位与吞吐明细。</summary>
+    public double? TtftP50 { get; init; }
+    public double? TtftP90 { get; init; }
+    public double? TpotP50 { get; init; }
+    public double? TpsP95 { get; init; }
+    public double? DurationP50 { get; init; }
+    public double? DurationP90 { get; init; }
+    public double? OutputLenMax { get; init; }
+}
 
 /// <summary>一次“模型服务能力评估”的结果。</summary>
 public sealed record ServiceAssessment(

@@ -293,9 +293,10 @@ public static partial class Loc
         Add("Ui_Assessment_HitRateTooltip", "仅实测热缓存时作为参考；默认使用各场景内置命中率", "Reference only when measuring hot cache; defaults to built-in hit rates per scenario");
         Add("Ui_Assessment_HitRateHint", "仅实测热缓存时生效", "Applies only when measuring hot cache");
         Add("Ui_Assessment_InputTiers", "测试输入档", "Test Input Tiers");
-        Add("Ui_Assessment_InputTiersTooltip", "1K / 8K / 32K / 128K 各跑一轮，按倍率递增并发，记录首错和持续失败；默认按场景内置缓存命中率折算。", "1K / 8K / 32K / 128K each run once, increasing concurrency by a factor and recording first errors and sustained failures; by default converted using built-in scenario cache hit rates.");
+        Add("Ui_Assessment_InputTiersTooltip", "1K / 8K / 16K / 32K / 128K 各跑一轮，按倍率递增并发，记录首错和持续失败；默认按场景内置缓存命中率折算。", "1K / 8K / 16K / 32K / 128K each run once, increasing concurrency by a factor and recording first errors and sustained failures; by default converted using built-in scenario cache hit rates.");
         Add("Ui_Assessment_Tier1kTooltip", "1K 输入档：约 1,000 tokens，覆盖轻量客服、短问答等短上下文场景", "1K input tier: ~1,000 tokens, covering short-context scenarios such as lightweight support and short Q&A");
-        Add("Ui_Assessment_Tier8kTooltip", "8K 输入档：约 8,000 tokens，覆盖知识库问答、办公文档等中等上下文场景", "8K input tier: ~8,000 tokens, covering medium-context scenarios such as knowledge-base Q&A and office documents");
+        Add("Ui_Assessment_Tier8kTooltip", "8K 输入档：约 8,000 tokens，覆盖办公文档等中等上下文场景", "8K input tier: ~8,000 tokens, covering medium-context scenarios such as office documents");
+        Add("Ui_Assessment_Tier16kTooltip", "16K 输入档：约 16,000 tokens，覆盖知识库问答等中长上下文场景", "16K input tier: ~16,000 tokens, covering mid/long-context scenarios such as knowledge-base Q&A");
         Add("Ui_Assessment_Tier32kTooltip", "32K 输入档：约 32,000 tokens，覆盖长文档与多轮 Agent 场景", "32K input tier: ~32,000 tokens, covering long documents and multi-turn Agent scenarios");
         Add("Ui_Assessment_Tier128kTooltip", "需要模型上下文窗口至少约 132K；128K 窗口模型请改用 120K 输入", "Requires a model context window of at least ~132K; for 128K-window models, use 120K input instead");
         Add("Ui_Assessment_LongContext", "长上下文", "Long Context");
@@ -317,8 +318,11 @@ public static partial class Loc
         Add("Ui_Assessment_HiddenWorkload", "测试负载", "Test Workload");
         Add("Ui_Assessment_Start", "开始评估", "Start Assessment");
         Add("Ui_Assessment_SummaryPlaceholder", "评估完成后，这里显示可服务人数、目标缺口与主要瓶颈。", "After the assessment completes, servable users, target gap, and main bottlenecks are shown here.");
+        Add("Ui_Assessment_ShowDetails", "展开口径与提示 ▾", "Show basis & notes ▾");
+        Add("Ui_Assessment_HideDetails", "收起口径与提示 ▴", "Hide basis & notes ▴");
+        Add("Ui_Assessment_DetailsTooltip", "展开或收起测试条件、提示与瓶颈提升建议", "Expand or collapse test conditions, notes and bottleneck recommendations");
         Add("Ui_Assessment_ResultsTitle", "评估结果", "Assessment Results");
-        Add("Ui_Assessment_ResultsSubtitle", "各场景可服务人数与瓶颈", "Servable users and bottlenecks by scenario");
+        Add("Ui_Assessment_ResultsSubtitle", "各场景可服务人数与瓶颈（已按首 Token SLO 折算）", "Servable users and bottlenecks by scenario (scaled by TTFT SLO)");
         Add("Ui_Assessment_EmptyTitle", "还没有评估结果", "No assessment results yet");
         Add("Ui_Assessment_EmptyBody", "选择测试输入档后点击「开始评估」，这里会显示各场景可服务人数与瓶颈。", "Select test input tiers and click “Start Assessment”; servable users and bottlenecks by scenario will appear here.");
         Add("Ui_History_Subtitle", "每次测试运行会自动保存原始数据与报告，可重新导出或删除。", "Each test run automatically saves raw data and reports; you can re-export or delete them.");

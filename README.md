@@ -1,4 +1,4 @@
-<p align="center">
+﻿<p align="center">
   <img src="assets/tokenlens-128.png" width="96" height="96" alt="Token Lens 图标">
 </p>
 
@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="平台：Windows 10/11 x64">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/UI-WPF-4F46E5?style=flat-square" alt="WPF">
-  <img src="https://img.shields.io/badge/版本-v1.0.81-111827?style=flat-square" alt="版本 v1.0.81">
+  <img src="https://img.shields.io/badge/版本-v1.0.82-111827?style=flat-square" alt="版本 v1.0.82">
   <img src="https://img.shields.io/badge/大小-约%2085%20MB-6B7280?style=flat-square" alt="大小约 85 MB">
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="License: MIT">
 </p>
@@ -50,7 +50,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 负载压测 | 针对单个模型施加并发 / 速率压力：固定并发、固定速率、自动阶梯、突发爬升、混合负载 |
 | 场景与容量 | 10 个固定场景反复回归，评估持续容量与缓存收益，支持自基线与官方基准对照 |
 | 配额边界 | 阶梯加压到第一个 429，区分 RPM / TPM / 并发流数 / 突发增速哪个先触顶，解析 `Retry-After` 给出建议安全值 |
-| 模型服务能力评估 | 一次跑完 1K / 8K / 32K / 128K 输入档爬坡与可选配额探测，按业务场景折算可服务人数与首要瓶颈 |
+| 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测，按业务场景折算可服务人数与首要瓶颈 |
 | 模型掺水检测 | 检查响应结构、缓存读写、思考签名等行为，验证 Claude / Anthropic 中转是否遵循官方行为 |
 | 历史任务 | 自动保存 HTML 报告与原始数据，支持打开报告、导出 HTML / PDF / Markdown / JSON、删除记录 |
 
@@ -66,7 +66,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 ### 快速开始
 
-1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.81.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
+1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.82.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
@@ -103,9 +103,21 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 ### 从源码构建
 
-C# · WPF · .NET 8。需要 .NET 8 SDK，在源码目录执行：
+C# · WPF · .NET 8。需要 **.NET 8 SDK**（仅运行发布好的 exe 不需要）。先安装 SDK：
+
+- 下载安装：<https://dotnet.microsoft.com/download/dotnet/8.0>
+- 或使用 winget：`winget install Microsoft.DotNet.SDK.8`
+
+安装后确认 `dotnet --list-sdks` 能看到 `8.x`，在仓库根目录执行：
 
 ```powershell
+.\build.ps1
+```
+
+脚本会自动查找 PATH 或默认安装目录中的 `dotnet` 并检查 SDK 版本；如果 SDK 装在自定义目录，可指定 `DOTNET_EXE`：
+
+```powershell
+$env:DOTNET_EXE = "C:\path\to\dotnet.exe"
 .\build.ps1
 ```
 
@@ -116,6 +128,7 @@ C# · WPF · .NET 8。需要 .NET 8 SDK，在源码目录执行：
 - [更新日志](CHANGELOG.md)
 - [性能指标测试方案调研](docs/性能指标测试方案调研.md)
 - [模型负载测试方案调研](docs/模型负载测试方案调研.md)
+- [服务能力评估场景 SLO 调研](docs/服务能力评估场景SLO调研.md)
 
 ### 反馈
 
@@ -148,7 +161,7 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 | Load test | Apply concurrency/rate pressure to a single model: fixed concurrency, fixed rate, auto step-up, burst/ramp, mixed load |
 | Scenarios & capacity | Repeat 10 fixed scenarios to evaluate sustained capacity and cache benefit, with self-baseline and official benchmark comparison |
 | Quota boundary | Step up pressure until the first 429, identify whether RPM, TPM, concurrent streams or burst rate hits first, parse `Retry-After` for a suggested safe value |
-| Service capability assessment | Run 1K / 8K / 32K / 128K input tiers with optional quota probing, then translate measured limits into users served per scenario and the primary bottleneck |
+| Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing, then translate measured limits into users served per scenario and the primary bottleneck |
 | Reseller authenticity check | Verify response structure, cache read/write and thinking signatures to check whether a Claude/Anthropic relay follows official behavior |
 | History | Automatic HTML reports and raw data; open, export to HTML / PDF / Markdown / JSON, delete |
 
@@ -164,7 +177,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 ### Quick start
 
-1. Download `TokenLens-v1.0.81.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
+1. Download `TokenLens-v1.0.82.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
@@ -201,9 +214,21 @@ Configuration, reports and history stay on your machine, separate from the execu
 
 ### Build from source
 
-C# · WPF · .NET 8. Requires the .NET 8 SDK. Run in the repository root:
+C# · WPF · .NET 8. Requires the **.NET 8 SDK** (not needed to run the released exe). Install the SDK first:
+
+- Download: <https://dotnet.microsoft.com/download/dotnet/8.0>
+- Or via winget: `winget install Microsoft.DotNet.SDK.8`
+
+Verify `dotnet --list-sdks` shows `8.x`, then run in the repository root:
 
 ```powershell
+.\build.ps1
+```
+
+The script automatically locates `dotnet` on PATH or in standard install folders and checks the SDK version. If the SDK is in a custom location, set `DOTNET_EXE`:
+
+```powershell
+$env:DOTNET_EXE = "C:\path\to\dotnet.exe"
 .\build.ps1
 ```
 

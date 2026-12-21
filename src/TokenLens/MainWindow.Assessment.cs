@@ -30,6 +30,7 @@ public partial class MainWindow
     private Func<string>? _assessmentHeadlineProvider;
     private bool _assessmentTimingFinished;
     private TimeSpan _assessmentFinishedElapsed;
+    private bool _assessmentSummaryDetailsExpanded;
 
     /// <summary>评估结果表格的一行（场景维度的容量折算）。</summary>
     public sealed class AssessmentScenarioRow
@@ -70,6 +71,7 @@ public partial class MainWindow
     {
         "1k" => Loc.T("1K 档", "1K tier"),
         "8k" => Loc.T("8K 档", "8K tier"),
+        "16k" => Loc.T("16K 档", "16K tier"),
         "32k" => Loc.T("32K 档", "32K tier"),
         "128k" => Loc.T("128K 档", "128K tier"),
         _ => key,
@@ -81,6 +83,7 @@ public partial class MainWindow
         if (AssessmentStatusText is null || AssessmentEstimateText is null || AssessmentTimingText is null
             || AssessmentAdvancedCheck is null || AssessmentAdvancedPanel is null
             || AssessmentHeadlineText is null || AssessmentConditionText is null
+            || AssessmentSummaryDetailButton is null || AssessmentSummaryDetailPanel is null
             || AssessmentScenarioGrid is null)
             return;
         AssessmentAdvancedCheck.Content = AssessmentAdvancedPanel.Visibility == Visibility.Visible
@@ -94,6 +97,7 @@ public partial class MainWindow
         if (_assessment is not null)
         {
             AssessmentConditionText.Text = FormatAssessmentCondition(_assessment);
+            UpdateAssessmentSummaryDetailUi();
             if (AssessmentScenarioGrid.ItemsSource is not null)
                 AssessmentScenarioGrid.ItemsSource = BuildAssessmentRows(_assessment);
         }
@@ -159,6 +163,7 @@ public partial class MainWindow
         {
             AssessmentBucket1kCheck.IsChecked == true,
             AssessmentBucket8kCheck.IsChecked == true,
+            AssessmentBucket16kCheck.IsChecked == true,
             AssessmentBucket32kCheck.IsChecked == true,
             AssessmentBucket128kCheck.IsChecked == true,
         }.Count(v => v);
@@ -191,7 +196,9 @@ public partial class MainWindow
         AssessmentHtmlButton.IsEnabled = AssessmentPdfButton.IsEnabled = AssessmentMdButton.IsEnabled = false;
         AssessmentProgressBar.Value = 0;
         SetAssessmentHeadline(() => Loc.T("评估进行中，请勿关闭程序。", "Assessment in progress. Do not close the application."));
+        _assessmentSummaryDetailsExpanded = false;
         AssessmentConditionText.Text = "";
+        UpdateAssessmentSummaryDetailUi();
         AssessmentScenarioGrid.ItemsSource = null;
         AssessmentEmptyState.Visibility = Visibility.Visible;
         AssessmentSummaryCard.Visibility = Visibility.Collapsed;
@@ -209,6 +216,7 @@ public partial class MainWindow
             {
                 ("1k", AssessmentBucketName("1k"), "standard_1k", AssessmentBucket1kCheck.IsChecked == true),
                 ("8k", AssessmentBucketName("8k"), "long_8k", AssessmentBucket8kCheck.IsChecked == true),
+                ("16k", AssessmentBucketName("16k"), "long_16k", AssessmentBucket16kCheck.IsChecked == true),
                 ("32k", AssessmentBucketName("32k"), "agent_32k_natural", AssessmentBucket32kCheck.IsChecked == true),
                 ("128k", AssessmentBucketName("128k"), "agent_128k", AssessmentBucket128kCheck.IsChecked == true),
             };
@@ -216,8 +224,8 @@ public partial class MainWindow
             if (selectedBuckets.Count == 0)
             {
                 MessageBox.Show(this,
-                    Loc.T("请至少选择一个测试输入档（1K / 8K / 32K / 128K）",
-                        "Select at least one input tier (1K / 8K / 32K / 128K)"),
+                    Loc.T("请至少选择一个测试输入档（1K / 8K / 16K / 32K / 128K）",
+                        "Select at least one input tier (1K / 8K / 16K / 32K / 128K)"),
                     Loc.T("参数错误", "Invalid Parameters"));
                 return;
             }
@@ -473,6 +481,7 @@ public partial class MainWindow
         {
             AssessmentBucket1kCheck?.IsChecked == true,
             AssessmentBucket8kCheck?.IsChecked == true,
+            AssessmentBucket16kCheck?.IsChecked == true,
             AssessmentBucket32kCheck?.IsChecked == true,
             AssessmentBucket128kCheck?.IsChecked == true,
         }.Count(v => v);
@@ -502,8 +511,11 @@ public partial class MainWindow
             warnings.Add(Loc.T("未勾选 128K 档，长文档/仓库级场景会标记“未验证”",
                 "128K tier is unchecked; long-document/repository scenarios will be marked \"Unverified\""));
         if (AssessmentBucket1kCheck?.IsChecked != true || AssessmentBucket8kCheck?.IsChecked != true)
-            warnings.Add(Loc.T("1K/8K 档未全选，客服/办公/知识库场景可能未验证",
-                "Not all of 1K/8K tiers are checked; support/office/knowledge-base scenarios may be unverified"));
+            warnings.Add(Loc.T("1K/8K 档未全选，客服/办公场景可能未验证",
+                "Not all of 1K/8K tiers are checked; support/office scenarios may be unverified"));
+        if (AssessmentBucket16kCheck?.IsChecked != true)
+            warnings.Add(Loc.T("未勾选 16K 档，知识库问答场景可能未验证",
+                "16K tier is unchecked; knowledge-base Q&A may be unverified"));
 
         AssessmentEstimateText.Text =
             Loc.F("预计约 {0} 个请求 · 耗时 {1}–{2}", "About {0} requests expected · est. {1}–{2}",
@@ -569,9 +581,11 @@ public partial class MainWindow
 
     private void ApplyAssessment(ServiceAssessment assessment)
     {
+        _assessmentSummaryDetailsExpanded = false;
         AssessmentHeadlineText.Text = assessment.Headline;
         _assessmentHeadlineProvider = null;
         AssessmentConditionText.Text = FormatAssessmentCondition(assessment);
+        UpdateAssessmentSummaryDetailUi();
 
         BuildAssessmentScenarioGrid();
         AssessmentEmptyState.Visibility = (assessment.Scenarios?.Count ?? 0) == 0
@@ -579,6 +593,27 @@ public partial class MainWindow
             : Visibility.Collapsed;
         AssessmentSummaryCard.Visibility = Visibility.Visible;
         AssessmentScenarioGrid.ItemsSource = BuildAssessmentRows(assessment);
+    }
+
+    private void UpdateAssessmentSummaryDetailUi()
+    {
+        if (AssessmentSummaryDetailButton is null || AssessmentSummaryDetailPanel is null
+            || AssessmentConditionText is null)
+            return;
+        var hasText = !string.IsNullOrWhiteSpace(AssessmentConditionText.Text);
+        AssessmentSummaryDetailButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+        AssessmentSummaryDetailButton.Content = _assessmentSummaryDetailsExpanded
+            ? Loc.T("收起口径与提示 ▴", "Hide basis & notes ▴")
+            : Loc.T("展开口径与提示 ▾", "Show basis & notes ▾");
+        AssessmentSummaryDetailPanel.Visibility = hasText && _assessmentSummaryDetailsExpanded
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void AssessmentSummaryDetail_Click(object sender, RoutedEventArgs e)
+    {
+        _assessmentSummaryDetailsExpanded = !_assessmentSummaryDetailsExpanded;
+        UpdateAssessmentSummaryDetailUi();
     }
 
     private static string AssessmentReportBaseName(string model, DateTime time, string extension)
@@ -693,8 +728,8 @@ public partial class MainWindow
             Loc.T("每个注册用户在峰值时占用的并发流数量。",
                 "Concurrent streams occupied per registered user at peak.")),
         (Loc.T("可服务注册人数", "Supported Registered Users"), "可服务注册人数", 120.0,
-            Loc.T("按五项上限（RPM/TPM/并发/prefill/decode）取最小后，可服务的注册人数。",
-                "Registered users supported after taking the minimum across the five limits (RPM/TPM/concurrency/prefill/decode).")),
+            Loc.T("先取首 Token P95 达标且成功率 ≥99% 的合格档，再按 RPM / TPM / 并发 / prefill / decode 五项上限取最小后的可服务注册人数。",
+                "Registered users supported after selecting the tier meeting the TTFT P95 SLO with ≥99% success, then taking the minimum across the five limits (RPM/TPM/concurrency/prefill/decode).")),
         (Loc.T("忙时活跃人数", "Peak Active Users"), "忙时活跃人数", 110.0,
             Loc.T("可服务注册人数 × 忙时活跃比例 α。",
                 "Supported registered users × peak-hour active ratio α.")),
@@ -740,16 +775,17 @@ public partial class MainWindow
             l.Planned > 0 &&
             (100.0 * Math.Max(0, l.Planned - l.Success) / l.Planned >= 1.0 || l.SuccessRate < 99));
         var conc = lastHealthy is null ? 0 : Math.Max(0, lastHealthy.Concurrency);
+        var safeConc = conc * 0.7;
         var avgIn = lastHealthy is { Success: > 0 } ? lastHealthy.InputTokens / (double)lastHealthy.Success : 0;
         var avgOut = lastHealthy is { Success: > 0 } ? lastHealthy.OutputTokens / (double)lastHealthy.Success : 0;
         var ttft = lastHealthy?.TtftP50 is double t && t > 0 ? t / 1000.0 : 0;
         var dur = lastHealthy?.DurationP50 is double d && d > 0 ? d / 1000.0 : 0;
-        double? prefill = conc > 0 && avgIn > 0 && ttft > 0 ? conc * avgIn / ttft : null;
-        double? decode = conc > 0 && avgOut > 0 && dur > ttft ? conc * avgOut / (dur - ttft) : null;
+        double? prefill = safeConc > 0 && avgIn > 0 && ttft > 0 ? safeConc * avgIn / ttft : null;
+        double? decode = safeConc > 0 && avgOut > 0 && dur > ttft ? safeConc * avgOut / (dur - ttft) : null;
         return new AssessmentBucket(
             key, name, profile.InputTokens, profile.MaxTokens,
             ordered, lastHealthy, firstFailure, sustained, stopReason,
-            conc * 0.7,
+            safeConc,
             (lastHealthy?.SuccessRpm ?? 0) * 0.7,
             lastHealthy?.Tpm is double tpm ? tpm * 0.7 : null,
             prefill, decode);
