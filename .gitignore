@@ -22,3 +22,7 @@ config.json
 *.suo
 Thumbs.db
 .DS_Store
+# local SDK & local build artifact
+/.dotnet/
+/TokenLens.exe
+/TokenLens-v*.exe

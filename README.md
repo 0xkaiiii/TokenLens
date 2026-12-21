@@ -121,7 +121,7 @@ $env:DOTNET_EXE = "C:\path\to\dotnet.exe"
 .\build.ps1
 ```
 
-脚本会生成自包含单文件 `TokenLens.exe`，并同步 `README.md` 与 `CHANGELOG.md`。
+脚本会在仓库根目录生成自包含单文件 `TokenLens.exe`。
 
 ### 文档
 
@@ -232,7 +232,7 @@ $env:DOTNET_EXE = "C:\path\to\dotnet.exe"
 .\build.ps1
 ```
 
-The script produces a self-contained single-file `TokenLens.exe` and syncs `README.md` and `CHANGELOG.md`.
+The script produces a self-contained single-file `TokenLens.exe` in the repository root.
 
 ### Documentation
 
