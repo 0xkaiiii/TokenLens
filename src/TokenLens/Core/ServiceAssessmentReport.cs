@@ -623,6 +623,10 @@ public static class ServiceAssessmentReport
         sb.Append("<p class=\"note-line\">").Append(Loc.T(
             "可服务人数：先在各场景匹配输入档中取“无 429/错误、成功率 ≥99%、TTFT P95 ≤ 场景容忍上限、单流 TPS 达标”的最高合格档（×0.7），再对 RPM、TPM、并发、prefill、decode 五项上限取最小；目标缺口 = 目标人数 ÷ 当前可服务注册人数（“不足 N×”表示需把瓶颈提升约 N 倍）。完整公式与假设见第五节及折叠明细。",
             "Serviceable users: in each scenario's matched input tier, take the highest qualifying tier (no 429/errors, ≥99% success, TTFT P95 within the scenario tolerance, target single-stream TPS) × 0.7, then take the minimum across the five limits (RPM, TPM, concurrency, prefill, decode). Target gap = target users ÷ serviceable registered users (“short N×” means the bottleneck needs roughly an N× increase). See Section 5 and the fold below for formulas and assumptions."))
+            .Append("</p>")
+            .Append("<p class=\"note-line\">")
+            .Append(Loc.T("该结果是偏保守的体验达标规划值，不是纯吞吐极限；各场景体验标准、依据与保守性说明见 5.2。",
+                "These results are conservative experience-qualified planning estimates, not a raw throughput ceiling; see 5.2 for per-scenario standards, sources and conservative assumptions."))
             .Append("</p>");
 
         var detailRows = scenarios.Select(s =>
@@ -715,6 +719,30 @@ public static class ServiceAssessmentReport
         return sb.ToString();
     }
 
+    /// <summary>场景体验标准（TTFT P95 容忍上限）的设定依据，用于报告中解释保守口径。</summary>
+    private static string SloStandardBasis(string key) => key switch
+    {
+        "chat" => Loc.T("高频短对话：位于 1s 心流阈值与 2s Server 基准之间，避免 2s 以上空白等待",
+            "High-frequency short chat: between the 1s flow threshold and 2s server baseline, avoiding 2s+ blank waits"),
+        "office" => Loc.T("办公文档/写作辅助：对齐 MLPerf Inference Server TTFT ≤2s 基准",
+            "Office documents/writing assistance: aligned with the MLPerf Inference Server TTFT ≤2s baseline"),
+        "rag" => Loc.T("检索 + 重排 + 生成：检索链路通常占用 0.5–1.5s，端到端首字控制在 3s 内",
+            "Retrieval + rerank + generation: retrieval typically takes 0.5–1.5s, keeping end-to-end first token within 3s"),
+        "coding" => Loc.T("代码补全/解释：从业者调研中仅约 4% 愿意等语句级 >5s；同时兼顾 32K prefill",
+            "Code completion/explanation: only ~4% of surveyed practitioners accept statement-level waits >5s; also allows for 32K prefill"),
+        "agent" => Loc.T("多步工具调用：需要流式进度反馈，仍控制在 10s 注意力上限内",
+            "Multi-step tool calling: requires streaming/progress feedback, kept within the 10s attention limit"),
+        "longdoc" => Loc.T("长文档审阅/摘要：可容忍更长等待，超过 10s 应有进度反馈",
+            "Long-document review/summary: longer waits are acceptable; progress feedback is expected beyond 10s"),
+        "repo" => Loc.T("仓库级长任务 Agent：超长上下文 + 多步规划，属于 8–20s+ 任务窗口",
+            "Repo-level agent: long context + multi-step planning, in the 8–20s+ task window"),
+        _ => Loc.T("按业务体验偏好配置", "Configured from business experience preference"),
+    };
+
+    private static string SloStandardSource => Loc.T(
+        "阈值参考：Nielsen Norman Group 响应时间阈值（0.1s 即时 / 1s 保持心流 / 10s 注意力上限）、MLPerf Inference Server（TTFT ≤2s）、代码补全从业者调研（arXiv:2301.03846）、AWS Agentic AI Lens 与 Azure OpenAI 延迟口径。以上为体验假设，可按实际业务调整。",
+        "Sources: Nielsen Norman Group response-time limits (0.1s instant / 1s flow / 10s attention), MLPerf Inference Server (TTFT ≤2s), code-completion practitioner survey (arXiv:2301.03846), AWS Agentic AI Lens and Azure OpenAI latency guidance. These are experience assumptions and can be adjusted to each business.");
+
     /// <summary>报告末尾的“口径、边界与公式”：所有定义、SLO、公式、样本限制集中出现一次。</summary>
     private static string ScopeSection(ServiceAssessment a, IReadOnlyList<ScenarioCapacity> scenarios)
     {
@@ -760,7 +788,58 @@ public static class ServiceAssessmentReport
             sb.Append("<p class=\"note-line\"><b>").Append(Loc.T("主档吞吐安全并发口径：", "Main-tier throughput safe concurrency: "))
                 .Append("</b>").Append(Esc(a.SafeConcurrencyBasis)).Append("</p>");
 
-        sb.Append("<h3>").Append(Loc.T("5.2 测试条件与边界", "5.2 Test Conditions & Limitations")).Append("</h3>");
+        sb.Append("<h3>").Append(Loc.T("5.2 体验标准与保守性说明", "5.2 Experience Standards & Conservative Basis")).Append("</h3>");
+        sb.Append("<p class=\"note-line\">").Append(Loc.T(
+            "本报告给出的是<strong>偏保守的体验达标规划容量</strong>，不是纯吞吐极限：先用各场景首 Token P95 体验门槛淘汰不达标档位，再在合格档基础上乘 0.7 安全系数；因此人数可能明显低于只看“不限流/成功率”的乐观口径，但更接近用户实际可感知的可用容量。",
+            "This report provides a <strong>conservative experience-qualified planning capacity</strong>, not a raw throughput ceiling: tiers failing each scenario's TTFT P95 experience threshold are excluded first, then the qualified tier is multiplied by a 0.7 safety factor. User counts may therefore be notably lower than an optimistic “no throttling / success rate only” view, but are closer to capacity users can actually experience.")).Append("</p>");
+        var experienceScenarios = scenarios
+            .GroupBy(x => x.Scenario.Key)
+            .Select(g => g.First())
+            .ToList();
+        var standardRows = experienceScenarios.Select(sc => new[]
+        {
+            $"<td><b>{Esc(ScenarioName(sc))}</b></td>",
+            $"<td class=\"num\">{sc.Scenario.TtftSloMs / 1000.0:0.#} s</td>",
+            $"<td class=\"num\">{Num(sc.Scenario.TargetStreamTps)} tok/s</td>",
+            $"<td>{Esc(SloStandardBasis(sc.Scenario.Key))}</td>",
+        }).ToList();
+        if (standardRows.Count == 0)
+        {
+            standardRows = ServiceAssessmentService.DefaultScenarios.Select(sc => new[]
+            {
+                $"<td><b>{Esc(sc.Name)}</b></td>",
+                $"<td class=\"num\">{sc.TtftSloMs / 1000.0:0.#} s</td>",
+                $"<td class=\"num\">{Num(sc.TargetStreamTps)} tok/s</td>",
+                $"<td>{Esc(SloStandardBasis(sc.Key))}</td>",
+            }).ToList();
+        }
+        sb.Append(Table(new[]
+        {
+            Loc.T("场景", "Scenario"), Loc.T("首 Token P95 容忍上限", "TTFT P95 Tolerance"),
+            Loc.T("目标单流速度", "Target Single-Stream Speed"), Loc.T("设定依据", "Basis"),
+        }, standardRows));
+        sb.Append("<p class=\"note-line\">").Append(Esc(SloStandardSource)).Append("</p>");
+        sb.Append("<ul class=\"findings\">" +
+            "<li><b>" + Loc.T("分位而非均值", "Percentile, Not Average") + "</b>：" +
+            Loc.T("采用 TTFT P95，要求 95% 的成功请求满足体验阈值；均值/中位数达标但尾部严重卡顿的档位会被淘汰。",
+                "TTFT P95 requires 95% of successful requests to meet the experience threshold; tiers with acceptable means/medians but severe tail latency are excluded.") + "</li>" +
+            "<li><b>" + Loc.T("多条件同时满足", "All Gates Must Pass") + "</b>：" +
+            Loc.T("无 429/错误、成功率 ≥99%、TTFT P95 达标、单流 TPS P50 达标，任一不满足即整档不用。",
+                "No 429/errors, success rate ≥99%, TTFT P95 within tolerance and single-stream TPS P50 at or above target—failing any one disqualifies the entire tier.") + "</li>" +
+            "<li><b>" + Loc.T("再乘 0.7 安全系数", "Additional 0.7 Safety Factor") + "</b>：" +
+            Loc.T("合格档的并发、RPM、TPM、prefill、decode 能力均按 70% 折算，为突发、重试与上游抖动留出余量。",
+                "The qualified tier's concurrency, RPM, TPM, prefill and decode capacities are scaled to 70%, leaving headroom for bursts, retries and upstream jitter.") + "</li>" +
+            "<li><b>" + Loc.T("输入档不硬套", "No Forced Input-Tier Substitution") + "</b>：" +
+            Loc.T("场景只采用同量级输入档；不匹配或落在档位中点时标为“未验证”，不拿小上下文成绩外推大上下文；样本不足也会提示仅供参考。",
+                "Scenarios use only same-scale input tiers; unmatched scenarios or exact midpoint cases are marked “not verified” instead of extrapolating small-context results; small samples are flagged as reference only.") + "</li>" +
+            "<li><b>" + Loc.T("缓存只减 prefill", "Cache Only Relieves Prefill") + "</b>：" +
+            Loc.T("默认缓存口径只折算 prefill 压力；若瓶颈是 RPM、并发或 decode，缓存不会增加可服务人数。",
+                "The default cache basis only reduces prefill pressure; if the bottleneck is RPM, concurrency or decode, caching does not increase serviceable users.") + "</li>" +
+            "<li><b>" + Loc.T("因此", "Therefore") + "</b>：" +
+            Loc.T("报告人数是偏保守的规划基线，适合容量评估与预算/扩容决策；极限压测或放宽 SLO 后可能服务更多人，但不代表稳定体验承诺。",
+                "Reported user counts are a conservative planning baseline for capacity assessment and budget/scaling decisions; extreme load or a relaxed SLO may serve more users, but that is not a stable experience commitment.") + "</li>" +
+            "</ul>");
+        sb.Append("<h3>").Append(Loc.T("5.3 测试条件与边界", "5.3 Test Conditions & Limitations")).Append("</h3>");
         sb.Append("<p>").Append(Esc(string.IsNullOrWhiteSpace(a.TestConditions) ? "—" : a.TestConditions)).Append("</p>");
         if (!string.IsNullOrWhiteSpace(a.Warning))
             sb.Append("<div class=\"soft-note\"><b>").Append(Loc.T("需要注意：", "Note:"))
@@ -1616,6 +1695,8 @@ public static class ServiceAssessmentReport
             sb.AppendLine(Loc.T(
                 "> 可服务人数：先在各场景匹配输入档中取“无 429/错误、成功率 ≥99%、TTFT P95 ≤ 场景容忍上限、单流 TPS 达标”的最高合格档（×0.7），再对 RPM、TPM、并发、prefill、decode 五项上限取最小；目标缺口 = 目标人数 ÷ 当前可服务注册人数（“不足 N×”表示需把瓶颈提升约 N 倍）。完整公式见第五节。",
                 "> Serviceable users: in each scenario's matched input tier, take the highest qualifying tier (no 429/errors, ≥99% success, TTFT P95 within the scenario tolerance, target single-stream TPS) × 0.7, then take the minimum across the five limits (RPM, TPM, concurrency, prefill, decode). Target gap = target users ÷ serviceable registered users (“short N×” means the bottleneck needs roughly an N× increase). See Section 5 for formulas.")).AppendLine();
+            sb.AppendLine(Loc.T("> 该结果是偏保守的体验达标规划值，不是纯吞吐极限；各场景体验标准、依据与保守性说明见 5.2。",
+                "> These results are conservative experience-qualified planning estimates, not a raw throughput ceiling; see 5.2 for per-scenario standards, sources and conservative assumptions.")).AppendLine();
 
             sb.AppendLine(Loc.T("### 场景假设与折算明细", "### Scenario Assumptions & Conversion Details")).AppendLine();
             sb.AppendLine(Loc.T(
@@ -1828,7 +1909,40 @@ public static class ServiceAssessmentReport
         if (!string.IsNullOrWhiteSpace(a.SafeConcurrencyBasis))
             sb.AppendLine(Loc.F("- **主档吞吐安全并发口径**：{0}", "- **Main-tier throughput safe concurrency**: {0}", MdText(a.SafeConcurrencyBasis)));
         sb.AppendLine();
-        sb.AppendLine(Loc.T("### 5.2 测试条件与边界", "### 5.2 Test Conditions & Limitations")).AppendLine();
+        sb.AppendLine(Loc.T("### 5.2 体验标准与保守性说明", "### 5.2 Experience Standards & Conservative Basis")).AppendLine();
+        sb.AppendLine(Loc.T("> 本报告给出的是**偏保守的体验达标规划容量**，不是纯吞吐极限：先用各场景首 Token P95 体验门槛淘汰不达标档位，再在合格档基础上乘 0.7 安全系数；因此人数可能明显低于只看“不限流/成功率”的乐观口径，但更接近用户实际可感知的可用容量。",
+            "> This report provides a **conservative experience-qualified planning capacity**, not a raw throughput ceiling: tiers failing each scenario's TTFT P95 experience threshold are excluded first, then the qualified tier is multiplied by a 0.7 safety factor. User counts may therefore be notably lower than an optimistic “no throttling / success rate only” view, but are closer to capacity users can actually experience.")).AppendLine();
+        var mdExperienceScenarios = scenarios.GroupBy(x => x.Scenario.Key).Select(g => g.First()).ToList();
+        if (mdExperienceScenarios.Count > 0)
+        {
+            sb.AppendLine(Loc.T("| 场景 | 首 Token P95 容忍上限 | 目标单流速度 | 设定依据 |", "| Scenario | TTFT P95 Tolerance | Target Single-Stream Speed | Basis |"));
+            sb.AppendLine("| --- | ---: | ---: | --- |");
+            foreach (var sc in mdExperienceScenarios)
+                sb.AppendLine($"| {MdText(ScenarioName(sc))} | {sc.Scenario.TtftSloMs / 1000.0:0.#} s | {Num(sc.Scenario.TargetStreamTps)} tok/s | {MdText(SloStandardBasis(sc.Scenario.Key))} |");
+            sb.AppendLine();
+        }
+        else
+        {
+            sb.AppendLine(Loc.T("| 场景 | 首 Token P95 容忍上限 | 目标单流速度 | 设定依据 |", "| Scenario | TTFT P95 Tolerance | Target Single-Stream Speed | Basis |"));
+            sb.AppendLine("| --- | ---: | ---: | --- |");
+            foreach (var sc in ServiceAssessmentService.DefaultScenarios)
+                sb.AppendLine($"| {MdText(sc.Name)} | {sc.TtftSloMs / 1000.0:0.#} s | {Num(sc.TargetStreamTps)} tok/s | {MdText(SloStandardBasis(sc.Key))} |");
+            sb.AppendLine();
+        }
+        sb.AppendLine(Loc.T("> " + SloStandardSource, "> " + SloStandardSource)).AppendLine();
+        sb.AppendLine(Loc.T("- **分位而非均值**：采用 TTFT P95，要求 95% 的成功请求满足体验阈值；均值/中位数达标但尾部严重卡顿的档位会被淘汰。",
+            "- **Percentile, Not Average**: TTFT P95 requires 95% of successful requests to meet the experience threshold; tiers with acceptable means/medians but severe tail latency are excluded."));
+        sb.AppendLine(Loc.T("- **多条件同时满足**：无 429/错误、成功率 ≥99%、TTFT P95 达标、单流 TPS P50 达标，任一不满足即整档不用。",
+            "- **All Gates Must Pass**: no 429/errors, success rate ≥99%, TTFT P95 within tolerance and single-stream TPS P50 at or above target—failing any one disqualifies the entire tier."));
+        sb.AppendLine(Loc.T("- **再乘 0.7 安全系数**：合格档的并发、RPM、TPM、prefill、decode 能力均按 70% 折算，为突发、重试与上游抖动留出余量。",
+            "- **Additional 0.7 Safety Factor**: the qualified tier's concurrency, RPM, TPM, prefill and decode capacities are scaled to 70%, leaving headroom for bursts, retries and upstream jitter."));
+        sb.AppendLine(Loc.T("- **输入档不硬套**：场景只采用同量级输入档；不匹配或落在档位中点时标为“未验证”，不拿小上下文成绩外推大上下文；样本不足也会提示仅供参考。",
+            "- **No Forced Input-Tier Substitution**: scenarios use only same-scale input tiers; unmatched scenarios or exact midpoint cases are marked “not verified” instead of extrapolating small-context results; small samples are flagged as reference only."));
+        sb.AppendLine(Loc.T("- **缓存只减 prefill**：默认缓存口径只折算 prefill 压力；若瓶颈是 RPM、并发或 decode，缓存不会增加可服务人数。",
+            "- **Cache Only Relieves Prefill**: the default cache basis only reduces prefill pressure; if the bottleneck is RPM, concurrency or decode, caching does not increase serviceable users."));
+        sb.AppendLine(Loc.T("- **因此**：报告人数是偏保守的规划基线，适合容量评估与预算/扩容决策；极限压测或放宽 SLO 后可能服务更多人，但不代表稳定体验承诺。",
+            "- **Therefore**: reported user counts are a conservative planning baseline for capacity assessment and budget/scaling decisions; extreme load or a relaxed SLO may serve more users, but that is not a stable experience commitment.")).AppendLine();
+        sb.AppendLine(Loc.T("### 5.3 测试条件与边界", "### 5.3 Test Conditions & Limitations")).AppendLine();
         sb.AppendLine(MdText(string.IsNullOrWhiteSpace(a.TestConditions) ? "—" : a.TestConditions)).AppendLine();
         if (!string.IsNullOrWhiteSpace(a.Warning))
             sb.AppendLine(Loc.F("> **需要注意**：{0}", "> **Note**: {0}", MdText(a.Warning))).AppendLine();

@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="平台：Windows 10/11 x64">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/UI-WPF-4F46E5?style=flat-square" alt="WPF">
-  <img src="https://img.shields.io/badge/版本-v1.0.83-111827?style=flat-square" alt="版本 v1.0.83">
+  <img src="https://img.shields.io/badge/版本-v1.0.84-111827?style=flat-square" alt="版本 v1.0.84">
   <img src="https://img.shields.io/badge/大小-约%2085%20MB-6B7280?style=flat-square" alt="大小约 85 MB">
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="License: MIT">
 </p>
@@ -66,7 +66,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 ### 快速开始
 
-1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.83.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
+1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.84.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
@@ -85,6 +85,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 #### 报告与口径
 
 - 报告按「结论 → 主结果 → 证据 → 口径与附录」组织：同一事实只出现一次，不同场景/模型/并发档分别统计，原始明细、提示词与长口径收纳在折叠附录中。
+- 模型服务能力评估采用场景级首 Token P95 体验 SLO 合格档 × 0.7 安全系数，并在报告 5.2 节列出各场景体验阈值、设定依据与保守性说明；人数结果是偏保守的规划容量，不是纯吞吐极限。
 - 报告页头与页脚带 Token Lens Logo、产品名与版本号。
 - PDF 由本机 Edge / Chrome 无头模式生成 A4 版式，自动展开折叠区。
 - 分位样本不足时显示为 `—`：P95 需 ≥ 20、P99 需 ≥ 100、P99.9 需 ≥ 1000 个成功样本。
@@ -177,7 +178,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 ### Quick start
 
-1. Download `TokenLens-v1.0.83.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
+1. Download `TokenLens-v1.0.84.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
@@ -196,6 +197,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 #### Reports & methodology
 
 - Reports follow **Conclusion → Main results → Evidence → Definitions & Appendix**: each fact appears once, scopes such as scenario / model / load level are reported separately, and raw details, prompts and long definitions stay in folded appendices.
+- Service capability assessment uses the scenario-level TTFT P95 experience SLO qualified tier × a 0.7 safety factor; Section 5.2 lists the experience thresholds, sources, and conservative assumptions. Reported user counts are a conservative planning capacity, not a raw throughput ceiling.
 - Report header and footer carry the Token Lens logo, product name and version.
 - PDF export uses local Edge / Chrome headless mode for A4 layout and expands collapsed sections automatically.
 - Percentiles show `—` when samples are insufficient: P95 needs ≥ 20, P99 needs ≥ 100, P99.9 needs ≥ 1000 successful samples.

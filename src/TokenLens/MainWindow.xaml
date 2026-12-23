@@ -630,6 +630,7 @@
 
             <!-- ============ 快速摸底 ============ -->
             <TabItem Header="{loc:T Ui_Nav_QuickCheck}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -1022,8 +1023,8 @@
                              Margin="2,0,0,6" Text="{loc:T Ui_Bench_NetworkNotProbed}"/>
                   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="6">
                     <Grid>
-                      <DataGrid x:Name="BenchGrid"/>
-                      <DataGrid x:Name="BenchLoadGrid" Visibility="Collapsed"/>
+                      <DataGrid x:Name="BenchGrid" MinHeight="220" MaxHeight="480" VerticalScrollBarVisibility="Auto"/>
+                      <DataGrid x:Name="BenchLoadGrid" Visibility="Collapsed" MinHeight="220" MaxHeight="480" VerticalScrollBarVisibility="Auto"/>
                       <Border x:Name="BenchEmptyState" Background="{DynamicResource CardBrush}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                           <TextBlock Text="&#xE9D2;" FontFamily="{StaticResource IconFont}" FontSize="30"
@@ -1037,10 +1038,12 @@
                   </Border>
                 </Grid>
               </Grid>
+              </ScrollViewer>
             </TabItem>
 
             <!-- ============ 场景与容量 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Scenarios}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -1247,7 +1250,7 @@
                   </Grid.RowDefinitions>
                   <Border Grid.Row="0" Style="{StaticResource Card}" Padding="6">
                     <Grid>
-                      <DataGrid x:Name="StressGrid"/>
+                      <DataGrid x:Name="StressGrid" MinHeight="200" MaxHeight="460" VerticalScrollBarVisibility="Auto"/>
                       <Border x:Name="StressEmptyState" Background="{DynamicResource CardBrush}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                           <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="30"
@@ -1265,6 +1268,7 @@
                   </Border>
                 </Grid>
               </Grid>
+              </ScrollViewer>
             </TabItem>
 
             <TabItem Header="{loc:T Ui_Nav_Authenticity}">
@@ -1417,6 +1421,7 @@
 
             <!-- ============ 配额边界 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Quota}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -1630,7 +1635,7 @@
 
                 <Border Grid.Row="4" Style="{StaticResource Card}" Padding="6">
                   <Grid>
-                    <DataGrid x:Name="QuotaGrid"/>
+                    <DataGrid x:Name="QuotaGrid" MinHeight="180" MaxHeight="380" VerticalScrollBarVisibility="Auto"/>
                     <Border x:Name="QuotaEmptyState" Background="{DynamicResource CardBrush}">
                       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="30"
@@ -1643,6 +1648,7 @@
                   </Grid>
                 </Border>
               </Grid>
+              </ScrollViewer>
             </TabItem>
 
             <!-- ============ 成本与容量测算 ============ -->
@@ -1844,6 +1850,7 @@
 
             <!-- ============ 模型服务能力评估 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Assessment}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -2183,7 +2190,7 @@
                       <TextBlock Text="{loc:T Ui_Assessment_ResultsSubtitle}" Style="{StaticResource CardSub}"/>
                     </StackPanel>
                     <Grid Grid.Row="1" MinHeight="140">
-                      <DataGrid x:Name="AssessmentScenarioGrid"
+                      <DataGrid x:Name="AssessmentScenarioGrid" MinHeight="180" MaxHeight="420"
                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
                       <Border x:Name="AssessmentEmptyState" Background="{DynamicResource CardBrush}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
@@ -2198,10 +2205,12 @@
                   </Grid>
                 </Border>
               </Grid>
+              </ScrollViewer>
             </TabItem>
 
             <!-- ============ 历史任务 ============ -->
             <TabItem Header="{loc:T Ui_Nav_History}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -2259,8 +2268,8 @@
                 <!-- 结果区：历史表格 + 空状态 -->
                 <Border Grid.Row="2" Style="{StaticResource Card}" Padding="6">
                   <Grid>
-                    <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" IsReadOnly="True"
-                              SelectionMode="Single" SelectionChanged="HistorySelectionChanged"
+                    <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="220" MaxHeight="520"
+                              VerticalScrollBarVisibility="Auto" SelectionMode="Single" SelectionChanged="HistorySelectionChanged"
                               MouseDoubleClick="HistoryGrid_MouseDoubleClick">
                       <DataGrid.Columns>
                         <DataGridTextColumn Header="{loc:T Ui_History_ColTime}" Binding="{Binding CreatedAt, StringFormat='yyyy-MM-dd HH:mm'}" Width="140"/>
@@ -2282,6 +2291,7 @@
                   </Grid>
                 </Border>
               </Grid>
+              </ScrollViewer>
             </TabItem>
           </TabControl>
       </Grid>

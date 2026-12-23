@@ -668,6 +668,7 @@
     <Setter Property="CanUserAddRows" Value="False"/>
     <Setter Property="CanUserResizeRows" Value="False"/>
     <Setter Property="HorizontalScrollBarVisibility" Value="Auto"/>
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
     <Setter Property="SelectionMode" Value="Single"/>
     <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
     <Setter Property="FontSize" Value="11"/>
