@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TokenLens.Tests</AssemblyName>
+    <RootNamespace>TokenLens.Tests</RootNamespace>
+    <!-- 主工程是自包含 exe，引用它的测试工程也必须同为自包含 -->
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- 不参与单文件发布，只是本地回归用的纯控制台断言程序（零第三方依赖） -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TokenLens\TokenLens.csproj" />
+  </ItemGroup>
+
+</Project>

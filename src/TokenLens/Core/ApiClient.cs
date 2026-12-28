@@ -117,6 +117,8 @@ public static class ApiClient
 
         var distinct = routes.GroupBy(r => r.Label).Select(g => g.First()).ToList();
         if (distinct.Count == 0) distinct.Add(direct);
+        // 缓存只增不减会随连接过的目标累积：超过上限就整体清空，下次访问重新实测。
+        if (RouteCache.Count >= 64) RouteCache.Clear();
         RouteCache[key] = new CachedRoutes(distinct, DateTime.UtcNow);
         return distinct;
     }

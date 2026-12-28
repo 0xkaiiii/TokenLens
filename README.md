@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="平台：Windows 10/11 x64">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/UI-WPF-4F46E5?style=flat-square" alt="WPF">
-  <img src="https://img.shields.io/badge/版本-v1.0.84-111827?style=flat-square" alt="版本 v1.0.84">
+  <img src="https://img.shields.io/badge/版本-v1.0.85-111827?style=flat-square" alt="版本 v1.0.85">
   <img src="https://img.shields.io/badge/大小-约%2085%20MB-6B7280?style=flat-square" alt="大小约 85 MB">
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="License: MIT">
 </p>
@@ -66,7 +66,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 ### 快速开始
 
-1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.84.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
+1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.0.85.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
@@ -100,6 +100,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 配置 | `%LOCALAPPDATA%\TokenLens\config.json` |
 | 默认输出 | `%LOCALAPPDATA%\TokenLens\outputs\` |
 | 历史任务（报告与原始数据） | `%LOCALAPPDATA%\TokenLens\history\` |
+| 运行日志 | `%LOCALAPPDATA%\TokenLens\logs\` |
 | 多模态测试素材 | exe 同目录 `samples/`（首次启动自动释放） |
 
 ### 从源码构建
@@ -123,6 +124,12 @@ $env:DOTNET_EXE = "C:\path\to\dotnet.exe"
 ```
 
 脚本会在仓库根目录生成自包含单文件 `TokenLens.exe`。
+
+运行回归测试（服务能力评估折算核心，零第三方依赖）：
+
+```powershell
+dotnet run --project tests\TokenLens.Tests
+```
 
 ### 文档
 
@@ -178,7 +185,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 ### Quick start
 
-1. Download `TokenLens-v1.0.84.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
+1. Download `TokenLens-v1.0.85.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
@@ -212,6 +219,7 @@ Configuration, reports and history stay on your machine, separate from the execu
 | Configuration | `%LOCALAPPDATA%\TokenLens\config.json` |
 | Default outputs | `%LOCALAPPDATA%\TokenLens\outputs\` |
 | History (reports & raw data) | `%LOCALAPPDATA%\TokenLens\history\` |
+| Logs | `%LOCALAPPDATA%\TokenLens\logs\` |
 | Multimodal sample assets | `samples/` next to the executable (released on first launch) |
 
 ### Build from source
@@ -235,6 +243,12 @@ $env:DOTNET_EXE = "C:\path\to\dotnet.exe"
 ```
 
 The script produces a self-contained single-file `TokenLens.exe` in the repository root.
+
+Run the regression tests for the assessment conversion core (no third-party dependencies):
+
+```powershell
+dotnet run --project tests\TokenLens.Tests
+```
 
 ### Documentation
 

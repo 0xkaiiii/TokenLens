@@ -1,6 +1,8 @@
 # build output
 src/**/bin/
 src/**/obj/
+tests/**/bin/
+tests/**/obj/
 _publish/
 
 # local-only media / generated assets

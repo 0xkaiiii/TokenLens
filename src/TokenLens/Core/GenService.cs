@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text;
@@ -125,6 +125,7 @@ public static class GenService
     private static readonly HashSet<string> DoneStates = new() { "succeeded", "success", "completed", "complete", "done", "finished", "ready" };
     private static readonly HashSet<string> FailStates = new() { "failed", "failure", "error", "cancelled", "canceled", "expired", "rejected" };
 
+    /// <summary>仅用于下载生成结果里的媒体文件（签名 URL，不经过网关选路）；接口调用统一走 ApiClient。</summary>
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private static HttpRequestMessage Build(string method, string url, JsonNode? payload, string apiKey)
@@ -138,13 +139,18 @@ public static class GenService
         return request;
     }
 
-    private static async Task<(int? Status, string Body)> SendAsync(HttpRequestMessage request, int timeout, CancellationToken ct)
+    /// <summary>多模态接口调用统一走 ApiClient 的选路 / 重试 / 诊断，和对话、压测保持同一套网络行为。</summary>
+    private static async Task<(int? Status, string Body)> SendAsync(string method, string url, JsonNode? payload,
+        string apiKey, int timeout, CancellationToken ct)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(TimeSpan.FromSeconds(timeout));
         try
         {
-            using var response = await Http.SendAsync(request, cts.Token);
+            var uri = new Uri(url);
+            using var response = await ApiClient.SendAsync(
+                () => Build(method, url, payload, apiKey), uri,
+                HttpCompletionOption.ResponseContentRead, cts.Token);
             var body = await response.Content.ReadAsStringAsync(cts.Token);
             return ((int)response.StatusCode, body);
         }
@@ -179,7 +185,7 @@ public static class GenService
             };
             if (!string.IsNullOrWhiteSpace(size)) payload["size"] = size;
             if (withFormat) payload["response_format"] = "b64_json";
-            var (status, body) = await SendAsync(Build("POST", url, payload, apiKey), 300, ct);
+            var (status, body) = await SendAsync("POST", url, payload, apiKey, 300, ct);
             result.StatusCode = status;
             if (status is >= 200 and < 300)
             {
@@ -244,7 +250,7 @@ public static class GenService
         string? lastError = null;
         foreach (var path in VideoPaths)
         {
-            var (status, body) = await SendAsync(Build("POST", ApiClient.Endpoint(baseUrl, path), payload, apiKey), 120, ct);
+            var (status, body) = await SendAsync("POST", ApiClient.Endpoint(baseUrl, path), payload, apiKey, 120, ct);
             result.StatusCode = status;
             if (status is >= 200 and < 300)
             {
@@ -323,7 +329,7 @@ public static class GenService
             ["ratio"] = ratio,
             ["duration"] = Math.Clamp(seconds > 0 ? seconds : 5, 4, 30),
         };
-        var (status, body) = await SendAsync(Build("POST", $"{arkBase}/contents/generations/tasks", payload, apiKey), 120, ct);
+        var (status, body) = await SendAsync("POST", $"{arkBase}/contents/generations/tasks", payload, apiKey, 120, ct);
         if (status is null) return null;
         result.StatusCode = status;
         if (status is not (>= 200 and < 300))
@@ -370,7 +376,7 @@ public static class GenService
         while (DateTime.UtcNow < deadline)
         {
             ct.ThrowIfCancellationRequested();
-            var (status, body) = await SendAsync(Build("GET", url, null, apiKey), 60, ct);
+            var (status, body) = await SendAsync("GET", url, null, apiKey, 60, ct);
             if (status is >= 200 and < 300)
             {
                 JsonNode? node = null;
@@ -441,7 +447,7 @@ public static class GenService
             ct.ThrowIfCancellationRequested();
             foreach (var path in paths)
             {
-                var (status, body) = await SendAsync(Build("GET", ApiClient.Endpoint(baseUrl, path), null, apiKey), 60, ct);
+                var (status, body) = await SendAsync("GET", ApiClient.Endpoint(baseUrl, path), null, apiKey, 60, ct);
                 if (status is >= 200 and < 300)
                 {
                     JsonNode? node;
@@ -516,8 +522,6 @@ public static class GenService
         result.Urls.Add(url);
         try
         {
-            using var request = Build("GET", url, null, "");
-            request.Headers.Remove("Authorization");
             using var response = await Http.GetAsync(url, ct);
             if (!response.IsSuccessStatusCode) return;
             var bytes = await response.Content.ReadAsByteArrayAsync(ct);
