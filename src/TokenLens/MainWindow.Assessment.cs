@@ -738,20 +738,22 @@ public partial class MainWindow
                 "Primary resource limiting capacity in this scenario, and whether it is a contract quota or measured service capability.")),
     };
 
+    private static readonly HashSet<string> AssessmentNumericProps = new(StringComparer.Ordinal)
+    {
+        "活跃人均", "请求时长", "每注册用户并发", "可服务注册人数", "忙时活跃人数",
+    };
+
     /// <summary>列由代码创建；若 XAML 已定义列则沿用，避免重复。</summary>
     private void BuildAssessmentScenarioGrid()
     {
         AssessmentScenarioGrid.Columns.Clear();
+        var numericColumns = new List<DataGridTextColumn>();
         foreach (var (header, prop, width, tip) in AssessmentScenarioColumns())
         {
-            AssessmentScenarioGrid.Columns.Add(new DataGridTextColumn
-            {
-                Header = HeaderWithTip(header, tip),
-                Binding = new System.Windows.Data.Binding(prop),
-                Width = width,
-                ElementStyle = GridCellTextStyle,
-            });
+            AssessmentScenarioGrid.Columns.Add(CreateGridTextColumn(header, prop, width, tip,
+                AssessmentNumericProps.Contains(prop), numericColumns));
         }
+        SetupGridSorting(AssessmentScenarioGrid, numericColumns.ToArray());
     }
 
     /// <summary>把模型名里不能出现在文件名中的字符替换掉，便于报告按模型区分。</summary>

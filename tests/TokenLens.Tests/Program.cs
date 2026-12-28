@@ -28,6 +28,9 @@ internal static class Program
         Run("合同配额覆盖实测；合同并发与实测取小", ContractOverridesMeasured);
         Run("输入 token 上报为 0/1 时按期望输入估算", InputTokenEstimation);
         Run("三档强度下可服务人数单调递减", IntensityBandsMonotonic);
+        Run("表格数值解析：千分位、百分号、单位、横杠与空值", ParseNumberCases);
+        Run("表格数值排序：升降序、无数据恒在最后、等值稳定", SortNumberCases);
+        Run("表格数值排序：数值序与字符串字典序的差异", SortNumberVsStringOrder);
 
         Console.WriteLine();
         Console.WriteLine($"PASS {_pass}  FAIL {Failed.Count}");
@@ -188,6 +191,56 @@ internal static class Program
             }
         }
         AssertAllFinite(a);
+    }
+
+    private static void ParseNumberCases()
+    {
+        Check(GridSortHelper.ParseNumber("1,000") == 1000, "\"1,000\" 应解析为 1000");
+        Check(GridSortHelper.ParseNumber("1,234") == 1234, "\"1,234\" 应解析为 1234");
+        Near(GridSortHelper.ParseNumber("99.5%") ?? double.NaN, 99.5, "\"99.5%\" 应解析为 99.5");
+        Check(GridSortHelper.ParseNumber("—") is null, "\"—\" 应解析为 null");
+        Check(GridSortHelper.ParseNumber("-") is null, "\"-\" 应解析为 null");
+        Check(GridSortHelper.ParseNumber(null) is null, "null 应解析为 null");
+        Check(GridSortHelper.ParseNumber("") is null, "空串应解析为 null");
+        Check(GridSortHelper.ParseNumber("   ") is null, "纯空白应解析为 null");
+        Check(GridSortHelper.ParseNumber("abc") is null, "\"abc\" 应解析为 null");
+        Check(GridSortHelper.ParseNumber("15/15") == 15, "\"15/15\" 应取第一个数字 15");
+        Check(GridSortHelper.ParseNumber("120,000 TPM") == 120000, "\"120,000 TPM\" 应解析为 120000");
+        Near(GridSortHelper.ParseNumber("0.33") ?? double.NaN, 0.33, "\"0.33\" 应解析为 0.33");
+        Near(GridSortHelper.ParseNumber("-2.5") ?? double.NaN, -2.5, "\"-2.5\" 应解析为 -2.5");
+        Near(GridSortHelper.ParseNumber("5.2 s") ?? double.NaN, 5.2, "\"5.2 s\" 带单位应解析为 5.2");
+    }
+
+    private static void SortNumberCases()
+    {
+        var items = new[] { "420", "1450", "—", "760", "86" };
+        var asc = GridSortHelper.Sort(items, s => s, true);
+        var desc = GridSortHelper.Sort(items, s => s, false);
+        Check(string.Join(",", asc) == "86,420,760,1450,—", $"升序结果不符：{string.Join(",", asc)}");
+        Check(string.Join(",", desc) == "1450,760,420,86,—", $"降序结果不符：{string.Join(",", desc)}");
+
+        // 无数据（null / 空串 / —）在升降序下都排在最后，且彼此之间保持原相对顺序
+        var rows = new (string Name, string? Text)[]
+        {
+            ("n0", null), ("v10a", "10"), ("dash", "—"), ("v2a", "2"),
+            ("empty", ""), ("v10b", "10"), ("v2b", "2"), ("n7", null),
+        };
+        var ascRows = GridSortHelper.Sort(rows, r => r.Text, true);
+        var descRows = GridSortHelper.Sort(rows, r => r.Text, false);
+        Check(string.Join(",", ascRows.Select(r => r.Name)) == "v2a,v2b,v10a,v10b,n0,dash,empty,n7",
+            $"含 null/空值升序稳定排序不符：{string.Join(",", ascRows.Select(r => r.Name))}");
+        Check(string.Join(",", descRows.Select(r => r.Name)) == "v10a,v10b,v2a,v2b,n0,dash,empty,n7",
+            $"含 null/空值降序稳定排序不符：{string.Join(",", descRows.Select(r => r.Name))}");
+    }
+
+    private static void SortNumberVsStringOrder()
+    {
+        var items = new[] { "100", "20" };
+        var numericAsc = GridSortHelper.Sort(items, s => s, true);
+        var stringAsc = items.OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        Check(string.Join(",", numericAsc) == "20,100", $"数值升序应为 20,100，实际 {string.Join(",", numericAsc)}");
+        Check(string.Join(",", stringAsc) == "100,20", "字符串字典序应把 100 排在 20 前面（对照）");
+        Check(!numericAsc.SequenceEqual(stringAsc), "数值排序结果应与字符串字典序不同");
     }
 
     // ------------------------------------------------------------------ 夹具

@@ -300,25 +300,51 @@ public static partial class Reports
     private static string Stat(string label, string value, string unit)
         => $"<div class=\"stat\"><div class=\"k\">{Esc(label)}</div><div class=\"v\">{Esc(value)}<small> {Esc(unit)}</small></div></div>";
 
-    private static string Table(string[] headers, IEnumerable<string[]> rows, bool head = true,
-        string extraClass = "", bool sortButtons = true)
+    private static bool IsNumericCell(string cell)
     {
+        var s = cell.TrimStart();
+        if (!s.StartsWith("<td", StringComparison.OrdinalIgnoreCase)) return false;
+        var end = s.IndexOf('>');
+        var openTag = end >= 0 ? s[..end] : s;
+        return openTag.Contains("class=\"num\"", StringComparison.Ordinal) ||
+               openTag.Contains("class=\"num ", StringComparison.Ordinal);
+    }
+
+    private static string Table(string[] headers, IEnumerable<string[]> rows, bool head = true,
+        string extraClass = "", bool sortButtons = true, IEnumerable<int>? numericColumns = null)
+    {
+        var rowList = rows.ToList();
+        var numeric = new HashSet<int>(numericColumns ?? Enumerable.Empty<int>());
+        var columnCount = Math.Max(headers.Length, rowList.Count == 0 ? 0 : rowList.Max(r => r.Length));
+        for (var c = 0; c < columnCount; c++)
+        {
+            if (c < headers.Length && headers[c].StartsWith("~", StringComparison.Ordinal))
+                numeric.Add(c);
+            else if (rowList.Count > 0 && rowList.All(r => c < r.Length && IsNumericCell(r[c])))
+                numeric.Add(c);
+        }
+
         var cls = head ? "sortable" + (extraClass.Length > 0 ? " " + extraClass : "") : "";
-        var sb = new StringBuilder(head ? $"<table class=\"{cls}\">" : "<table>");
+        var sb = new StringBuilder("<div class=\"table-scroll\" tabindex=\"0\">");
+        sb.Append(head ? $"<table class=\"{cls}\">" : "<table>");
         if (head)
-            sb.Append("<thead><tr>").AppendJoin("", headers.Select(h =>
+            sb.Append("<thead><tr>").AppendJoin("", headers.Select((h, index) =>
                 {
-                    var head = InfoHeader(h);
+                    var isNum = h.StartsWith("~", StringComparison.Ordinal);
+                    var head = InfoHeader(isNum ? h[1..] : h);
+                    var thClass = numeric.Contains(index) ? "sortable-head num" : "sortable-head";
                     return sortButtons
-                        ? $"<th class=\"sortable-head\">{head}<button type=\"button\" class=\"sortbtn\" title=\"{Esc(Loc.T("升序 / 降序排序", "Sort ascending / descending"))}\">↕</button></th>"
-                        : $"<th class=\"sortable-head\" title=\"{Esc(Loc.T("点击排序", "Click to sort"))}\">{head}</th>";
+                        ? $"<th class=\"{thClass}\">{head}<button type=\"button\" class=\"sortbtn\" title=\"{Esc(Loc.T("升序 / 降序排序", "Sort ascending / descending"))}\">↕</button></th>"
+                        : $"<th class=\"{thClass}\" title=\"{Esc(Loc.T("点击排序", "Click to sort"))}\">{head}</th>";
                 }))
                 .Append("</tr></thead>");
         sb.Append("<tbody>");
-        foreach (var row in rows)
-            sb.Append("<tr>").AppendJoin("", row.Select(c =>
-                c.TrimStart().StartsWith("<td", StringComparison.OrdinalIgnoreCase) ? c : $"<td>{c}</td>")).Append("</tr>");
-        sb.Append("</tbody></table>");
+        foreach (var row in rowList)
+            sb.Append("<tr>").AppendJoin("", row.Select((c, index) =>
+                c.TrimStart().StartsWith("<td", StringComparison.OrdinalIgnoreCase)
+                    ? c
+                    : numeric.Contains(index) ? $"<td class=\"num\">{c}</td>" : $"<td>{c}</td>")).Append("</tr>");
+        sb.Append("</tbody></table></div>");
         return sb.ToString();
     }
 
@@ -455,7 +481,7 @@ public static partial class Reports
         return $"""
         <!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{Esc(title)}</title><style>{Css}</style></head>
+        <title>{Esc(title)}</title><style>{ReportStyles.Compose(Css)}</style></head>
         <body><div class="page">{body}
         <div class="footer">{footer}</div>
         </div>{SortScript}{RefineScript}</body></html>
@@ -717,15 +743,17 @@ public static partial class Reports
         }
         appendixA.Append("</div>");
 
-        var maxTtft = ok.Where(r => r.Ttft.HasValue).Select(r => r.Ttft!.Value).DefaultIfEmpty(1).Max();
+        var bestTtft = ok.Where(r => r.Ttft is > 0).Select(r => r.Ttft!.Value).DefaultIfEmpty(1).Min();
         var maxTps = ok.Where(r => r.Tps.HasValue).Select(r => r.Tps!.Value).DefaultIfEmpty(1).Max();
+        static double TtftBarWidth(double? value, double best)
+            => value is > 0 && best > 0 ? Math.Clamp(best / value.Value * 100, 4, 100) : 0;
         var rankRows = ok.Select(r =>
         {
             var onlyReasoning = r.ContentChars == 0 && r.ReasoningChars > 0;
             return new[]
             {
                 $"<td><b>{Esc(r.Model)}</b></td>",
-                $"<td class=\"num\">{Num(r.Ttft)}<div class=\"bar\"><i style=\"width:{(r.Ttft is null ? 0 : Math.Min(100, r.Ttft.Value / maxTtft * 100)):F1}%\"></i></div></td>",
+                $"<td class=\"num\">{Num(r.Ttft)}<div class=\"bar\"><i style=\"width:{TtftBarWidth(r.Ttft, bestTtft):F1}%\"></i></div></td>",
                 $"<td class=\"num\">{(r.Tps is null ? "—" : r.Tps.Value.ToString("F1"))}<div class=\"bar\"><i style=\"width:{(r.Tps is null ? 0 : Math.Min(100, r.Tps.Value / maxTps * 100)):F1}%\"></i></div></td>",
                 $"<td class=\"num\">{(r.Tpot is null ? "—" : r.Tpot.Value.ToString("F1"))}</td>",
                 $"<td class=\"num\">{r.Tokens?.ToString() ?? "—"}{(r.Truncated ? $" <span class=\"tag err\">{Loc.T("截断", "Truncated")}</span>" : "")}" +
@@ -734,8 +762,8 @@ public static partial class Reports
         });
         var compareSection = new StringBuilder($"<div class=\"section\"><h2>{Loc.T("二、模型结果对比", "2. Model Results Comparison")}</h2>");
         compareSection.Append("<p class=\"note-line\">" + Loc.T(
-            "默认按首 Token 从低到高排列；点击表头可切换排序。不同模型档位、推理模式与思考强度不同，需结合业务目标解读。",
-            "Sorted by TTFT ascending by default; click table headers to sort. Models may differ in tier, reasoning mode, and effort; interpret with business goals.") + "</p>");
+            "默认按首 Token 从低到高排列；点击表头可切换排序。不同模型档位、推理模式与思考强度不同，需结合业务目标解读。条形长度表示相对该列最优值的表现占比，越满越好。",
+            "Sorted by TTFT ascending by default; click table headers to sort. Models may differ in tier, reasoning mode, and effort; interpret with business goals. Bars show each row's performance relative to the best value in that column; fuller is better.") + "</p>");
         compareSection.Append(Table(new[]
         {
             Loc.T("模型", "Model"), Loc.T("首 Token (ms)", "TTFT (ms)"),
@@ -762,19 +790,7 @@ public static partial class Reports
                 "No composite score is synthesized; trade off TTFT, generation speed, and TPOT against business goals. Some models failed; see the failed-model table below.")
             : Loc.T("不合成综合总分，按业务目标在首 Token、生成速率与 TPOT 之间取舍。",
                 "No composite score is synthesized; trade off TTFT, generation speed, and TPOT against business goals.");
-        var advice = $"""
-        <div class="advice">
-        <div class="box"><b>{Loc.T("交互体验", "Interactive Experience")}</b><div class="who">{Loc.T("实时对话与流式展示", "Real-time chat & streaming")}</div>
-        <div class="muted">{Loc.T("优先关注首 Token（TTFT）与首字体验，不被单一吞吐数字替代。", "Prioritize TTFT and time to first visible token rather than a single throughput figure.")}</div></div>
-        <div class="box"><b>{Loc.T("长输出任务", "Long-Output Tasks")}</b><div class="who">{Loc.T("生成速率与 TPOT", "Generation speed & TPOT")}</div>
-        <div class="muted">{Loc.T("关注生成速率与 TPOT，避免只看首 Token 做选型。", "Watch generation speed and TPOT; do not choose a model based on TTFT alone.")}</div></div>
-        <div class="box"><b>{Loc.T("对比前提", "Comparison Basis")}</b><div class="who">{Loc.T("对齐输入、输出与推理模式", "Align input, output & reasoning")}</div>
-        <div class="muted">{Esc(basisTip)}</div></div>
-        <div class="box"><b>{Loc.T("评价口径", "Evaluation Basis")}</b><div class="who">{Loc.T("原始指标独立展示", "Raw metrics shown independently")}</div>
-        <div class="muted">{Esc(evalTip)}</div></div>
-        </div>
-        """;
-        var adviceSection = $"<div class=\"section\"><h2>{Loc.T("一、结论与建议", "1. Conclusion &amp; Recommendations")}</h2>{advice}</div>";
+        var adviceSection = $"<div class=\"section\"><h2>{Loc.T("一、结论与建议", "1. Conclusion &amp; Recommendations")}</h2>{ConclusionHtml.Benchmark(results, repeat, basisTip, evalTip)}</div>";
 
         var methodology = $"""
         <div class="section"><ul class="findings">

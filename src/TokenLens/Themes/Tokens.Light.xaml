@@ -27,6 +27,11 @@
   <SolidColorBrush x:Key="StrokeBrush" Color="#E7EAF0"/>
   <SolidColorBrush x:Key="StrokeStrongBrush" Color="#D9DFE9"/>
 
+  <!-- 禁用态：显式底色 + 高对比灰字，不用整控件半透明 -->
+  <SolidColorBrush x:Key="DisabledTextBrush" Color="#667085"/>
+  <SolidColorBrush x:Key="DisabledFillBrush" Color="#F2F4F7"/>
+  <SolidColorBrush x:Key="DisabledBorderBrush" Color="#E4E7EC"/>
+
   <!-- 主色：与图标同一蓝色 -->
   <SolidColorBrush x:Key="AccentBrush" Color="#2F6BFF"/>
   <SolidColorBrush x:Key="AccentHoverBrush" Color="#2559E6"/>
@@ -34,6 +39,7 @@
   <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="NavSelectedBrush" Color="#F0F1F4"/>
   <SolidColorBrush x:Key="NavSelectedBorderBrush" Color="Transparent"/>
+  <SolidColorBrush x:Key="NavSelectedIndicatorBrush" Color="#00000000"/>
   <SolidColorBrush x:Key="AccentSoftBrush" Color="#1A2F6BFF"/>
   <SolidColorBrush x:Key="AccentLineBrush" Color="#C7D2FE"/>
   <SolidColorBrush x:Key="AccentInkBrush" Color="#2540C7"/>

@@ -103,25 +103,9 @@ public static partial class Reports
             "The top cards describe <strong>fixed-count text scenarios only</strong>; cache, timed-capacity, and multimodal request counts/success rates are listed separately in Section 2 and never mixed into text percentiles. TTFT is the first non-empty output token (including streamed reasoning); comparisons must align input length, reasoning mode, and reasoning effort.") + "</p>";
 
         // ---------- 1. Conclusion & risks ----------
-        var riskInner = new StringBuilder();
-        riskInner.Append($"<div class=\"verdict\"><span class=\"big\" style=\"color:{verdictColor}\">{Esc(StressService.OverallLabel(overall))}</span>" +
-                         $"<span class=\"desc\">{Esc(verdictText)}</span></div>");
-        riskInner.Append("<p class=\"note-line\">" + Loc.F("本次参考同类 SLO（{0}）：{1}。该分级为横向参考，不是合同验收结论。",
-            "Tier SLO reference ({0}): {1}. This grading is a peer reference, not a contractual acceptance result.", Esc(tierLabel), Esc(sloText)) + "</p>");
-        riskInner.Append("<p class=\"note-line\"><b>" + Loc.T("建议：", "Recommendation: ") + "</b>" + Esc(suggestion) + "</p>");
-        if (risks.Count > 0)
-        {
-            riskInner.Append("<h3>" + Loc.T("需要关注的指标", "Items to Watch") + "</h3><ul class=\"risks\">");
-            foreach (var (isRed, text) in risks.Take(4))
-                riskInner.Append($"<li{(isRed ? " class=\"red\"" : "")}>{Esc(text)}</li>");
-            riskInner.Append("</ul>");
-        }
-        var ungradedCount = rows.Count(r => r.Grade == "—");
-        if (ungradedCount > 0)
-            riskInner.Append("<p class=\"note-line\">" + Loc.F("另有 {0} 项未判定（无有效数据或样本不足，标为 —），不计入风险与总体结论。",
-                "{0} item(s) are ungraded (no valid data or insufficient samples, shown as —) and do not count toward risks or the overall verdict.", ungradedCount) + "</p>");
-        if (reasoningBasis.Length > 0)
-            riskInner.Append("<p class=\"note-line\"><b>" + Loc.T("推理判定：", "Reasoning determination: ") + "</b>" + Esc(reasoningBasis) + "</p>");
+        var riskInner = new StringBuilder(ConclusionHtml.Stress(
+            overall, verdictText, suggestion, verdictColor, tierLabel, sloText, slo, summary,
+            rows, risks, reasoningBasis, textErrorRate));
 
         // ---------- 2. Scope summary ----------
         static string[] ScopeRow(string label, int total, int success, string note)
@@ -189,7 +173,7 @@ public static partial class Reports
         var scenarioRoundRows = textResults.Select(r => new[]
         {
             $"<td><code>{Esc(r.Scenario.Name)}</code></td>",
-            $"<td class=\"num\">R{r.Round}</td>",
+            $"<td>R{r.Round}</td>",
             $"<td class=\"num\">{r.Scenario.Concurrency}</td>",
             $"<td class=\"num\">{r.Success}/{r.Total}</td>",
             $"<td class=\"num\">{r.ErrorRate:F1}%</td>",
@@ -202,25 +186,22 @@ public static partial class Reports
         var scenarioInner = new StringBuilder();
         scenarioInner.Append("<p class=\"note-line\">" + Loc.T("主表按场景合并各轮样本，一行一个场景；如需核对单轮波动，再展开“分轮次明细”。P95 需 ≥20、P99 需 ≥100 个成功样本，不足显示为 —。",
             "The main table pools samples across rounds, one row per scenario; expand the per-round details to inspect round variance. P95 requires ≥20 and P99 requires ≥100 successful samples; otherwise shown as —.") + "</p>");
-        scenarioInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-            .Append(Table(new[]
-            {
-                Loc.T("场景", "Scenario"), Loc.T("分组", "Group"), Loc.T("并发", "Concurrency"), Loc.T("轮次", "Rounds"),
-                Loc.T("成功/总", "Success/Total"), Loc.T("错误率", "Error rate"), "TTFT P50", "TTFT P99",
-                Loc.T("平均耗时", "Avg latency"), Loc.T("解码 tok/s（场景聚合）", "Decode tok/s (scenario)"),
-            }, scenarioMainRows, extraClass: "load-table", sortButtons: false))
-            .Append("</div>");
+        scenarioInner.Append(Table(new[]
+        {
+            Loc.T("场景", "Scenario"), Loc.T("分组", "Group"), Loc.T("并发", "Concurrency"), Loc.T("轮次", "Rounds"),
+            Loc.T("成功/总", "Success/Total"), Loc.T("错误率", "Error rate"), "TTFT P50", "TTFT P99",
+            Loc.T("平均耗时", "Avg latency"), Loc.T("解码 tok/s（场景聚合）", "Decode tok/s (scenario)"),
+        }, scenarioMainRows, extraClass: "load-table", sortButtons: false));
         if (scenarioRoundRows.Count > 0)
         {
             scenarioInner.Append("<details class=\"fold\"><summary>" + Loc.F("分轮次明细（{0} 行）", "Per-round details ({0} rows)", scenarioRoundRows.Count) + "</summary>");
-            scenarioInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-                .Append(Table(new[]
-                {
-                    Loc.T("场景", "Scenario"), Loc.T("轮次", "Round"), Loc.T("并发", "Concurrency"), Loc.T("成功/总", "Success/Total"),
-                    Loc.T("错误率", "Error rate"), Loc.T("平均 (ms)", "Avg (ms)"), "P95 (ms)", "TTFT P50", "TTFT P99",
-                    Loc.T("解码 tok/s（场景聚合）", "Decode tok/s (scenario)"),
-                }, scenarioRoundRows, extraClass: "load-table", sortButtons: false))
-                .Append("</div></details>");
+            scenarioInner.Append(Table(new[]
+            {
+                Loc.T("场景", "Scenario"), Loc.T("轮次", "Round"), Loc.T("并发", "Concurrency"), Loc.T("成功/总", "Success/Total"),
+                Loc.T("错误率", "Error rate"), Loc.T("平均 (ms)", "Avg (ms)"), "P95 (ms)", "TTFT P50", "TTFT P99",
+                Loc.T("解码 tok/s（场景聚合）", "Decode tok/s (scenario)"),
+            }, scenarioRoundRows, extraClass: "load-table", sortButtons: false))
+                .Append("</details>");
         }
 
         // ---------- 4. Concurrency / capacity & cache ----------
@@ -267,7 +248,6 @@ public static partial class Reports
                     $"<td class=\"num\">{Num(avgLatency, " ms")}</td>",
                 };
             }).ToList();
-            concurrencyInner.Append("<div class=\"table-scroll\" tabindex=\"0\">");
             concurrencyInner.Append(Table(new[]
             {
                 Loc.T("场景", "Scenario"), Loc.T("并发", "Concurrency"), Loc.T("轮次", "Rounds"), Loc.T("请求数", "Requests"), Loc.T("成功", "Success"),
@@ -275,13 +255,12 @@ public static partial class Reports
                 Loc.T("RPM（成功）", "RPM (success)"), Loc.T("峰值 RPM", "Peak RPM"), Loc.T("峰值 TPM", "Peak TPM"),
                 Loc.T("平均耗时", "Avg latency"),
             }, capRows, extraClass: "load-table", sortButtons: false));
-            concurrencyInner.Append("</div>");
             if (capacityResults.Count > capGroups.Count)
             {
                 var capRoundRows = capacityResults.Select(r => new[]
                 {
                     $"<td><code>{Esc(r.Scenario.Name)}</code></td>",
-                    $"<td class=\"num\">R{r.Round}</td>",
+                    $"<td>R{r.Round}</td>",
                     $"<td class=\"num\">{r.Total}</td>",
                     $"<td class=\"num\">{r.Success}</td>",
                     $"<td class=\"num\">{r.Duration:F1} s</td>",
@@ -294,15 +273,14 @@ public static partial class Reports
                     $"<td class=\"num\">{Num(r.P95, " ms")}</td>",
                 });
                 concurrencyInner.Append("<details class=\"fold\"><summary>" + Loc.F("定时长容量分轮次明细（{0} 行）", "Timed capacity per-round details ({0} rows)", capacityResults.Count) + "</summary>");
-                concurrencyInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-                    .Append(Table(new[]
-                    {
-                        Loc.T("场景", "Scenario"), Loc.T("轮次", "Round"), Loc.T("请求数", "Requests"), Loc.T("成功", "Success"),
-                        Loc.T("时长", "Duration"), Loc.T("TPM（计费）", "TPM (billed)"), Loc.T("输出 TPM", "Output TPM"),
-                        Loc.T("RPM（成功）", "RPM (success)"), Loc.T("峰值 RPM", "Peak RPM"), Loc.T("峰值 TPM", "Peak TPM"),
-                        Loc.T("平均耗时", "Avg latency"), "P95",
-                    }, capRoundRows, extraClass: "load-table", sortButtons: false))
-                    .Append("</div></details>");
+                concurrencyInner.Append(Table(new[]
+                {
+                    Loc.T("场景", "Scenario"), Loc.T("轮次", "Round"), Loc.T("请求数", "Requests"), Loc.T("成功", "Success"),
+                    Loc.T("时长", "Duration"), Loc.T("TPM（计费）", "TPM (billed)"), Loc.T("输出 TPM", "Output TPM"),
+                    Loc.T("RPM（成功）", "RPM (success)"), Loc.T("峰值 RPM", "Peak RPM"), Loc.T("峰值 TPM", "Peak TPM"),
+                    Loc.T("平均耗时", "Avg latency"), "P95",
+                }, capRoundRows, extraClass: "load-table", sortButtons: false))
+                    .Append("</details>");
             }
         }
         if (l2.Count > 0)
@@ -310,7 +288,7 @@ public static partial class Reports
             var l2Rows = l2.Select(r => new[]
             {
                 $"<td><code>{Esc(r.Scenario.Name)}</code></td>",
-                $"<td class=\"num\">R{r.Round}</td>",
+                $"<td>R{r.Round}</td>",
                 $"<td class=\"num\">{r.Duration:F2} s</td>",
                 $"<td class=\"num\">{r.Results.Sum(x => x.PromptTokens ?? 0)}</td>",
                 $"<td class=\"num\">{r.Results.Sum(x => x.CompletionTokens ?? x.Tokens ?? 0)}</td>",
@@ -451,7 +429,7 @@ public static partial class Reports
                 Loc.T("解码 tok/s", "Decode tok/s"), Loc.T("包间隔 P99", "Inter-chunk latency P99"),
             }, summary.Rounds.Select(r => new[]
             {
-                $"<td class=\"num\">R{r.Round}</td>",
+                $"<td>R{r.Round}</td>",
                 $"<td class=\"num\">{r.TextSuccess}/{r.TextTotal}</td>",
                 $"<td class=\"num\">{Num(r.TtftP50, " ms")}</td>",
                 $"<td class=\"num\">{Num(GateSamples(r.TtftP99, r.TextSuccess, 100), " ms")}</td>",
@@ -497,7 +475,7 @@ public static partial class Reports
                 new[] { Loc.T("每 Token 间隔 P50 (ms)", "TPOT P50 (ms)"), ShowNum(selfBaseline.TpotP50), ShowNum(summary.TpotP50), DeltaTag(selfBaseline.TpotP50, summary.TpotP50, false) },
                 new[] { Loc.T("解码速度 (tok/s)", "Decode speed (tok/s)"), ShowNum(selfBaseline.OutputTps), ShowNum(summary.OutputTps), DeltaTag(selfBaseline.OutputTps, summary.OutputTps, true) },
                 new[] { Loc.T("错误率 (%)", "Error Rate (%)"), selfBaseline.ErrorRate.ToString("F2"), summary.ErrorRate.ToString("F2"), DeltaTag(selfBaseline.ErrorRate, summary.ErrorRate, false) },
-            }, sortButtons: false));
+            }, sortButtons: false, numericColumns: new[] { 1, 2 }));
         }
 
         // ---------- 8. Status & errors ----------
@@ -548,13 +526,11 @@ public static partial class Reports
             });
             casesInner.Append("<p class=\"note-line\">" + Loc.T("每个用例只出现一次，不按轮次重复；指标见“文本场景结果”，下方折叠保留请求级明细。",
                 "Each case appears once, not repeated per round; metrics are in “Text Scenario Results”, while request-level details remain folded below.") + "</p>");
-            casesInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-                .Append(Table(new[]
-                {
-                    Loc.T("用例", "Case"), Loc.T("设计目的", "Purpose"), Loc.T("并发", "Concurrency"),
-                    Loc.T("轮次", "Rounds"), Loc.T("输出摘要", "Output excerpt"),
-                }, caseRows, sortButtons: false))
-                .Append("</div>");
+            casesInner.Append(Table(new[]
+            {
+                Loc.T("用例", "Case"), Loc.T("设计目的", "Purpose"), Loc.T("并发", "Concurrency"),
+                Loc.T("轮次", "Rounds"), Loc.T("输出摘要", "Output excerpt"),
+            }, caseRows, sortButtons: false));
         }
         if (all.Count > 0)
         {
@@ -580,9 +556,9 @@ public static partial class Reports
                         rows.Add(new[]
                         {
                             $"<td>{Esc(r.Scenario.Name)}</td>",
-                            $"<td class=\"num\">R{r.Round}</td>",
+                            $"<td>R{r.Round}</td>",
                             $"<td class=\"num\">#{i + 1}</td>",
-                            $"<td class=\"num\">{x.StatusCode?.ToString() ?? (x.Error is null ? "200" : Loc.T("网络", "network"))}</td>",
+                            $"<td>{x.StatusCode?.ToString() ?? (x.Error is null ? "200" : Loc.T("网络", "network"))}</td>",
                             $"<td class=\"num\">{elapsed}</td>",
                             $"<td class=\"num\">{ttft}</td>",
                             $"<td class=\"num\">{tokens}</td>",
@@ -628,10 +604,10 @@ public static partial class Reports
             new[] { Loc.T("时间 / 证据等级", "Time / Evidence grade"), $"{stamp} · " + Loc.T("B 本机实测 / C 推算（不含服务端直读）", "B local measurement / C estimated (no direct server-side readings)") },
         };
         var appendix = new StringBuilder("<div class=\"section\" style=\"border:0;box-shadow:none;padding:0;margin:0\">");
-        appendix.Append("<h3>" + Loc.T("测试配置", "Test Configuration") + "</h3><table class=\"kv\">");
+        appendix.Append("<h3>" + Loc.T("测试配置", "Test Configuration") + "</h3><div class=\"table-scroll\"><table class=\"kv\">");
         foreach (var row in configRows)
             appendix.Append("<tr><td>").Append(row[0]).Append("</td><td>").Append(row[1]).Append("</td></tr>");
-        appendix.Append("</table>");
+        appendix.Append("</table></div>");
         appendix.Append(Loc.T("""
         <h3>测试方法与口径</h3><ul class="findings">
         <li><b>测试项来源</b>：覆盖并发/容量矩阵与代表性用例，对应客户报告中的 L2 与 L7 层；勾选「测试多模态识别」时追加 L8 图片/视频识别场景。</li>
@@ -780,7 +756,7 @@ public static partial class Reports
     private static string LoadConfigHtml(LoadOptions options, int maxTokens,
         string profileName, string reasoningLabel)
         => string.Concat(LoadConfigPairs(options, maxTokens, profileName, reasoningLabel)
-            .Select(p => $"<tr><th>{Esc(p.Key)}</th><td>{Esc(p.Value)}</td></tr>"));
+            .Select(p => $"<tr><td>{Esc(p.Key)}</td><td>{Esc(p.Value)}</td></tr>"));
 
     private sealed record LoadInsight(
         string Model, LevelResult First, LevelResult Peak, LevelResult? Saturation,
@@ -991,14 +967,12 @@ public static partial class Reports
         conclusionInner.Append("<p class=\"note-line\">" + Loc.T(
             "按模型分别判断，不跨模型、不跨档位合并：建议可用档 = 成功率 ≥99% 且有效吞吐率 ≥95% 的最高档；峰值有效吞吐档 = 有效 QPS 最高的档位；首个饱和/超 SLO 档 = 首次有效吞吐率 &lt;95% 或 TTFT P50 超过 SLO 的档位。",
             "Evaluated per model, never combined across models or levels: recommended usable level = highest level with success rate ≥99% and goodput rate ≥95%; peak goodput level = highest good QPS; first saturation/over-SLO level = first level with goodput rate &lt;95% or TTFT P50 over SLO.") + "</p>");
-        conclusionInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-            .Append(Table(new[]
-            {
-                Loc.T("模型", "Model"), Loc.T("建议可用档", "Recommended usable level"),
-                Loc.T("峰值有效吞吐档", "Peak goodput level"), Loc.T("首个饱和/超 SLO 档", "First saturation / over-SLO level"),
-                Loc.T("最高压测档", "Highest tested level"),
-            }, conclusionRows, extraClass: "load-table", sortButtons: false))
-            .Append("</div>");
+        conclusionInner.Append(Table(new[]
+        {
+            Loc.T("模型", "Model"), Loc.T("建议可用档", "Recommended usable level"),
+            Loc.T("峰值有效吞吐档", "Peak goodput level"), Loc.T("首个饱和/超 SLO 档", "First saturation / over-SLO level"),
+            Loc.T("最高压测档", "Highest tested level"),
+        }, conclusionRows, extraClass: "load-table", sortButtons: false));
         if (insights.Count > 0)
         {
             conclusionInner.Append("<ul class=\"notes\">");
@@ -1013,7 +987,7 @@ public static partial class Reports
         {
             $"<td title=\"{Esc(r.Model)}\"><span class=\"model-cell\">{Esc(ShortModel(r.Model))}</span></td>",
             $"<td>{Esc(ModeText(r.Mode))}</td>",
-            $"<td class=\"num\">{Esc(LevelLabel(r))}</td>",
+            $"<td>{Esc(LevelLabel(r))}</td>",
             $"<td class=\"num\">{r.Planned}/{r.Success}</td>",
             $"<td class=\"num\">{r.SuccessRate:F1}%</td>",
             $"<td class=\"num\">{LoadSuccessQps(r):F2}</td>",
@@ -1028,7 +1002,7 @@ public static partial class Reports
         var detailRows = results.Select(r => new[]
         {
             $"<td title=\"{Esc(r.Model)}\"><span class=\"model-cell\">{Esc(ShortModel(r.Model))}</span></td>",
-            $"<td class=\"num\">{Esc(LevelLabel(r))}</td>",
+            $"<td>{Esc(LevelLabel(r))}</td>",
             $"<td class=\"num\">{Num(r.TtftP50)}</td>",
             $"<td class=\"num\">{Num(r.TtftP90)}</td>",
             $"<td class=\"num\">{Num(ConcurrencyService.DisplayP99(r))}</td>",
@@ -1046,24 +1020,20 @@ public static partial class Reports
         resultsInner.Append("<p class=\"note-line\">" + Loc.T(
             "成功率 = 成功 ÷ 发送；成功 QPS = 成功请求 ÷ 该档墙钟；成功 RPM / TPM 与有效 QPS 均按成功请求或有效样本统计。所有指标都不跨档位、不跨模型相加成“综合容量”。TTFT P95 需 ≥20、P99 需 ≥100 个成功样本，不足显示为 —。",
             "Success rate = success ÷ sent; success QPS = successful requests ÷ wall clock of that level; success RPM / TPM and good QPS use successful requests or valid samples only. Values are never summed across levels or models into an “overall capacity”. TTFT P95 requires ≥20 and P99 requires ≥100 successful samples; otherwise shown as —.") + "</p>");
-        resultsInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-            .Append(Table(new[]
-            {
-                Loc.T("模型", "Model"), Loc.T("模式", "Mode"), Loc.T("档位", "Level"), Loc.T("请求/成功", "Requests/Success"),
-                Loc.T("成功率", "Success rate"), Loc.T("成功 QPS", "Success QPS"), Loc.T("成功 RPM", "Success RPM"),
-                Loc.T("TPM（计费）", "TPM (billed)"), Loc.T("输出 tok/s", "Output tok/s"), Loc.T("TTFT P50", "TTFT P50"),
-                Loc.T("TTFT P95", "TTFT P95"), Loc.T("有效 QPS", "Good QPS"), "429",
-            }, mainRows, extraClass: "load-table", sortButtons: false))
-            .Append("</div>");
+        resultsInner.Append(Table(new[]
+        {
+            Loc.T("模型", "Model"), Loc.T("模式", "Mode"), Loc.T("档位", "Level"), Loc.T("请求/成功", "Requests/Success"),
+            Loc.T("成功率", "Success rate"), Loc.T("成功 QPS", "Success QPS"), Loc.T("成功 RPM", "Success RPM"),
+            Loc.T("TPM（计费）", "TPM (billed)"), Loc.T("输出 tok/s", "Output tok/s"), Loc.T("TTFT P50", "TTFT P50"),
+            Loc.T("TTFT P95", "TTFT P95"), Loc.T("有效 QPS", "Good QPS"), "429",
+        }, mainRows, extraClass: "load-table", sortButtons: false));
         resultsInner.Append("<details class=\"fold\"><summary>" + Loc.T("查看完整指标（补充列）", "View full metrics (additional columns)") + "</summary>");
-        resultsInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-            .Append(Table(new[]
-            {
-                Loc.T("模型", "Model"), Loc.T("档位", "Level"), "TTFT P50", "TTFT P90", "TTFT P99", "TPOT P50",
-                Loc.T("输出 TPM", "Output TPM"), Loc.T("单请求 tok/s P50", "Per-request tok/s P50"), "TPS P95", "TPS P99",
-                Loc.T("平均在途", "Avg in-flight"), Loc.T("时长 P50", "Duration P50"), Loc.T("时长 P90", "Duration P90"), Loc.T("时长 P99", "Duration P99"),
-            }, detailRows, extraClass: "load-table", sortButtons: false))
-            .Append("</div>");
+        resultsInner.Append(Table(new[]
+        {
+            Loc.T("模型", "Model"), Loc.T("档位", "Level"), "TTFT P50", "TTFT P90", "TTFT P99", "TPOT P50",
+            Loc.T("输出 TPM", "Output TPM"), Loc.T("单请求 tok/s P50", "Per-request tok/s P50"), "TPS P95", "TPS P99",
+            Loc.T("平均在途", "Avg in-flight"), Loc.T("时长 P50", "Duration P50"), Loc.T("时长 P90", "Duration P90"), Loc.T("时长 P99", "Duration P99"),
+        }, detailRows, extraClass: "load-table", sortButtons: false));
         resultsInner.Append("<p class=\"note-line\">" + Esc(windowNote) + "</p></details>");
 
         var errors = results.Where(r => r.ErrorSummary.Length > 0).ToList();
@@ -1078,8 +1048,8 @@ public static partial class Reports
 
         var configInner = new StringBuilder();
         configInner.Append("<div class=\"section\" style=\"border:0;box-shadow:none;padding:0;margin:0\">");
-        configInner.Append("<h3>" + Loc.T("测试配置", "Test Configuration") + "</h3><table class=\"kv\">")
-            .Append(LoadConfigHtml(options, maxTokens, profileName, reasoningLabel)).Append("</table>");
+        configInner.Append("<h3>" + Loc.T("测试配置", "Test Configuration") + "</h3><div class=\"table-scroll\"><table class=\"kv\">")
+            .Append(LoadConfigHtml(options, maxTokens, profileName, reasoningLabel)).Append("</table></div>");
         configInner.Append("<h3>" + Loc.T("指标口径", "Metric Definitions") + "</h3><ul class=\"findings\">");
         configInner.Append("<li>" + Loc.T("各档串行执行，全部结束后汇总；每档的 QPS / RPM / TPM 只基于该档自身的成功请求与墙钟，不把不同档位相加。",
             "Levels run serially and are summarized after all finish; each level's QPS / RPM / TPM use only that level's successful requests and wall clock; levels are never summed.") + "</li>");
@@ -1254,7 +1224,7 @@ public static partial class Reports
                 $"<td title=\"{Esc(promptTitle)}\"><span class=\"pill\">{Esc(promptText)}</span> <span class=\"muted\">{Esc(PromptShort(first.Prompt))}</span></td>",
                 $"<td><span class=\"pill\">{Esc(KindLabel(first))}</span></td>",
                 $"<td><code>{Esc(first.Model)}</code></td>",
-                $"<td class=\"num\">{Esc(ParamText(first))}</td>",
+                $"<td>{Esc(ParamText(first))}</td>",
                 $"<td class=\"num\">{g.Count()}/{okItems.Count}</td>",
                 $"<td class=\"num\">{(g.Count() > 0 ? okItems.Count * 100.0 / g.Count() : 0):F1}%</td>",
                 $"<td class=\"num\">{FmtSec(Median(durations))}</td>",
@@ -1265,14 +1235,12 @@ public static partial class Reports
         groupedInner.Append("<p class=\"note-line\">" + Loc.T(
             "按“提示词 × 模态 × 模型 × 参数”聚合，一行一个组合；同一组合的多次记录只在这里计一次，避免逐条记录平铺造成重复模型行。参数：图片为尺寸，视频为尺寸 · 时长。",
             "Grouped by prompt × modality × model × parameters, one row per combination; repeated records of the same combination are counted once here instead of being flattened as repeated model rows. Parameters: size for images; size · duration for videos.") + "</p>");
-        groupedInner.Append("<div class=\"table-scroll\" tabindex=\"0\">")
-            .Append(Table(new[]
-            {
-                Loc.T("提示词", "Prompt"), Loc.T("模态", "Modality"), Loc.T("模型", "Model"), Loc.T("参数", "Parameters"),
-                Loc.T("记录/成功", "Records/Success"), Loc.T("成功率", "Success rate"),
-                Loc.T("成功耗时中位数", "Median elapsed (success)"), Loc.T("成功耗时范围", "Elapsed range (success)"),
-            }, groupRows, extraClass: "load-table", sortButtons: false))
-            .Append("</div>");
+        groupedInner.Append(Table(new[]
+        {
+            Loc.T("提示词", "Prompt"), Loc.T("模态", "Modality"), Loc.T("模型", "Model"), Loc.T("参数", "Parameters"),
+            Loc.T("记录/成功", "Records/Success"), Loc.T("成功率", "Success rate"),
+            Loc.T("成功耗时中位数", "Median elapsed (success)"), Loc.T("成功耗时范围", "Elapsed range (success)"),
+        }, groupRows, extraClass: "load-table", sortButtons: false));
 
         // ---------- Gallery grouped by the same combination ----------
         var gallery = new StringBuilder();
@@ -1332,10 +1300,10 @@ public static partial class Reports
                 "{0} records (success {1} / failed {2}) · {3} models · {4} prompts · {5} embedded media files · {6:F1} MB",
                 results.Count, ok.Count, bad.Count, models.Count, prompts.Count, embeddedCount, embeddedBytes / 1024.0 / 1024.0) },
         };
-        var configInner = new StringBuilder("<table class=\"kv\">");
+        var configInner = new StringBuilder("<div class=\"table-scroll\"><table class=\"kv\">");
         foreach (var row in configRows)
             configInner.Append("<tr><td>").Append(row[0]).Append("</td><td>").Append(row[1]).Append("</td></tr>");
-        configInner.Append("</table>");
+        configInner.Append("</table></div>");
 
         var failureInner = new StringBuilder();
         if (bad.Count > 0)
@@ -1349,7 +1317,7 @@ public static partial class Reports
                 {
                     $"<td><code>{Esc(r.Model)}</code></td>",
                     $"<td>{Esc(KindLabel(r))}</td>",
-                    $"<td class=\"num\">{Esc(ParamText(r))}</td>",
+                    $"<td>{Esc(ParamText(r))}</td>",
                     $"<td class=\"num\">{r.StatusCode?.ToString() ?? "—"}</td>",
                     $"<td class=\"muted\">{Esc(ApiClient.Truncate(r.Error ?? Loc.T("失败", "Failed"), 220))}</td>",
                     $"<td class=\"num\">{r.At:HH:mm:ss}</td>",

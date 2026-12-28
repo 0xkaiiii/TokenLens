@@ -17,7 +17,7 @@ public static class CalculatorReport
     --accent-soft:#eef2ff;--warn:#b45309;--warn-soft:#fffbeb;--ok:#15803d;--ok-soft:#ecfdf5;
     --bad:#b91c1c;--bad-soft:#fef2f2}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+    body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
     .page{max-width:1240px;margin:0 auto;padding:34px 28px 60px}
     .hero{background:
         radial-gradient(900px 320px at 88% -18%,rgba(129,140,248,.42),transparent 62%),
@@ -218,7 +218,7 @@ public static class CalculatorReport
         return $"""
         <!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{E(displayTitle)}</title><style>{Css}</style></head>
+        <title>{E(displayTitle)}</title><style>{ReportStyles.Compose(Css)}</style></head>
         <body><div class="page">{sb}
         </div>{Script}</body></html>
         """;
@@ -332,7 +332,7 @@ public static class CalculatorReport
                 Money(s.RevenuePerRequest),
                 Money(s.GrossProfitPerRequest),
                 Pct(s.GrossMargin),
-            })));
+            }), firstColumnNumeric: true));
         sb.Append("</details></div>");
         return sb.ToString();
     }
@@ -657,13 +657,14 @@ public static class CalculatorReport
            $"</div><div class=\"d\">{E(detail)}</div></div>";
 
     /// <summary>首列文本、其余数值列右对齐的表格；headers 为空时不输出表头。</summary>
-    private static string Table(string[] headers, IEnumerable<string[]> rows)
+    private static string Table(string[] headers, IEnumerable<string[]> rows, bool firstColumnNumeric = false)
     {
-        var sb = new System.Text.StringBuilder("<div class=\"table-scroll\"><table>");
+        var sb = new System.Text.StringBuilder("<div class=\"table-scroll\" tabindex=\"0\"><table>");
         if (headers.Length > 0)
         {
             sb.Append("<thead><tr>");
-            foreach (var h in headers) sb.Append("<th>").Append(E(h)).Append("</th>");
+            for (var c = 0; c < headers.Length; c++)
+                sb.Append(c == 0 && !firstColumnNumeric ? "<th>" : "<th class=\"num\">").Append(E(headers[c])).Append("</th>");
             sb.Append("</tr></thead>");
         }
         sb.Append("<tbody>");
@@ -671,7 +672,7 @@ public static class CalculatorReport
         {
             sb.Append("<tr>");
             for (var c = 0; c < row.Length; c++)
-                sb.Append(c == 0 ? "<td>" : "<td class=\"num\">").Append(E(row[c])).Append("</td>");
+                sb.Append(c == 0 && !firstColumnNumeric ? "<td>" : "<td class=\"num\">").Append(E(row[c])).Append("</td>");
             sb.Append("</tr>");
         }
         sb.Append("</tbody></table></div>");

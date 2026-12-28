@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -2203,6 +2203,7 @@ public partial class MainWindow : Window
     private void BuildBenchGrid()
     {
         BenchGrid.Columns.Clear();
+        var numericColumns = new List<DataGridTextColumn>();
         foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
         {
             (Loc.T("模型", "Model"), "模型", 190, ""),
@@ -2222,19 +2223,16 @@ public partial class MainWindow : Window
                     "Success / truncated (max_tokens or finish_reason=length) / failure reason.")),
         })
         {
-            BenchGrid.Columns.Add(new DataGridTextColumn
-            {
-                Header = HeaderWithTip(header, tip),
-                Binding = new System.Windows.Data.Binding(prop),
-                Width = width,
-                ElementStyle = GridCellTextStyle,
-            });
+            BenchGrid.Columns.Add(CreateGridTextColumn(header, prop, width, tip,
+                BenchNumericProps.Contains(prop), numericColumns));
         }
+        SetupGridSorting(BenchGrid, numericColumns.ToArray());
     }
 
     private void BuildBenchLoadGrid()
     {
         BenchLoadGrid.Columns.Clear();
+        var numericColumns = new List<DataGridTextColumn>();
         foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
         {
             (Loc.T("模型", "Model"), "模型", 170, ""),
@@ -2289,14 +2287,10 @@ public partial class MainWindow : Window
                 Loc.T("该档位的失败类型与次数；成功时为空。", "Failure types and count for this level; empty when successful.")),
         })
         {
-            BenchLoadGrid.Columns.Add(new DataGridTextColumn
-            {
-                Header = HeaderWithTip(header, tip),
-                Binding = new System.Windows.Data.Binding(prop),
-                Width = width,
-                ElementStyle = GridCellTextStyle,
-            });
+            BenchLoadGrid.Columns.Add(CreateGridTextColumn(header, prop, width, tip,
+                BenchLoadNumericProps.Contains(prop), numericColumns));
         }
+        SetupGridSorting(BenchLoadGrid, numericColumns.ToArray());
     }
 
     private static object HeaderWithTip(string text, string tip)
@@ -2353,6 +2347,116 @@ public partial class MainWindow : Window
                 }));
             _gridCellTextStyle = style;
             return style;
+        }
+    }
+
+    // 数值列单元格：右对齐 + 窄列省略号 + 悬停看全文
+    private static Style? _gridCellNumStyle;
+    private static Style GridCellNumStyle
+    {
+        get
+        {
+            if (_gridCellNumStyle != null) return _gridCellNumStyle;
+            var style = new Style(typeof(TextBlock));
+            style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
+            style.Setters.Add(new Setter(ToolTipService.ToolTipProperty,
+                new System.Windows.Data.Binding("Text")
+                {
+                    RelativeSource = new System.Windows.Data.RelativeSource(
+                        System.Windows.Data.RelativeSourceMode.Self)
+                }));
+            _gridCellNumStyle = style;
+            return style;
+        }
+    }
+
+    // ------------------------------------------------------------------ 表格数值列与排序
+    private static readonly HashSet<string> BenchNumericProps = new(StringComparer.Ordinal)
+    {
+        "首Token", "生成速率", "每Token", "Tokens",
+    };
+
+    private static readonly HashSet<string> BenchLoadNumericProps = new(StringComparer.Ordinal)
+    {
+        "并发", "成功率", "QPS", "RPM", "TPM", "输出TPM", "输出速率",
+        "TTFT_P50", "TTFT_P90", "TTFT_P95", "TTFT_P99", "TPOT_P50",
+        "单请求速率", "TPS_P95", "TPS_P99", "平均在途", "时长_P90", "限流",
+    };
+
+    private static readonly HashSet<string> StressNumericProps = new(StringComparer.Ordinal)
+    {
+        "并发", "错误率", "平均", "P95", "TTFT_P50", "TTFT_P99", "解码速率",
+    };
+
+    private static readonly Dictionary<DataGrid, HashSet<DataGridColumn>> GridNumericColumns = new();
+    private static readonly HashSet<DataGrid> GridSortingSubscribed = new();
+    private static bool _gridSortUpdating;
+
+    private DataGridTextColumn CreateGridTextColumn(string header, string prop, double width, string tip,
+        bool numeric, List<DataGridTextColumn> numericColumns)
+    {
+        var column = new DataGridTextColumn
+        {
+            Header = HeaderWithTip(header, tip),
+            Binding = new System.Windows.Data.Binding(prop),
+            Width = width,
+            ElementStyle = numeric ? GridCellNumStyle : GridCellTextStyle,
+        };
+        if (numeric)
+        {
+            var headerStyle = TryFindResource("NumGridColumnHeader") as Style
+                ?? Application.Current?.TryFindResource("NumGridColumnHeader") as Style;
+            if (headerStyle is not null) column.HeaderStyle = headerStyle;
+            numericColumns.Add(column);
+        }
+        return column;
+    }
+
+    /// <summary>语言切换重建列后刷新数值列集合；每个 grid 只订阅一次 Sorting。</summary>
+    private void SetupGridSorting(DataGrid grid, params DataGridTextColumn[] numericColumns)
+    {
+        GridNumericColumns[grid] = numericColumns.ToHashSet<DataGridColumn>();
+        if (!GridSortingSubscribed.Add(grid)) return;
+        grid.Sorting += Grid_NumericSorting;
+    }
+
+    private static void Grid_NumericSorting(object sender, DataGridSortingEventArgs e)
+    {
+        if (sender is not DataGrid grid || e.Column is null) return;
+        if (_gridSortUpdating)
+        {
+            e.Handled = true;
+            return;
+        }
+        // 非数值列沿用 WPF 默认排序（字典序 + 表头箭头）
+        if (!GridNumericColumns.TryGetValue(grid, out var numericColumns) || !numericColumns.Contains(e.Column))
+            return;
+
+        e.Handled = true;
+        var ascending = e.Column.SortDirection != ListSortDirection.Ascending;
+        var prop = (e.Column as DataGridBoundColumn)?.Binding is System.Windows.Data.Binding binding
+            ? binding.Path?.Path
+            : null;
+        if (string.IsNullOrEmpty(prop) || grid.ItemsSource is null) return;
+
+        try
+        {
+            _gridSortUpdating = true;
+            var rows = grid.ItemsSource.Cast<object>().ToList();
+            var sorted = GridSortHelper.Sort(rows, row => row?.GetType().GetProperty(prop)?.GetValue(row)?.ToString(), ascending);
+            grid.ItemsSource = sorted;
+
+            foreach (var column in grid.Columns)
+            {
+                column.SortDirection = ReferenceEquals(column, e.Column)
+                    ? (ascending ? ListSortDirection.Ascending : ListSortDirection.Descending)
+                    : null;
+            }
+        }
+        finally
+        {
+            _gridSortUpdating = false;
         }
     }
 
@@ -2902,8 +3006,26 @@ public partial class MainWindow : Window
             var entry = HistoryService.Save(module, title, model, baseUrl, protocol, status, summary, html, rawJson);
             if (entry is not null)
                 StatusBar.Text = Loc.F("历史已保存：{0} · {1:HH:mm:ss}", "History saved: {0} · {1:HH:mm:ss}", module, entry.CreatedAt);
+            RefreshAllEmptyRecent();
         }
         catch { /* 历史保存不能影响测试 */ }
+    }
+
+    /// <summary>测试保存历史后同步刷新各空状态的「最近运行」入口（线程安全）。</summary>
+    private void RefreshAllEmptyRecent()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(RefreshAllEmptyRecent); return; }
+        foreach (var panel in new[] { BenchRecentPanel, StressRecentPanel, AuthRecentPanel, QuotaRecentPanel, AssessmentRecentPanel })
+            panel?.Reload();
+    }
+
+    /// <summary>从空状态「全部历史」跳到历史任务页（沿用现有切页与列表加载）。</summary>
+    public void ShowHistoryTab()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(ShowHistoryTab); return; }
+        MainTabs.SelectedIndex = 8;
+        SelectNavForTab(8);
+        LoadHistory();
     }
 
     private string? BuildBenchReportHtml()
@@ -3023,6 +3145,7 @@ public partial class MainWindow : Window
     private void BuildStressGrid()
     {
         StressGrid.Columns.Clear();
+        var numericColumns = new List<DataGridTextColumn>();
         foreach (var (header, prop, width, tip) in new (string, string, double, string)[]
         {
             (Loc.T("轮次", "Round"), "轮次", 55,
@@ -3042,14 +3165,10 @@ public partial class MainWindow : Window
             ("tok/s", "解码速率", 100, MetricGlossary.OutputTps),
         })
         {
-            StressGrid.Columns.Add(new DataGridTextColumn
-            {
-                Header = HeaderWithTip(header, tip),
-                Binding = new System.Windows.Data.Binding(prop),
-                Width = width,
-                ElementStyle = GridCellTextStyle,
-            });
+            StressGrid.Columns.Add(CreateGridTextColumn(header, prop, width, tip,
+                StressNumericProps.Contains(prop), numericColumns));
         }
+        SetupGridSorting(StressGrid, numericColumns.ToArray());
     }
 
     private async void StartStress_Click(object sender, RoutedEventArgs e)

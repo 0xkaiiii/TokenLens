@@ -188,19 +188,21 @@ public partial class MainWindow
             Loc.T("探测说明与 Retry-After", "Probe notes and Retry-After")),
     };
 
+    private static readonly HashSet<string> QuotaNumericProps = new(StringComparer.Ordinal)
+    {
+        "最后成功", "首个429", "限流次数", "超时", "建议安全值", "单流TPS",
+    };
+
     private void BuildQuotaGrid()
     {
         QuotaGrid.Columns.Clear();
+        var numericColumns = new List<DataGridTextColumn>();
         foreach (var (header, prop, width, tip) in QuotaColumns())
         {
-            QuotaGrid.Columns.Add(new DataGridTextColumn
-            {
-                Header = HeaderWithTip(header, tip),
-                Binding = new System.Windows.Data.Binding(prop),
-                Width = width,
-                ElementStyle = GridCellTextStyle,
-            });
+            QuotaGrid.Columns.Add(CreateGridTextColumn(header, prop, width, tip,
+                QuotaNumericProps.Contains(prop), numericColumns));
         }
+        SetupGridSorting(QuotaGrid, numericColumns.ToArray());
     }
 
     private static string FormatQuotaSummary(QuotaOutcome outcome)

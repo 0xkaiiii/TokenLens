@@ -10,7 +10,7 @@ namespace MultimodalTool.Core;
 public static class QuotaReport
 {
     private const string Css = """
-    :root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--bg:#f5f6f8;--card:#ffffff;
+    :root{--muted:#6b7280;--line:#e5e7eb;
     --accent:#4f46e5;--accent-soft:#eef2ff;--ok:#047857;--ok-soft:#ecfdf5;
     --warn:#b45309;--warn-soft:#fffbeb;--bad:#b91c1c;--bad-soft:#fef2f2}
     *{box-sizing:border-box}
@@ -281,7 +281,7 @@ public static class QuotaReport
         sb.AppendLine($"<html lang=\"{Loc.T("zh-CN", "en")}\"><head><meta charset=\"utf-8\">");
         sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
         sb.AppendLine($"<title>{Loc.T("配额与限流画像", "Quota & Rate Limit Profile")} · Token Lens</title>");
-        sb.Append("<style>").Append(Css).AppendLine("</style></head><body>");
+        sb.Append("<style>").Append(ReportStyles.Compose(Css)).AppendLine("</style></head><body>");
         sb.AppendLine("<div class=\"page\">");
 
         AppendHero(sb, outcome, baseUrl, model, protocol, generatedAt);
@@ -514,12 +514,13 @@ public static class QuotaReport
         sb.AppendLine("</div></details>");
     }
 
-    private static string H(string name, string en)
+    private static string H(string name, string en, bool num = false)
     {
         var plain = MetricGlossary.PlainFor(name);
         var display = Loc.T(name, en);
-        if (plain.Length == 0) return E(display);
-        return $"<th>{E(display)}<span class=\"m-i\" title=\"{E(plain)}\" data-tip=\"{E(plain)}\">i</span></th>";
+        var cls = num ? " class=\"num\"" : "";
+        if (plain.Length == 0) return $"<th{cls}>{E(display)}</th>";
+        return $"<th{cls}>{E(display)}<span class=\"m-i\" title=\"{E(plain)}\" data-tip=\"{E(plain)}\">i</span></th>";
     }
 
     private static void AppendSummary(StringBuilder sb, QuotaOutcome outcome)
@@ -528,8 +529,8 @@ public static class QuotaReport
         sb.AppendLine("<p class=\"note-line\">" + Loc.T("未触发的维度只展示观测下限，不计算“最后成功档 × 0.7”的伪安全值；安全值仅对实际触发 429 或超时的维度给出。",
             "Untriggered dimensions show observed lower bounds only, without a “last success × 0.7” pseudo-safe value; recommended safe values are given only for dimensions that actually triggered 429 or timeout.") + "</p>");
         sb.AppendLine("<div class=\"table-scroll\"><table>");
-        sb.AppendLine($"<thead><tr>{H("维度", "Dimension")}{H("最后成功档", "Last Success Level")}{H("首个 429 档", "First 429 Level")}{H("429 次数", "429 Count")}" +
-                      $"{H("限流行为", "Throttle Behavior")}{H("触发判断 / 原因", "Trigger / Cause")}{H("单流 tok/s", "Stream tok/s")}{H("Retry-After", "Retry-After")}</tr></thead><tbody>");
+        sb.AppendLine($"<thead><tr>{H("维度", "Dimension")}{H("最后成功档", "Last Success Level", true)}{H("首个 429 档", "First 429 Level", true)}{H("429 次数", "429 Count", true)}" +
+                      $"{H("限流行为", "Throttle Behavior")}{H("触发判断 / 原因", "Trigger / Cause")}{H("单流 tok/s", "Stream tok/s", true)}{H("Retry-After", "Retry-After", true)}</tr></thead><tbody>");
         if (outcome.Results.Count == 0)
             sb.AppendLine($"<tr><td colspan=\"8\" style=\"color:#9ca3af\">{Loc.T("无结果", "No results")}</td></tr>");
         foreach (var r in outcome.Results)
@@ -557,14 +558,14 @@ public static class QuotaReport
             if (r.Stages.Count == 0) continue;
             sb.Append("<h3>").Append(E(r.Name)).AppendLine("</h3>");
             sb.AppendLine("<div class=\"table-scroll\"><table>");
-            sb.AppendLine($"<thead><tr>{H("档位", "Level")}{H("发出", "Issued")}{H("成功", "Success")}{H("429", "429")}{H("超时", "Timeout")}" +
-                          $"{H("平均延迟(ms)", "Avg Latency (ms)")}{H("RPM", "RPM")}{H("TPM", "TPM")}{H("单流 tok/s", "Stream tok/s")}{H("状态", "Status")}</tr></thead><tbody>");
+            sb.AppendLine($"<thead><tr>{H("档位", "Level")}{H("发出", "Issued", true)}{H("成功", "Success", true)}{H("429", "429", true)}{H("超时", "Timeout", true)}" +
+                          $"{H("平均延迟(ms)", "Avg Latency (ms)", true)}{H("RPM", "RPM", true)}{H("TPM", "TPM", true)}{H("单流 tok/s", "Stream tok/s", true)}{H("状态", "Status")}</tr></thead><tbody>");
             foreach (var st in r.Stages)
             {
                 var tag = st.Tripped
                     ? $"<span class=\"tag err\">{Loc.T("触发限流", "Throttled")}</span>"
                     : $"<span class=\"tag ok\">{Loc.T("正常", "OK")}</span>";
-                sb.Append("<tr><td class=\"num\">").Append(E(st.Label)).Append("</td>");
+                sb.Append("<tr><td>").Append(E(st.Label)).Append("</td>");
                 sb.Append("<td class=\"num\">").Append(st.Issued).Append("</td>");
                 sb.Append("<td class=\"num\">").Append(st.Success).Append("</td>");
                 sb.Append("<td class=\"num\">").Append(st.Throttled).Append("</td>");
@@ -612,7 +613,7 @@ public static class QuotaReport
         }
         else
         {
-            sb.AppendLine($"<div class=\"table-scroll\"><table><thead><tr><th>{Loc.T("结果", "Outcome")}</th><th>{Loc.T("记录次数", "Count")}</th><th>{Loc.T("涉及维度", "Dimensions")}</th><th>{Loc.T("可能原因", "Possible Cause")}</th></tr></thead><tbody>");
+            sb.AppendLine($"<div class=\"table-scroll\"><table><thead><tr><th>{Loc.T("结果", "Outcome")}</th><th class=\"num\">{Loc.T("记录次数", "Count")}</th><th>{Loc.T("涉及维度", "Dimensions")}</th><th>{Loc.T("可能原因", "Possible Cause")}</th></tr></thead><tbody>");
             var groups = errors
                 .GroupBy(t => string.IsNullOrWhiteSpace(t.Outcome) ? $"HTTP {t.StatusCode}" : t.Outcome)
                 .OrderByDescending(g => g.Count());
@@ -788,8 +789,8 @@ public static class QuotaReport
     private static void AppendTimeline(StringBuilder sb, QuotaOutcome outcome)
     {
         sb.AppendLine($"<details class=\"fold\"><summary>{Loc.T("附录三：探测时间线", "Appendix 3: Probe Timeline")}</summary><div class=\"table-scroll\"><table>");
-        sb.AppendLine($"<thead><tr><th>{Loc.T("时间(s)", "Time (s)")}</th><th>{Loc.T("维度", "Dimension")}</th><th>{Loc.T("档位", "Level")}</th><th>{Loc.T("结果", "Outcome")}</th>" +
-                      $"<th>{Loc.T("状态码", "Status")}</th><th>{Loc.T("延迟(ms)", "Latency (ms)")}</th></tr></thead><tbody>");
+        sb.AppendLine($"<thead><tr><th class=\"num\">{Loc.T("时间(s)", "Time (s)")}</th><th>{Loc.T("维度", "Dimension")}</th><th>{Loc.T("档位", "Level")}</th><th>{Loc.T("结果", "Outcome")}</th>" +
+                      $"<th class=\"num\">{Loc.T("状态码", "Status")}</th><th class=\"num\">{Loc.T("延迟(ms)", "Latency (ms)")}</th></tr></thead><tbody>");
         if (outcome.Timeline.Count == 0)
         {
             sb.AppendLine($"<tr><td colspan=\"6\" style=\"color:#9ca3af\">{Loc.T("无记录", "No records")}</td></tr>");
@@ -805,9 +806,9 @@ public static class QuotaReport
                         : "<span class=\"tag muted\">" + (t.StatusCode > 0 ? t.StatusCode.ToString() : "—") + "</span>";
                 sb.Append("<tr><td class=\"num\">").Append(t.AtSeconds.ToString("F1")).Append("</td>");
                 sb.Append("<td>").Append(E(QuotaService.DimensionName(t.Dimension))).Append("</td>");
-                sb.Append("<td class=\"num\">").Append(E(t.Stage)).Append("</td>");
+                sb.Append("<td>").Append(E(t.Stage)).Append("</td>");
                 sb.Append("<td>").Append(E(t.Outcome)).Append("</td>");
-                sb.Append("<td>").Append(tag).Append("</td>");
+                sb.Append("<td class=\"num\">").Append(tag).Append("</td>");
                 sb.Append("<td class=\"num\">").Append(t.LatencyMs.ToString("N0")).AppendLine("</td></tr>");
             }
         }

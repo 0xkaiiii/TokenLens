@@ -258,23 +258,49 @@ public static class ServiceAssessmentReport
            (value == "—" || string.IsNullOrEmpty(unit) ? "" : $"<small>{Esc(unit)}</small>") +
            $"</div><div class=\"d\">{Esc(detail)}</div></div>";
 
+    private static bool IsNumericCell(string cell)
+    {
+        var s = cell.TrimStart();
+        if (!s.StartsWith("<td", StringComparison.OrdinalIgnoreCase)) return false;
+        var end = s.IndexOf('>');
+        var openTag = end >= 0 ? s[..end] : s;
+        return openTag.Contains("class=\"num\"", StringComparison.Ordinal) ||
+               openTag.Contains("class=\"num ", StringComparison.Ordinal);
+    }
+
     private static string Table(string[] headers, IEnumerable<string[]> rows, string tableClass = "")
     {
+        var rowList = rows.ToList();
+        var numeric = new HashSet<int>();
+        var columnCount = Math.Max(headers.Length, rowList.Count == 0 ? 0 : rowList.Max(r => r.Length));
+        for (var c = 0; c < columnCount; c++)
+        {
+            if (c < headers.Length && headers[c].StartsWith("~", StringComparison.Ordinal))
+                numeric.Add(c);
+            else if (rowList.Count > 0 && rowList.All(r => c < r.Length && IsNumericCell(r[c])))
+                numeric.Add(c);
+        }
+
         var cls = tableClass.Length > 0 ? $" class=\"{tableClass}\"" : "";
         var sb = new StringBuilder();
-        sb.Append("<div class=\"table-scroll\"><table").Append(cls).Append("><thead><tr>");
-        foreach (var h in headers)
-            sb.Append(h.StartsWith("~", StringComparison.Ordinal)
-                ? $"<th class=\"num\">{Esc(h[1..])}</th>"
-                : $"<th>{Esc(h)}</th>");
+        sb.Append("<div class=\"table-scroll\" tabindex=\"0\"><table").Append(cls).Append("><thead><tr>");
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var h = headers[i];
+            var text = h.StartsWith("~", StringComparison.Ordinal) ? h[1..] : h;
+            sb.Append(numeric.Contains(i) ? $"<th class=\"num\">{Esc(text)}</th>" : $"<th>{Esc(text)}</th>");
+        }
         sb.Append("</tr></thead><tbody>");
-        foreach (var row in rows)
+        foreach (var row in rowList)
         {
             sb.Append("<tr>");
-            foreach (var cell in row)
+            for (var c = 0; c < row.Length; c++)
+            {
+                var cell = row[c];
                 sb.Append(cell.TrimStart().StartsWith("<td", StringComparison.OrdinalIgnoreCase)
                     ? cell
-                    : $"<td>{cell}</td>");
+                    : numeric.Contains(c) ? $"<td class=\"num\">{cell}</td>" : $"<td>{cell}</td>");
+            }
             sb.Append("</tr>");
         }
         sb.Append("</tbody></table></div>");
@@ -430,7 +456,7 @@ public static class ServiceAssessmentReport
         return $"""
         <!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>{Esc(title)}</title><style>{Css}</style></head>
+        <title>{Esc(title)}</title><style>{ReportStyles.Compose(Css)}</style></head>
         <body><div class="page">{body}
         <div class="footer">{footer}</div>
         </div>{RefineScript}</body></html>
@@ -497,8 +523,8 @@ public static class ServiceAssessmentReport
             $"<td class=\"num\">{Loc.F("{0} 路", "{0} streams", Num0(b.SafeConcurrency))}</td>",
             $"<td class=\"num\">{Loc.F("{0} 次/分", "{0} req/min", Num0(b.SafeRpm))}</td>",
             $"<td class=\"num\">{Loc.F("{0} tok/分", "{0} tok/min", Num0(b.SafeTpm))}</td>",
-            $"<td>{Esc(b.FirstFailure is null ? Loc.T("未触发", "Not triggered") : Loc.F("{0} 路", "{0} streams", b.FirstFailure.Concurrency))}</td>",
-            $"<td>{Esc(b.SustainedFailure is null ? Loc.T("未触发", "Not triggered") : Loc.F("{0} 路", "{0} streams", b.SustainedFailure.Concurrency))}</td>",
+            $"<td class=\"num\">{Esc(b.FirstFailure is null ? Loc.T("未触发", "Not triggered") : Loc.F("{0} 路", "{0} streams", b.FirstFailure.Concurrency))}</td>",
+            $"<td class=\"num\">{Esc(b.SustainedFailure is null ? Loc.T("未触发", "Not triggered") : Loc.F("{0} 路", "{0} streams", b.SustainedFailure.Concurrency))}</td>",
             $"<td>{Esc(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)}</td>",
         });
         sb.Append(Table(
@@ -509,8 +535,8 @@ public static class ServiceAssessmentReport
                 "~" + Loc.T("安全并发", "Safe Concurrency"),
                 "~" + Loc.T("安全 RPM", "Safe RPM"),
                 "~" + Loc.T("安全 TPM", "Safe TPM"),
-                Loc.T("首个失败", "First Failure"),
-                Loc.T("持续失败", "Sustained Failure"),
+                "~" + Loc.T("首个失败", "First Failure"),
+                "~" + Loc.T("持续失败", "Sustained Failure"),
                 Loc.T("停止原因", "Stop Reason"),
             },
             rows, "scene-table"));
@@ -546,7 +572,7 @@ public static class ServiceAssessmentReport
                     "~" + Loc.T("场景输入", "Scenario Input"),
                     Loc.T("对应输入档", "Matched Input Bucket"),
                     Loc.T("是否采用", "Applied?"),
-                    Loc.T("可服务注册人数", "Serviceable Registered Users"),
+                    "~" + Loc.T("可服务注册人数", "Serviceable Registered Users"),
                     Loc.T("瓶颈", "Bottleneck"),
                 },
                 mappingRows, "scene-table"));
@@ -605,7 +631,7 @@ public static class ServiceAssessmentReport
                 ? $"<b>{Esc(s.BucketName)}</b><br><span class=\"tag-muted\">" + Loc.T("已采用", "Applied") + "</span>"
                 : "<span class=\"tag-muted\">" + Loc.T("未验证", "Not verified") + "</span>")}</td>",
             $"<td>{Esc(AssumptionText(s))}</td>",
-            $"<td class=\"num\">{Esc(SloText(s))}</td>",
+            $"<td>{Esc(SloText(s))}</td>",
             $"<td class=\"num\">{(s.BucketMatched ? $"<strong>{Cust(s.MaxRegisteredUsers)}</strong> / {Cust(s.MaxActiveUsers)}" : "—")}<br><span class=\"tag-muted\">{Loc.T("注册 / 活跃", "Registered / Active")}</span></td>",
             $"<td>{Esc(s.Bottleneck)}{(string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.BottleneckSource)}</span>")}{(s.PrefillMatched ? "" : "<br><span class=\"tag-muted\">" + Loc.T("prefill 未匹配", "prefill not matched") + "</span>")}</td>",
             $"<td>{Esc(GapText(s))}</td>",
@@ -615,7 +641,7 @@ public static class ServiceAssessmentReport
             Loc.T("场景", "Scenario"),
             Loc.T("匹配档", "Matched Tier"),
             Loc.T("业务假设", "Business Assumptions"),
-            "~" + Loc.T("首 Token SLO（P95）/ 合格档", "TTFT SLO (P95) / Qualified Tier"),
+            Loc.T("首 Token SLO（P95）/ 合格档", "TTFT SLO (P95) / Qualified Tier"),
             "~" + Loc.T("可服务人数（注册 / 活跃）", "Serviceable Users (Reg / Active)"),
             Loc.T("瓶颈", "Bottleneck"),
             Loc.T("目标缺口", "Target Gap"),
@@ -815,8 +841,8 @@ public static class ServiceAssessmentReport
         }
         sb.Append(Table(new[]
         {
-            Loc.T("场景", "Scenario"), Loc.T("首 Token P95 容忍上限", "TTFT P95 Tolerance"),
-            Loc.T("目标单流速度", "Target Single-Stream Speed"), Loc.T("设定依据", "Basis"),
+            Loc.T("场景", "Scenario"), "~" + Loc.T("首 Token P95 容忍上限", "TTFT P95 Tolerance"),
+            "~" + Loc.T("目标单流速度", "Target Single-Stream Speed"), Loc.T("设定依据", "Basis"),
         }, standardRows));
         sb.Append("<p class=\"note-line\">").Append(Esc(SloStandardSource)).Append("</p>");
         sb.Append("<ul class=\"findings\">" +
@@ -1367,7 +1393,7 @@ public static class ServiceAssessmentReport
                 {
                     $"<td><b>{Esc(b.Name)}</b></td>",
                     $"<td class=\"num\">{Num0(b.InputTokens)}</td>",
-                    $"<td class=\"num\">{levelsText}</td>",
+                    $"<td>{levelsText}</td>",
                     $"<td class=\"num\">{Loc.F("{0} 路", "{0} streams", Num0(b.LastHealthy?.Concurrency))}</td>",
                     $"<td>{Esc(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)}</td>",
                     $"<td class=\"num\">{Loc.F("{0} 路", "{0} streams", Num0(b.SafeConcurrency))}</td>",
@@ -1377,7 +1403,7 @@ public static class ServiceAssessmentReport
             {
                 Loc.T("输入档", "Input Tier"),
                 "~" + Loc.T("测试输入", "Test Input"),
-                "~" + Loc.T("已测档位", "Tested Tiers"),
+                Loc.T("已测档位", "Tested Tiers"),
                 "~" + Loc.T("最后健康档", "Last Healthy Tier"),
                 Loc.T("停止原因", "Stop Reason"),
                 "~" + Loc.T("参考安全并发", "Reference Safe Concurrency"),
