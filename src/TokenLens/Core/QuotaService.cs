@@ -200,7 +200,7 @@ public static class QuotaService
             session.TotalRequests++;
             if (pre.Error is not null)
             {
-                var kind = ApiClient.ClassifyError(pre.Error);
+                var kind = ApiClient.ClassifyError(pre.Error, pre.StatusCode);
                 if (kind is "鉴权失败" or "模型不存在")
                 {
                     return new QuotaOutcome
@@ -712,7 +712,7 @@ public static class QuotaService
                 sb.Append(Loc.T("服务端未返回 usage，token 指标按请求规模估算。", "The server did not return usage; token metrics are estimated from request size."));
             var enErrors = stages.SelectMany(s => s.Results)
                 .Where(r => r.Error is not null)
-                .Select(r => ApiClient.ErrorKindDisplay(ApiClient.ClassifyError(r.Error)))
+                .Select(r => ApiClient.ErrorKindDisplay(ApiClient.ClassifyError(r.Error, r.StatusCode)))
                 .Distinct()
                 .ToList();
             if (enErrors.Count > 0)
@@ -733,7 +733,7 @@ public static class QuotaService
 
             var errors = stages.SelectMany(s => s.Results)
                 .Where(r => r.Error is not null)
-                .Select(r => ApiClient.ErrorKindDisplay(ApiClient.ClassifyError(r.Error)))
+                .Select(r => ApiClient.ErrorKindDisplay(ApiClient.ClassifyError(r.Error, r.StatusCode)))
                 .Distinct()
                 .ToList();
             if (errors.Count > 0)

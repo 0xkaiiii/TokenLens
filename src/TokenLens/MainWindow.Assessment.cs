@@ -32,6 +32,13 @@ public partial class MainWindow
     private TimeSpan _assessmentFinishedElapsed;
     private bool _assessmentSummaryDetailsExpanded;
 
+    /// <summary>常规输入档之间的冷却秒数。</summary>
+    private const int AssessmentTierCooldownSeconds = 3;
+    /// <summary>上一输入档出现 429 后，进入下一档前的冷却秒数（避开限流余波）。</summary>
+    private const int AssessmentTierThrottleCooldownSeconds = 30;
+    /// <summary>小样本偶发 429 确认复测前的等待毫秒数。</summary>
+    private const int AssessmentSporadicRetryDelayMs = 3000;
+
     /// <summary>评估结果表格的一行（场景维度的容量折算）。</summary>
     public sealed class AssessmentScenarioRow
     {
@@ -254,11 +261,14 @@ public partial class MainWindow
                     RampFactor = rampFactor,
                     StartConcurrency = 1,
                     TimeoutSeconds = bucketProfile.TimeoutSeconds,
+                    ConfirmSporadicThrottle = true,
+                    ConfirmRetryDelayMs = AssessmentSporadicRetryDelayMs,
                 };
                 var bucketIndex = bi;
                 var bucketProgress = new Progress<(string Model, int Done, int Total, int ModelIndex, int ModelCount)>(p =>
                 {
                     var fraction = bucketIndex + (p.Total > 0 ? (double)p.Done / p.Total : 0);
+                    fraction = Math.Min(fraction, selectedBuckets.Count);
                     AssessmentProgressBar.Value = 20 + 60 * fraction / Math.Max(1, selectedBuckets.Count);
                 });
                 var outcome = await ConcurrencyService.RunAsync(gateway, key, new[] { model }, proto,
@@ -266,6 +276,26 @@ public partial class MainWindow
                     bucketProgress, _assessmentCts.Token);
                 allLevels.AddRange(outcome.Levels);
                 bucketResults.Add(BuildBucketResult(spec.Key, spec.Name, bucketProfile, outcome.Levels, outcome.StopReason));
+
+                // 档位之间冷却：上一档出现过 429 时多等一会，避免限流余波污染下一档的低并发前几档。
+                if (bi < selectedBuckets.Count - 1)
+                {
+                    var throttledSeen = outcome.Levels.Any(l => l.Throttled > 0);
+                    var cooldownSeconds = throttledSeen
+                        ? AssessmentTierThrottleCooldownSeconds
+                        : AssessmentTierCooldownSeconds;
+                    for (var left = cooldownSeconds; left > 0; left--)
+                    {
+                        var remaining = left;
+                        SetAssessmentStatus(() => throttledSeen
+                            ? Loc.F("上一档出现限流，档位间冷却 {0} 秒后继续下一档…",
+                                "Throttling seen in the previous tier; cooling down {0}s before the next tier…", remaining)
+                            : Loc.F("档位间冷却 {0} 秒后进入下一档…",
+                                "Inter-tier cooldown: next tier in {0}s…", remaining));
+                        await Task.Delay(1000, _assessmentCts.Token);
+                    }
+                    UpdateAssessmentTiming();
+                }
             }
 
             QuotaOutcome? quotaOutcome = null;
@@ -320,6 +350,10 @@ public partial class MainWindow
                     Loc.F("；每个输入档停止策略 {0}，爬坡倍率 {1:0.##}",
                         "; stop policy per input tier: {0}; ramp factor {1:0.##}",
                         AssessmentStopPolicyBox.Text, rampFactor) +
+                    Loc.F("；档位间冷却：常规 {0} 秒，上一档出现限流后 {1} 秒；小样本偶发 429 冷却 {2:0.#} 秒后复测一次",
+                        "; inter-tier cooldown: {0}s normally, {1}s after a throttled tier; small-sample sporadic 429s are re-tested once after {2:0.#}s",
+                        AssessmentTierCooldownSeconds, AssessmentTierThrottleCooldownSeconds,
+                        AssessmentSporadicRetryDelayMs / 1000.0) +
                     Loc.F("；缓存口径 {0}", "; cache mode: {0}", cacheLabel) +
                     (includeQuota
                         ? Loc.F("；配额并发探测上限 {0} 路（仅参考）",
@@ -565,7 +599,10 @@ public partial class MainWindow
         => (assessment.Scenarios ?? Array.Empty<ScenarioCapacity>())
             .Select(s => new AssessmentScenarioRow
             {
-                场景 = s.Scenario?.Name ?? "",
+                场景 = (s.Scenario?.Name ?? "") +
+                       (s.BucketMatched && s.LowConfidence
+                           ? Loc.T("（低置信）", " (low confidence)")
+                           : ""),
                 活跃人均 = FormatNumber(s.Scenario?.ActiveUserRpm),
                 活跃比例 = $"{FormatNumber(s.Scenario?.ActiveRatio)} / {FormatNumber(s.Scenario?.PeakFactor)}",
                 输入输出 = $"{FormatTokenCount(s.Scenario?.InputTokens)} in / {FormatTokenCount(s.Scenario?.OutputTokens)} out",
@@ -776,6 +813,19 @@ public partial class MainWindow
         var sustained = ordered.FirstOrDefault(l =>
             l.Planned > 0 &&
             (100.0 * Math.Max(0, l.Planned - l.Success) / l.Planned >= 1.0 || l.SuccessRate < 99));
+        var lastLevel = ordered.LastOrDefault();
+        // 小样本偶发 429 导致整档提前终止：样本太少、且只是少数请求被拒，不足以证明该输入档的真实容量上限。
+        var lowConfidence = lastLevel is not null
+                            && ReferenceEquals(lastLevel, firstFailure)
+                            && lastLevel.Throttled > 0
+                            && lastLevel.Success > 0
+                            && lastLevel.Throttled < lastLevel.Success
+                            && lastLevel.Planned is > 0 and <= 32;
+        var confidenceNote = lowConfidence
+            ? Loc.F("并发 {0} 路仅 {1}/{2} 个请求被限流即整档停止（样本少），结果低置信，建议复测",
+                "Stopped tier at {0} streams on only {1}/{2} throttled requests (small sample); low confidence, re-test recommended",
+                lastLevel!.Concurrency, lastLevel.Throttled, lastLevel.Planned)
+            : "";
         var conc = lastHealthy is null ? 0 : Math.Max(0, lastHealthy.Concurrency);
         var safeConc = conc * 0.7;
         var avgIn = lastHealthy is { Success: > 0 } ? lastHealthy.InputTokens / (double)lastHealthy.Success : 0;
@@ -790,7 +840,11 @@ public partial class MainWindow
             safeConc,
             (lastHealthy?.SuccessRpm ?? 0) * 0.7,
             lastHealthy?.Tpm is double tpm ? tpm * 0.7 : null,
-            prefill, decode);
+            prefill, decode)
+        {
+            LowConfidence = lowConfidence,
+            ConfidenceNote = confidenceNote,
+        };
     }
 
     private static string FormatNumber(double? value)

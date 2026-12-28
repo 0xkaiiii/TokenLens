@@ -1,5 +1,9 @@
 using System.Collections;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using MultimodalTool.Core;
 
 namespace TokenLens.Tests;
@@ -31,6 +35,12 @@ internal static class Program
         Run("表格数值解析：千分位、百分号、单位、横杠与空值", ParseNumberCases);
         Run("表格数值排序：升降序、无数据恒在最后、等值稳定", SortNumberCases);
         Run("表格数值排序：数值序与字符串字典序的差异", SortNumberVsStringOrder);
+        Run("低置信输入档：不参与最紧场景判定并给出复测提示", LowConfidenceBucketExcludedFromTightest);
+        Run("错误分类：区分 429 限流与 402 额度不足", ErrorClassificationDistinguishesThrottleAndQuota);
+        Run("限流细节与偶发复测说明透传至档位快照", ThrottleDetailAndRetryNoteFlowToSnapshot);
+        Run("偶发 429 确认复测：复测通过后继续爬坡", SporadicThrottleConfirmedRetryRecovers);
+        Run("偶发 429 无复测：停止并记录状态码/Retry-After/响应头细节", ThrottleDetailRecordedWithoutRetry);
+        Run("评估报告：低置信与限流细节在 HTML/Markdown 正常渲染", ReportRendersLowConfidenceAndThrottleDetail);
 
         Console.WriteLine();
         Console.WriteLine($"PASS {_pass}  FAIL {Failed.Count}");
@@ -241,6 +251,235 @@ internal static class Program
         Check(string.Join(",", numericAsc) == "20,100", $"数值升序应为 20,100，实际 {string.Join(",", numericAsc)}");
         Check(string.Join(",", stringAsc) == "100,20", "字符串字典序应把 100 排在 20 前面（对照）");
         Check(!numericAsc.SequenceEqual(stringAsc), "数值排序结果应与字符串字典序不同");
+    }
+
+    private static void LowConfidenceBucketExcludedFromTightest()
+    {
+        var low = Bucket("8K", 8192, Level(6, planned: 10, success: 10, inputPerRequest: 8192, ttftP95: 500))
+            with { LowConfidence = true, ConfidenceNote = "小样本偶发 429" };
+        var trusted = Bucket("32K", 32000, Level(4, planned: 10, success: 10, inputPerRequest: 32000, ttftP95: 500));
+        var scenarios = new[]
+        {
+            Scenario("office", 8192, ttftSlo: 2000),
+            Scenario("coding", 32000, ttftSlo: 5000),
+        };
+        var a = Build(Array.Empty<LevelResult>(), new[] { low, trusted }, scenarios);
+        var caps = a.Scenarios.ToDictionary(c => c.Scenario.Key);
+        Check(caps["office"].LowConfidence, "匹配低置信输入档的场景应标记低置信");
+        Check(!caps["coding"].LowConfidence, "匹配可信输入档的场景不应标记低置信");
+        Check(a.PrimaryScenario == "coding", $"低置信场景不应成为最紧场景，实际 {a.PrimaryScenario}");
+        Check(a.Headline.Contains("低置信"), $"结论摘要应提示低置信场景，实际「{a.Headline}」");
+        Check(a.Warning is not null && a.Warning.Contains("低置信"), "警告应包含低置信场景说明与复测建议");
+        AssertAllFinite(a);
+    }
+
+    private static void ErrorClassificationDistinguishesThrottleAndQuota()
+    {
+        Check(ApiClient.ClassifyError("HTTP 429: too many requests", 429) == "限流（429）", "429 状态码应归为限流（429）");
+        Check(ApiClient.ClassifyError("HTTP 402: insufficient balance", 402) == "额度不足（402）", "402 状态码应归为额度不足（402）");
+        Check(ApiClient.ClassifyError("HTTP 429: rate limit exceeded", null) == "限流（429）", "错误文本含 429 应归为限流（429）");
+        Check(ApiClient.ClassifyError("HTTP 402: quota exceeded", null) == "额度不足（402）", "错误文本含 402/quota 应归为额度不足（402）");
+        Check(ApiClient.ClassifyError("HTTP 401: invalid api key", 401) == "鉴权失败", "401 仍应归为鉴权失败");
+        Check(ApiClient.ClassifyError("HTTP 500: server error", 500) == "服务端错误", "5xx 仍应归为服务端错误");
+    }
+
+    private static void ThrottleDetailAndRetryNoteFlowToSnapshot()
+    {
+        var level = Level(9, planned: 9, success: 9) with
+        {
+            ThrottleDetail = "HTTP 429 · Retry-After 3s · x-ratelimit-remaining-requests=0 · too many requests",
+            RetryNote = "首测并发 9 路偶发 429×3，等待 3 秒后复测通过，结果按复测计",
+        };
+        var a = Build(new[] { level });
+        var snap = a.LevelSnapshots.Single();
+        Check(snap.ThrottleDetail.Contains("Retry-After 3s"), "限流响应头细节应进入档位快照");
+        Check(snap.RetryNote.Contains("复测通过"), "偶发复测说明应进入档位快照");
+        AssertAllFinite(a);
+    }
+
+    private static void ReportRendersLowConfidenceAndThrottleDetail()
+    {
+        var bad = Level(9, planned: 9, success: 6, throttled: 3, failed: 3, inputPerRequest: 8192) with
+        {
+            ErrorSummary = "限流（429）×3",
+            ThrottleDetail = "HTTP 429 · Retry-After 2s · x-ratelimit-remaining-requests=0",
+        };
+        var low = Bucket("8K", 8192, Level(6, planned: 6, success: 6, inputPerRequest: 8192, ttftP95: 500), bad)
+            with { LowConfidence = true, ConfidenceNote = "小样本偶发 429，建议复测" };
+        var trusted = Bucket("32K", 32000, Level(4, planned: 4, success: 4, inputPerRequest: 32000, ttftP95: 500));
+        var a = Build(Array.Empty<LevelResult>(), new[] { low, trusted },
+            new[] { Scenario("office", 8192, ttftSlo: 2000), Scenario("coding", 32000, ttftSlo: 5000) });
+        var html = ServiceAssessmentReport.Html(a);
+        var md = ServiceAssessmentReport.Markdown(a);
+        Check(html.Contains("低置信"), "HTML 报告应包含低置信标记");
+        Check(html.Contains("Retry-After 2s"), "HTML 报告应展示限流响应头细节");
+        Check(html.Contains("x-ratelimit-remaining-requests=0"), "HTML 报告应展示限流响应头");
+        Check(md.Contains("低置信"), "Markdown 报告应包含低置信标记");
+        Check(md.Contains("Retry-After 2s"), "Markdown 报告应展示限流细节");
+    }
+
+    private static void SporadicThrottleConfirmedRetryRecovers()
+    {
+        var previousRoute = ApiClient.RouteMode;
+        ApiClient.RouteMode = "direct";
+        try
+        {
+            // 阶梯 1,2,3,4,6 共 16 个请求全成功；首个 9 路档的前 3 个请求被 429 拒绝，其余成功；
+            // 冷却复测的 9 路档应全部成功，并继续跑到 12 路。
+            using var server = new MockLlmServer(index => index is >= 16 and <= 18);
+            var outcome = RunLadder(server, confirmSporadic: true);
+            var level9 = outcome.Levels.Single(l => l.Concurrency == 9);
+            Check(outcome.Levels.Any(l => l.Concurrency == 12), "复测通过后应继续跑到 12 路档");
+            Check(level9.Success == 9 && level9.Failed == 0 && level9.Throttled == 0,
+                $"复测通过后 9 路档应按复测结果记为全成功，实际 {level9.Success}/{level9.Planned} 429={level9.Throttled}");
+            Check(level9.RetryNote.Contains("复测通过"), $"应记录复测通过说明，实际「{level9.RetryNote}」");
+            Check(outcome.StopReason.Length == 0, $"复测恢复后不应有停止原因，实际「{outcome.StopReason}」");
+        }
+        finally { ApiClient.RouteMode = previousRoute; }
+    }
+
+    private static void ThrottleDetailRecordedWithoutRetry()
+    {
+        var previousRoute = ApiClient.RouteMode;
+        ApiClient.RouteMode = "direct";
+        try
+        {
+            using var server = new MockLlmServer(index => index is >= 16 and <= 18);
+            var outcome = RunLadder(server, confirmSporadic: false);
+            Check(!outcome.Levels.Any(l => l.Concurrency == 12), "不确认复测时应在 9 路失败后停止，不再测 12 路");
+            var level9 = outcome.Levels.Single(l => l.Concurrency == 9);
+            Check(level9.Success == 6 && level9.Throttled == 3,
+                $"9 路档应为 6 成功 3 个 429，实际 success={level9.Success} throttled={level9.Throttled}");
+            Check(level9.ErrorSummary.Contains("限流（429）"), $"错误摘要应区分限流（429），实际「{level9.ErrorSummary}」");
+            Check(level9.ThrottleDetail.Contains("HTTP 429") &&
+                  level9.ThrottleDetail.Contains("Retry-After 2s") &&
+                  level9.ThrottleDetail.Contains("x-ratelimit-remaining-requests=0"),
+                $"应记录状态码/Retry-After/限流响应头，实际「{level9.ThrottleDetail}」");
+            Check(outcome.StopReason.Contains("429 3 次"), $"停止原因应说明 429 次数，实际「{outcome.StopReason}」");
+        }
+        finally { ApiClient.RouteMode = previousRoute; }
+    }
+
+    private static LoadOutcome RunLadder(MockLlmServer server, bool confirmSporadic)
+        => ConcurrencyService.RunAsync(
+            $"http://127.0.0.1:{server.Port}/v1", "test-key", new[] { "demo-model" }, "openai",
+            new LoadOptions
+            {
+                Mode = LoadMode.Ladder,
+                Concurrency = 12,
+                Rounds = 1,
+                RampFactor = 1.5,
+                StartConcurrency = 1,
+                AutoStop = true,
+                StopPolicy = StopPolicy.Sustained,
+                TimeoutSeconds = 20,
+                RandomizePrompt = false,
+                ConfirmSporadicThrottle = confirmSporadic,
+                ConfirmRetryDelayMs = 200,
+            },
+            false, "hi", "", 16, null, CancellationToken.None).GetAwaiter().GetResult();
+
+    /// <summary>本地最小 OpenAI 流式接口：按请求序号决定返回 429 或 SSE 成功响应。</summary>
+    private sealed class MockLlmServer : IDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Func<int, bool> _shouldThrottle;
+        private int _served;
+
+        public MockLlmServer(Func<int, bool> shouldThrottle)
+        {
+            _shouldThrottle = shouldThrottle;
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            _ = Task.Run(AcceptLoopAsync);
+        }
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+        private async Task AcceptLoopAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+                catch { break; }
+                _ = Task.Run(() => HandleAsync(client));
+            }
+        }
+
+        private async Task HandleAsync(TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    var stream = client.GetStream();
+                    var buffer = new byte[8192];
+                    using var received = new MemoryStream();
+                    var headerEnd = -1;
+                    var contentLength = 0;
+                    while (true)
+                    {
+                        var n = await stream.ReadAsync(buffer, _cts.Token);
+                        if (n <= 0) return;
+                        received.Write(buffer, 0, n);
+                        var raw = received.GetBuffer();
+                        var total = (int)received.Length;
+                        if (headerEnd < 0)
+                        {
+                            headerEnd = FindHeaderEnd(raw, total);
+                            if (headerEnd >= 0)
+                            {
+                                var headerText = Encoding.ASCII.GetString(raw, 0, headerEnd);
+                                foreach (var line in headerText.Split("\r\n"))
+                                    if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                                        int.TryParse(line[15..].Trim(), out contentLength);
+                            }
+                        }
+                        if (headerEnd >= 0 && total - (headerEnd + 4) >= contentLength) break;
+                    }
+
+                    var index = Interlocked.Increment(ref _served) - 1;
+                    string response;
+                    if (_shouldThrottle(index))
+                    {
+                        const string body = "{\"error\":{\"message\":\"Rate limit reached\",\"type\":\"rate_limit_error\"}}";
+                        response = "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\n" +
+                                   "Retry-After: 2\r\nx-ratelimit-remaining-requests: 0\r\n" +
+                                   $"Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+                    }
+                    else
+                    {
+                        const string chunk =
+                            "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]," +
+                            "\"usage\":{\"prompt_tokens\":900,\"completion_tokens\":1}}\n\n" +
+                            "data: [DONE]\n\n";
+                        response = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n" +
+                                   $"Connection: close\r\n\r\n{chunk}";
+                    }
+                    var bytes = Encoding.UTF8.GetBytes(response);
+                    await stream.WriteAsync(bytes, _cts.Token);
+                    await stream.FlushAsync();
+                }
+                catch { /* 测试连接中断忽略 */ }
+            }
+        }
+
+        private static int FindHeaderEnd(byte[] raw, int length)
+        {
+            for (var i = 0; i + 3 < length; i++)
+                if (raw[i] == '\r' && raw[i + 1] == '\n' && raw[i + 2] == '\r' && raw[i + 3] == '\n')
+                    return i;
+            return -1;
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            _cts.Dispose();
+        }
     }
 
     // ------------------------------------------------------------------ 夹具

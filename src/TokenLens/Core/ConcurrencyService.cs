@@ -64,6 +64,10 @@ public sealed record LoadOptions
     public double RampFactor { get; init; } = 1.5;
     /// <summary>爬坡起始并发。</summary>
     public int StartConcurrency { get; init; } = 1;
+    /// <summary>阶梯模式遇到小样本偶发 429 时，短暂等待后复测同一档一次再决定是否停止。</summary>
+    public bool ConfirmSporadicThrottle { get; init; }
+    /// <summary>偶发限流确认复测前的冷却毫秒数。</summary>
+    public int ConfirmRetryDelayMs { get; init; } = 3000;
 }
 
 public sealed record LevelResult
@@ -128,6 +132,10 @@ public sealed record LevelResult
     public double GoodQps { get; init; }
     /// <summary>参与 TTFT 分位数计算的成功样本数；样本不足时不展示 P95/P99。</summary>
     public int Samples { get; init; }
+    /// <summary>限流/拒绝响应的状态码、Retry-After、限流响应头与响应体片段摘要。</summary>
+    public string ThrottleDetail { get; init; } = "";
+    /// <summary>偶发限流经冷却复测后的说明（如首测偶发 429、复测通过）。</summary>
+    public string RetryNote { get; init; } = "";
     public string ErrorSummary { get; init; } = "";
     public string Verdict { get; init; } = "";
 
@@ -242,12 +250,77 @@ public static class ConcurrencyService
                     baseline = result;
                 var reason = ShouldStop(result, baseline, options.StopPolicy);
                 if (reason.Length == 0) continue;
+
+                // 小样本偶发 429（例如 9 路里 3 个被拒）可能只是上一档超限后的短暂余波：
+                // 短暂冷却后复测同一档一次；复测通过则按复测结果继续爬坡，避免一档偶发失败终结整档。
+                if (options.ConfirmSporadicThrottle
+                    && options.StopPolicy == StopPolicy.Sustained
+                    && options.Mode == LoadMode.Ladder
+                    && ShouldConfirmSporadicThrottle(result))
+                {
+                    var delayMs = Math.Max(0, options.ConfirmRetryDelayMs);
+                    if (delayMs > 0)
+                        await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                    var retry = await RunClosedLevelAsync(baseUrl, apiKey, model, proto, budget, prompt,
+                        systemPrompt, level, rounds, options, reasoning, effort,
+                        capability, OnDone, ct).ConfigureAwait(false);
+                    var retryReason = ShouldStop(retry, baseline, options.StopPolicy);
+                    retry = retry with
+                    {
+                        RetryNote = retryReason.Length == 0
+                            ? Loc.F("首测并发 {0} 路偶发 429×{1}（{2}），等待 {3:0.#} 秒后复测通过，结果按复测计",
+                                "First run at concurrency {0} had sporadic 429×{1} ({2}); passed on confirmation retry after {3:0.#}s; retry result used",
+                                level, result.Throttled, result.ErrorSummary, delayMs / 1000.0)
+                            : Loc.F("首测并发 {0} 路偶发 429×{1}（{2}），等待 {3:0.#} 秒后复测仍限流（429×{4}）",
+                                "First run at concurrency {0} had sporadic 429×{1} ({2}); confirmation retry after {3:0.#}s was still throttled (429×{4})",
+                                level, result.Throttled, result.ErrorSummary, delayMs / 1000.0, retry.Throttled),
+                    };
+                    collected[^1] = retry;
+                    result = retry;
+                    reason = retryReason;
+                    if (reason.Length == 0) continue;
+                }
+
                 stopReasons.Add(Loc.F("{0} 在并发 {1} 停止：{2}", "{0} stopped at concurrency {1}: {2}", model, level, reason));
                 break;
             }
             // 阶梯中途停止只结束当前模型的加压，其余选中模型继续各自测
         }
         return new LoadOutcome(collected, string.Join(Loc.T("；", "; "), stopReasons));
+    }
+
+    /// <summary>
+    /// 是否属于“小样本、少数请求被 429 拒绝”的弱证据限流：只在这种情况做一次确认复测；
+    /// 整档全失败、高并发大样本或混合其他错误时直接按原策略停止。
+    /// </summary>
+    private static bool ShouldConfirmSporadicThrottle(LevelResult result)
+        => result.Throttled > 0
+           && result.Failed == result.Throttled
+           && result.Success > 0
+           && result.Throttled < result.Success
+           && result.Planned is > 0 and <= 32;
+
+    /// <summary>把首个 429 样本的状态码、Retry-After、限流响应头与响应体片段拼成可读细节。</summary>
+    private static string FormatThrottleDetail(StreamResult? sample)
+    {
+        if (sample is null) return "";
+        var parts = new List<string>();
+        if (sample.StatusCode is int status && status > 0) parts.Add($"HTTP {status}");
+        if (sample.RetryAfterSeconds is double retry && retry > 0) parts.Add($"Retry-After {retry:0.#}s");
+        if (!string.IsNullOrWhiteSpace(sample.RateLimitHeaders)) parts.Add(sample.RateLimitHeaders);
+        if (!string.IsNullOrWhiteSpace(sample.Error))
+        {
+            var body = sample.Error.Trim();
+            if (body.StartsWith("HTTP ", StringComparison.Ordinal))
+            {
+                var colon = body.IndexOf(':');
+                if (colon >= 0) body = body[(colon + 1)..].Trim();
+            }
+            if (body.Length > 0)
+                parts.Add(body.Length > 180 ? body[..180] + "…" : body);
+        }
+        return string.Join(" · ", parts);
     }
 
     /// <summary>阶梯从 1 开始按 2 倍递增，直到用户选择的上限。</summary>
@@ -672,6 +745,10 @@ public static class ConcurrencyService
         var throttled = results.Count(r => r.StatusCode == 429 ||
                                            (r.Error?.Contains("429") ?? false) ||
                                            (r.Error?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ?? false));
+        var throttleSample = results.FirstOrDefault(r => r.StatusCode == 429 ||
+                                           (r.Error?.Contains("429") ?? false) ||
+                                           (r.Error?.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ?? false));
+        var throttleDetail = FormatThrottleDetail(throttleSample);
         var good = ok.Count(r => r.Ttft is { } ttft && ttft <= sloMs);
         var successRate = planned == 0 ? 0 : 100.0 * ok.Count / planned;
         var goodRate = ok.Count == 0 ? 0 : 100.0 * good / ok.Count;
@@ -684,12 +761,13 @@ public static class ConcurrencyService
             : successRate < 99.5 ? Loc.T("偶发失败", "Intermittent failures")
             : Loc.T("正常", "Normal");
         var errors = results.Where(r => !r.Ok)
-            .GroupBy(r => ApiClient.ClassifyError(r.Error))
+            .GroupBy(r => ApiClient.ClassifyError(r.Error, r.StatusCode))
             .OrderByDescending(g => g.Count())
-            .Select(g => $"{g.Key}×{g.Count()}");
+            .Select(g => $"{ApiClient.ErrorKindDisplay(g.Key)}×{g.Count()}");
 
         return new LevelResult
         {
+            ThrottleDetail = throttleDetail,
             Model = model,
             Mode = mode,
             Concurrency = concurrency,

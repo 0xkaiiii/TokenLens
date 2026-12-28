@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -620,6 +622,56 @@ public static class ApiClient
         return headers;
     }
 
+    /// <summary>读取失败响应的 Retry-After（秒）；支持数字秒数与 HTTP 日期两种写法。</summary>
+    private static double? ReadRetryAfterSeconds(HttpResponseMessage response)
+    {
+        var ra = response.Headers.RetryAfter;
+        if (ra is not null)
+        {
+            if (ra.Delta is TimeSpan delta) return Math.Max(0, delta.TotalSeconds);
+            if (ra.Date is DateTimeOffset at) return Math.Max(0, (at - DateTimeOffset.UtcNow).TotalSeconds);
+        }
+        IEnumerable<string>? values = null;
+        if (!response.Headers.TryGetValues("retry-after", out values) &&
+            !response.Content.Headers.TryGetValues("retry-after", out values))
+            return null;
+        foreach (var raw in values)
+        {
+            var text = raw.Trim();
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
+                return Math.Max(0, seconds);
+            if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
+                return Math.Max(0, (date - DateTimeOffset.UtcNow).TotalSeconds);
+        }
+        return null;
+    }
+
+    /// <summary>收集响应头里的限流配额字段（x-ratelimit-* / anthropic-ratelimit-* / x-rate-limit-*）。</summary>
+    private static string ReadRateLimitHeaders(HttpResponseMessage response)
+    {
+        var pairs = new List<string>();
+        void Collect(HttpHeaders headers)
+        {
+            foreach (var header in headers)
+            {
+                var name = header.Key.ToLowerInvariant();
+                if (!name.StartsWith("x-ratelimit-", StringComparison.Ordinal) &&
+                    !name.StartsWith("ratelimit-", StringComparison.Ordinal) &&
+                    !name.StartsWith("anthropic-ratelimit-", StringComparison.Ordinal) &&
+                    !name.StartsWith("x-rate-limit-", StringComparison.Ordinal))
+                    continue;
+                var value = string.Join(",", header.Value).Trim();
+                if (value.Length > 80) value = value[..80];
+                pairs.Add($"{name}={value}");
+            }
+        }
+        Collect(response.Headers);
+        Collect(response.Content.Headers);
+        if (pairs.Count == 0) return "";
+        var text = string.Join("; ", pairs.OrderBy(p => p, StringComparer.Ordinal));
+        return text.Length > 300 ? text[..300] : text;
+    }
+
     public static string ClassifyError(string? error)
     {
         var text = error ?? "";
@@ -643,11 +695,40 @@ public static class ApiClient
         return "其他错误";
     }
 
+    /// <summary>
+    /// 带 HTTP 状态码的错误分类：优先用状态码区分 429 限流与 402 额度不足，
+    /// 避免把“余额/额度耗尽”和“瞬时速率限制”混成同一类。
+    /// </summary>
+    public static string ClassifyError(string? error, int? statusCode)
+    {
+        switch (statusCode)
+        {
+            case 429: return "限流（429）";
+            case 402: return "额度不足（402）";
+            case 401 or 403: return "鉴权失败";
+            case 404: return "模型不存在";
+            case 408: return "网络超时";
+            case >= 500: return "服务端错误";
+        }
+        var text = error ?? "";
+        if (text.Contains("429") ||
+            text.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("too many requests", StringComparison.OrdinalIgnoreCase))
+            return "限流（429）";
+        if (text.Contains("402") || text.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("insufficient balance", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("余额") || text.Contains("额度"))
+            return "额度不足（402）";
+        return ClassifyError(error);
+    }
+
     /// <summary>错误分类内部键（ClassifyError 返回值保持中文稳定键）的本地化展示文案。</summary>
     public static string ErrorKindDisplay(string kind) => !Loc.IsEnglish ? kind : kind switch
     {
         "鉴权失败" => "Authentication Failed",
         "限流或额度不足" => "Rate Limited or Quota Exhausted",
+        "限流（429）" => "Rate Limited (429)",
+        "额度不足（402）" => "Quota / Balance Exhausted (402)",
         "模型不存在" => "Model Not Found",
         "网络超时" => "Network Timeout",
         "服务端错误" => "Server Error",
@@ -835,6 +916,8 @@ public static class ApiClient
             {
                 var detail = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
                 result.Error = $"HTTP {result.StatusCode}: {Truncate(detail, 500)}";
+                result.RetryAfterSeconds = ReadRetryAfterSeconds(response);
+                result.RateLimitHeaders = ReadRateLimitHeaders(response);
                 return result;
             }
 

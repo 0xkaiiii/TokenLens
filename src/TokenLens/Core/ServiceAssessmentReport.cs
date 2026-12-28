@@ -81,6 +81,8 @@ public static class ServiceAssessmentReport
       color:#4338ca;border:1px solid var(--soft-line);white-space:nowrap}
     .tag-muted{display:inline-block;font-size:11px;border-radius:6px;padding:1px 7px;
       border:1px solid var(--line);background:#fafbfe;color:var(--muted);white-space:nowrap}
+    .tag-warn{display:inline-block;font-size:11px;border-radius:6px;padding:1px 7px;
+      border:1px solid #fde68a;background:#fffbeb;color:#92400e;white-space:nowrap}
     ul.findings{margin:0;padding-left:20px}
     ul.findings li{margin:8px 0;line-height:1.8}
     .kv td:first-child{width:160px;background:#fafbfe;color:var(--muted);font-weight:600;white-space:nowrap}
@@ -482,7 +484,10 @@ public static class ServiceAssessmentReport
             $"<td class=\"num\">{SignedPct(s.TpsChangePct)}</td>",
             $"<td class=\"num\">{Num(s.AvgInflight)}</td>",
             $"<td>{Esc(s.Health)}</td>",
-            $"<td>{Esc(s.Verdict)}{(string.IsNullOrWhiteSpace(s.ErrorSummary) ? "" : Loc.T("；", "; ") + Esc(s.ErrorSummary))}</td>",
+            $"<td>{Esc(s.Verdict)}{(string.IsNullOrWhiteSpace(s.ErrorSummary) ? "" : Loc.T("；", "; ") + Esc(s.ErrorSummary))}" +
+            (string.IsNullOrWhiteSpace(s.ThrottleDetail) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.ThrottleDetail)}</span>") +
+            (string.IsNullOrWhiteSpace(s.RetryNote) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.RetryNote)}</span>") +
+            "</td>",
         });
         return Table(
             new[]
@@ -511,7 +516,9 @@ public static class ServiceAssessmentReport
             .Append("</h2>");
         var rows = a.Buckets.Select(b => new[]
         {
-            $"<td><b>{Esc(b.Name)}</b><br><span class=\"tag-muted\">" +
+            $"<td><b>{Esc(b.Name)}</b>" +
+            (b.LowConfidence ? "<br><span class=\"tag-warn\">" + Loc.T("低置信 · 建议复测", "Low confidence · Re-test") + "</span>" : "") +
+            "<br><span class=\"tag-muted\">" +
             Loc.F("约 {0} 输入", "≈ {0} input", Num0(b.InputTokens)) +
             (b.Levels.Count > 0
                 ? Loc.F(" · 已测 {0} 路（{1} 档）", " · Tested {0} streams ({1} tiers)",
@@ -525,7 +532,10 @@ public static class ServiceAssessmentReport
             $"<td class=\"num\">{Loc.F("{0} tok/分", "{0} tok/min", Num0(b.SafeTpm))}</td>",
             $"<td class=\"num\">{Esc(b.FirstFailure is null ? Loc.T("未触发", "Not triggered") : Loc.F("{0} 路", "{0} streams", b.FirstFailure.Concurrency))}</td>",
             $"<td class=\"num\">{Esc(b.SustainedFailure is null ? Loc.T("未触发", "Not triggered") : Loc.F("{0} 路", "{0} streams", b.SustainedFailure.Concurrency))}</td>",
-            $"<td>{Esc(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)}</td>",
+            $"<td>{Esc(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)}" +
+            (b.LowConfidence && !string.IsNullOrWhiteSpace(b.ConfidenceNote)
+                ? "<br><span class=\"tag-warn\">" + Esc(b.ConfidenceNote) + "</span>"
+                : "") + "</td>",
         });
         sb.Append(Table(
             new[]
@@ -544,6 +554,13 @@ public static class ServiceAssessmentReport
             "最后健康并发 = 未出现 429/错误且成功率 ≥99% 的最高档；安全并发 = 最后健康档 × 0.7；首错档只用于定位边界，持续失败档用于判断实际不可用点。 此表只反映限流/成功率，不含场景首 Token 体验 SLO；可服务人数按各场景自己的 SLO 合格档折算，见第五节。",
             "Last healthy concurrency = highest tier with no 429/errors and a success rate ≥99%; safe concurrency = last healthy tier × 0.7; the first-failure tier only marks the boundary, while the sustained-failure tier identifies the practical unavailability point. This table covers throttling/success only and excludes scenario TTFT experience SLOs; serviceable user counts use each scenario's own SLO-qualified tier (see Section 5)."))
             .Append("</p>");
+        if (a.Buckets.Any(b => b.LowConfidence))
+        {
+            sb.Append("<p class=\"note-line\">").Append(Loc.T(
+                "标注“低置信”的输入档是在低并发下因小样本偶发 429 提前终止（仅少数请求被拒），不代表该输入档真实容量上限；对应场景人数仅作参考，未参与最紧场景与首要瓶颈判定，建议复测。",
+                "Buckets marked “Low confidence” stopped early at low concurrency on a small-sample sporadic 429 (only a few requests rejected) and do not represent the input bucket's true capacity ceiling; the affected scenario user counts are for reference only, are excluded from the tightest-scenario and primary-bottleneck selection, and re-testing is recommended."))
+                .Append("</p>");
+        }
 
         if (scenarios.Count > 0)
         {
@@ -628,7 +645,10 @@ public static class ServiceAssessmentReport
             $"<td><b>{Esc(ScenarioName(s))}</b>" +
             (string.IsNullOrWhiteSpace(s.Scenario.Key) ? "" : $"<br><span class=\"tag-muted\">{Esc(s.Scenario.Key)}</span>") + "</td>",
             $"<td>{(s.BucketMatched
-                ? $"<b>{Esc(s.BucketName)}</b><br><span class=\"tag-muted\">" + Loc.T("已采用", "Applied") + "</span>"
+                ? $"<b>{Esc(s.BucketName)}</b><br><span class=\"tag-muted\">" + Loc.T("已采用", "Applied") + "</span>" +
+                  (s.LowConfidence
+                      ? "<br><span class=\"tag-warn\">" + Loc.T("低置信 · 未参与最紧判定", "Low confidence · excluded from tightest") + "</span>"
+                      : "")
                 : "<span class=\"tag-muted\">" + Loc.T("未验证", "Not verified") + "</span>")}</td>",
             $"<td>{Esc(AssumptionText(s))}</td>",
             $"<td>{Esc(SloText(s))}</td>",
@@ -804,8 +824,8 @@ public static class ServiceAssessmentReport
                   Loc.T("RPM、TPM、并发、prefill、decode 五项上限取最小；瓶颈列标明来源。",
                         "the minimum of the five limits: RPM, TPM, concurrency, prefill and decode; the bottleneck column shows the source.") + "</li>" +
                   "<li><b>" + Loc.T("最紧场景", "Tightest Scenario") + "</b>：" +
-                  Loc.T("自动取日常强度下可服务注册人数最少的已验证场景；目标缺口 = 目标人数 ÷ 当前可服务注册人数。",
-                        "automatically the verified scenario with the fewest serviceable registered users at Daily intensity; target gap = target users ÷ serviceable registered users.") + "</li>" +
+                  Loc.T("自动取日常强度下可服务注册人数最少的已验证场景（匹配输入档因小样本偶发 429 提前终止的低置信场景不参与）；目标缺口 = 目标人数 ÷ 当前可服务注册人数。",
+                        "automatically the verified scenario with the fewest serviceable registered users at Daily intensity (scenarios whose matched input tier stopped early on a small-sample sporadic 429 are low-confidence and excluded); target gap = target users ÷ serviceable registered users.") + "</li>" +
                   "<li><b>" + Loc.T("阶梯观测口径", "Ladder Observation Basis") + "</b>：" +
                   Loc.T("阶梯表中的“TTFT≤SLO 占比”统一按 2,000 ms 观察口径展示；“单流速度变化”以该输入档最低可用样本档位为基准；“最后健康档”只按无 429/错误且成功率 ≥99% 判定，含首 Token 体验的合格档见第二节。",
                         "the ladder table's “TTFT≤SLO Rate” uses a uniform 2,000 ms observation basis; “Single-Stream Speed Change” is based on the lowest usable sample tier of that input tier; “Last Healthy Tier” only checks no 429/errors and ≥99% success, while the TTFT SLO-qualified tier is in Section 2.") + "</li>" +
@@ -909,6 +929,17 @@ public static class ServiceAssessmentReport
     private static string ScenarioName(ScenarioCapacity s)
         => string.IsNullOrWhiteSpace(s.Scenario.Name) ? s.Scenario.Key : s.Scenario.Name;
 
+    /// <summary>
+    /// 最紧场景候选：匹配输入档因小样本偶发 429 提前终止（低置信）的场景不参与；
+    /// 若全部场景都是低置信，则退回全部已验证场景，避免无结论。
+    /// </summary>
+    private static List<ScenarioCapacity> TightestPool(IEnumerable<ScenarioCapacity> matched)
+    {
+        var list = matched.ToList();
+        var trusted = list.Where(s => !s.LowConfidence).ToList();
+        return trusted.Count > 0 ? trusted : list;
+    }
+
     /// <summary>场景首 Token SLO 与采用的合格档，便于报告核对人数为何下降。</summary>
     private static string SloText(ScenarioCapacity s)
     {
@@ -926,8 +957,7 @@ public static class ServiceAssessmentReport
     /// <summary>根据实测输入/输出流量占比，给出 prefill 与 decode 谁先紧的方向性说明。</summary>
     private static string BottleneckReading(ServiceAssessment a)
     {
-        var primary = ScenariosOf(a)
-            .Where(s => s.BucketMatched)
+        var primary = TightestPool(ScenariosOf(a).Where(s => s.BucketMatched))
             .OrderBy(s => s.MaxRegisteredUsers)
             .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
             .FirstOrDefault();
@@ -1023,8 +1053,12 @@ public static class ServiceAssessmentReport
             .OrderBy(s => s.MaxRegisteredUsers)
             .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
             .ToList();
-        var concludedPositive = concludedMatched.Where(s => s.MaxRegisteredUsers > 0).ToList();
-        var concludedWorst = concludedMatched.FirstOrDefault();
+        var concludedPool = TightestPool(concludedMatched)
+            .OrderBy(s => s.MaxRegisteredUsers)
+            .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
+            .ToList();
+        var concludedPositive = concludedPool.Where(s => s.MaxRegisteredUsers > 0).ToList();
+        var concludedWorst = concludedPool.FirstOrDefault();
         static string HeadPeople(double value) => value > 0 && value < 1 ? "<1" : value.ToString("N0", CultureInfo.InvariantCulture);
         var concludedRange = concludedPositive.Count == 0
             ? "—"
@@ -1047,9 +1081,9 @@ public static class ServiceAssessmentReport
             .Append(Card(Loc.T("最紧场景首 Token SLO", "Tightest-Scenario TTFT SLO"), concludedWorstSlo, "",
                 concludedWorst is null ? "—" : SloText(concludedWorst)))
             .Append("</div>");
-        if (concludedMatched.Count > 0)
+        if (concludedPool.Count > 0)
         {
-            var top3 = concludedMatched.Take(3).Select(s =>
+            var top3 = concludedPool.Take(3).Select(s =>
                 $"{Esc(ScenarioName(s))} <b>{Cust(s.MaxRegisteredUsers)} / {Cust(s.MaxActiveUsers)}</b>（{Esc(s.Bottleneck)}）");
             conclusion.Append("<p class=\"note-line\"><b>")
                 .Append(Loc.T("最紧场景（注册 / 活跃）：", "Tightest scenarios (registered / active): "))
@@ -1074,7 +1108,7 @@ public static class ServiceAssessmentReport
         var uxScenarios = scenarios
             .Where(s => s.BucketMatched && a.Buckets.Any(b => b.Name == s.BucketName && b.Snapshots.Count > 0))
             .ToList();
-        var uxPrimary = uxScenarios
+        var uxPrimary = TightestPool(uxScenarios)
             .OrderBy(s => s.MaxRegisteredUsers)
             .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
             .FirstOrDefault();
@@ -1391,11 +1425,15 @@ public static class ServiceAssessmentReport
                         orderedLevels.Count, Num0(orderedLevels[0].Concurrency), Num0(orderedLevels[^1].Concurrency));
                 return new[]
                 {
-                    $"<td><b>{Esc(b.Name)}</b></td>",
+                    $"<td><b>{Esc(b.Name)}</b>" +
+                    (b.LowConfidence ? "<br><span class=\"tag-warn\">" + Loc.T("低置信 · 建议复测", "Low confidence · Re-test") + "</span>" : "") + "</td>",
                     $"<td class=\"num\">{Num0(b.InputTokens)}</td>",
                     $"<td>{levelsText}</td>",
                     $"<td class=\"num\">{Loc.F("{0} 路", "{0} streams", Num0(b.LastHealthy?.Concurrency))}</td>",
-                    $"<td>{Esc(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)}</td>",
+                    $"<td>{Esc(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)}" +
+                    (b.LowConfidence && !string.IsNullOrWhiteSpace(b.ConfidenceNote)
+                        ? "<br><span class=\"tag-warn\">" + Esc(b.ConfidenceNote) + "</span>"
+                        : "") + "</td>",
                     $"<td class=\"num\">{Loc.F("{0} 路", "{0} streams", Num0(b.SafeConcurrency))}</td>",
                 };
             });
@@ -1674,8 +1712,12 @@ public static class ServiceAssessmentReport
         sb.AppendLine(Loc.F("- **首要瓶颈**：{0}", "- **Primary Bottleneck**: {0}",
             MdText(string.IsNullOrWhiteSpace(a.PrimaryBottleneck) ? "—" : a.PrimaryBottleneck)));
         var mdMatched = scenarios.Where(s => s.BucketMatched).OrderBy(s => s.MaxRegisteredUsers).ThenBy(s => s.Scenario.Key, StringComparer.Ordinal).ToList();
-        var mdPositive = mdMatched.Where(s => s.MaxRegisteredUsers > 0).ToList();
-        var mdWorst = mdMatched.FirstOrDefault();
+        var mdPool = TightestPool(mdMatched)
+            .OrderBy(s => s.MaxRegisteredUsers)
+            .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
+            .ToList();
+        var mdPositive = mdPool.Where(s => s.MaxRegisteredUsers > 0).ToList();
+        var mdWorst = mdPool.FirstOrDefault();
         sb.AppendLine(Loc.F("- **已验证场景**：{0} / {1}", "- **Verified Scenarios**: {0} / {1}", mdMatched.Count, scenarios.Count));
         if (mdPositive.Count > 0)
             sb.AppendLine(Loc.F("- **可服务注册人数**：{0}", "- **Serviceable Registered Users**: {0}",
@@ -1685,9 +1727,9 @@ public static class ServiceAssessmentReport
                 "- **Tightest Scenario**: {0} ({1} registered / {2} active, {3}, SLO {4})",
                 MdText(ScenarioName(mdWorst)), Cust(mdWorst.MaxRegisteredUsers), Cust(mdWorst.MaxActiveUsers),
                 MdText(mdWorst.Bottleneck), SloText(mdWorst)));
-        if (mdMatched.Count > 0)
+        if (mdPool.Count > 0)
             sb.AppendLine(Loc.T("- **最紧场景**：", "- **Tightest scenarios**: ") +
-                string.Join(" · ", mdMatched.Take(3).Select(s =>
+                string.Join(" · ", mdPool.Take(3).Select(s =>
                     $"{MdText(ScenarioName(s))} {Cust(s.MaxRegisteredUsers)} / {Cust(s.MaxActiveUsers)}（{MdText(s.Bottleneck)}）")));
         sb.AppendLine(Loc.F("- **目标人数**：{0}", "- **Target Users**: {0}",
             a.TargetUsers > 0 ? Loc.F("{0} 人", "{0} users", Num0(a.TargetUsers)) : Loc.T("自动档位（100 / 500 / 1000 / 2000 人）", "auto tiers (100 / 500 / 1000 / 2000 users)")));
@@ -1710,7 +1752,10 @@ public static class ServiceAssessmentReport
                     Num0(s.Scenario.InputTokens), Num0(s.Scenario.OutputTokens),
                     Num(s.Scenario.AvgRequestSeconds), Num(s.Scenario.ActiveUserRpm),
                     Num(s.Scenario.ActiveRatio), Num(s.Scenario.PeakFactor));
-                var bucket = s.BucketMatched ? $"{MdText(s.BucketName)} · {Loc.T("已采用", "Applied")}" : Loc.T("未验证", "Not verified");
+                var bucket = s.BucketMatched
+                    ? $"{MdText(s.BucketName)} · {Loc.T("已采用", "Applied")}" +
+                      (s.LowConfidence ? Loc.T(" · 低置信（未参与最紧判定）", " · low confidence (excluded from tightest)") : "")
+                    : Loc.T("未验证", "Not verified");
                 var users = s.BucketMatched ? $"{Cust(s.MaxRegisteredUsers)} / {Cust(s.MaxActiveUsers)}" : "—";
                 var bottleneck = MdText(s.Bottleneck) +
                     (string.IsNullOrWhiteSpace(s.BottleneckSource) ? "" : Loc.T("（", " (") + MdText(s.BottleneckSource) + Loc.T("）", ")") ) +
@@ -1789,7 +1834,7 @@ public static class ServiceAssessmentReport
             {
                 var ordered = b.Levels.OrderBy(l => l.Concurrency).ToList();
                 var levelsText = ordered.Count == 0 ? "—" : Loc.F("{0} 档（{1}→{2} 路）", "{0} tiers ({1}→{2} streams)", ordered.Count, Num0(ordered[0].Concurrency), Num0(ordered[^1].Concurrency));
-                sb.AppendLine($"| {MdText(b.Name)} | {Num0(b.InputTokens)} | {levelsText} | {Num0(b.LastHealthy?.Concurrency)} | {MdText(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)} | {Num0(b.SafeConcurrency)} |");
+                sb.AppendLine($"| {MdText(b.Name)}{(b.LowConfidence ? Loc.T("（低置信，建议复测）", " (low confidence, re-test recommended)") : "")} | {Num0(b.InputTokens)} | {levelsText} | {Num0(b.LastHealthy?.Concurrency)} | {MdText(string.IsNullOrWhiteSpace(b.StopReason) ? "—" : b.StopReason)} | {Num0(b.SafeConcurrency)} |");
             }
             sb.AppendLine();
             sb.AppendLine(Loc.T(
@@ -1802,7 +1847,7 @@ public static class ServiceAssessmentReport
                     "| Concurrency | Requests / Success | Success Rate | 429 | TTFT P95 | TTFT≤SLO Rate | Single-Stream TPS P50 | Output Length P50 / P90 / P99 | Single-Stream Speed Change | Avg In-Flight | Verdict | Note |"));
                 sb.AppendLine("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |");
                 foreach (var x in b.Snapshots)
-                    sb.AppendLine($"| {Num0(x.Concurrency)}{(x.IsSelected ? Loc.T(" · 选用", " · Selected") : "")} | {Num0(x.Planned)} / {Num0(x.Success)} | {Pct(x.SuccessRate, 1)} | {Num0(x.Throttled)} | {Num(x.TtftP95)} ms | {Pct(x.GoodRate, 1)} | {Num(x.TpsP50)} tok/s | {Num(x.OutputLenP50)} / {Num(x.OutputLenP90)} / {Num(x.OutputLenP99)} | {SignedPct(x.TpsChangePct)} | {Num(x.AvgInflight)} | {MdText(x.Health)} | {MdText(x.Verdict + (string.IsNullOrWhiteSpace(x.ErrorSummary) ? "" : Loc.T("；", "; ") + x.ErrorSummary))} |");
+                    sb.AppendLine($"| {Num0(x.Concurrency)}{(x.IsSelected ? Loc.T(" · 选用", " · Selected") : "")} | {Num0(x.Planned)} / {Num0(x.Success)} | {Pct(x.SuccessRate, 1)} | {Num0(x.Throttled)} | {Num(x.TtftP95)} ms | {Pct(x.GoodRate, 1)} | {Num(x.TpsP50)} tok/s | {Num(x.OutputLenP50)} / {Num(x.OutputLenP90)} / {Num(x.OutputLenP99)} | {SignedPct(x.TpsChangePct)} | {Num(x.AvgInflight)} | {MdText(x.Health)} | {MdText(x.Verdict + (string.IsNullOrWhiteSpace(x.ErrorSummary) ? "" : Loc.T("；", "; ") + x.ErrorSummary) + (string.IsNullOrWhiteSpace(x.ThrottleDetail) ? "" : "（" + x.ThrottleDetail + "）") + (string.IsNullOrWhiteSpace(x.RetryNote) ? "" : "；" + x.RetryNote))} |");
                 sb.AppendLine();
             }
             sb.AppendLine(Loc.T(
@@ -1828,7 +1873,7 @@ public static class ServiceAssessmentReport
         var uxScenariosMd = scenarios
             .Where(s => s.BucketMatched && a.Buckets.Any(b => b.Name == s.BucketName && b.Snapshots.Count > 0))
             .ToList();
-        var uxPrimaryMd = uxScenariosMd
+        var uxPrimaryMd = TightestPool(uxScenariosMd)
             .OrderBy(s => s.MaxRegisteredUsers)
             .ThenBy(s => s.Scenario.Key, StringComparer.Ordinal)
             .FirstOrDefault();
@@ -1930,8 +1975,8 @@ public static class ServiceAssessmentReport
             "- **SLO-Qualified Tier**: within each scenario's matched input tier, take the highest tier meeting no 429/errors, ≥99% success, TTFT P95 ≤ the scenario's first-token tolerance, and single-stream TPS P50 ≥ target speed; user conversion uses that tier × 0.7."));
         sb.AppendLine(Loc.T("- **可服务人数** = RPM、TPM、并发、prefill、decode 五项上限取最小；瓶颈列标明来源；**目标缺口** = 目标人数 ÷ 当前可服务注册人数（“不足 N×”表示需把瓶颈提升约 N 倍）。",
             "- **Serviceable Users** = minimum of the five limits (RPM, TPM, concurrency, prefill, decode); **Target Gap** = target users ÷ serviceable registered users (“short N×” means the bottleneck needs roughly an N× increase)."));
-        sb.AppendLine(Loc.T("- **最紧场景**：自动取日常强度下可服务注册人数最少的已验证场景；**阶梯观测**：“TTFT≤SLO 占比”统一按 2,000 ms 观察口径，“单流速度变化”以该输入档最低可用样本档位为基准，“最后健康档”只按无 429/错误且成功率 ≥99% 判定。",
-            "- **Tightest Scenario**: automatically the verified scenario with the fewest serviceable registered users at Daily intensity; **ladder observation**: “TTFT≤SLO Rate” uses a uniform 2,000 ms observation basis, “Single-Stream Speed Change” uses the lowest usable sample tier of that input bucket, and “Last Healthy Tier” only checks no 429/errors and ≥99% success."));
+        sb.AppendLine(Loc.T("- **最紧场景**：自动取日常强度下可服务注册人数最少的已验证场景（匹配输入档因小样本偶发 429 提前终止的低置信场景不参与）；**阶梯观测**：“TTFT≤SLO 占比”统一按 2,000 ms 观察口径，“单流速度变化”以该输入档最低可用样本档位为基准，“最后健康档”只按无 429/错误且成功率 ≥99% 判定。",
+            "- **Tightest Scenario**: automatically the verified scenario with the fewest serviceable registered users at Daily intensity (scenarios whose matched input tier stopped early on a small-sample sporadic 429 are low-confidence and excluded); **ladder observation**: “TTFT≤SLO Rate” uses a uniform 2,000 ms observation basis, “Single-Stream Speed Change” uses the lowest usable sample tier of that input bucket, and “Last Healthy Tier” only checks no 429/errors and ≥99% success."));
         if (!string.IsNullOrWhiteSpace(a.SafeConcurrencyBasis))
             sb.AppendLine(Loc.F("- **主档吞吐安全并发口径**：{0}", "- **Main-tier throughput safe concurrency**: {0}", MdText(a.SafeConcurrencyBasis)));
         sb.AppendLine();

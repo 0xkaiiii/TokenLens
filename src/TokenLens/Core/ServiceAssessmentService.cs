@@ -259,6 +259,8 @@ public static class ServiceAssessmentService
                     BucketName = bucket.Name,
                     BucketInputTokens = bucket.InputTokens,
                     LowestTtftP95Ms = healthyP95.Count > 0 ? healthyP95.Min() : null,
+                    LowConfidence = bucket.LowConfidence,
+                    ConfidenceNote = bucket.ConfidenceNote ?? "",
                 };
             }
 
@@ -306,6 +308,8 @@ public static class ServiceAssessmentService
                 MeasuredAvgOutputTokens = avgOut,
                 MeasuredAvgInflight = sloLevel.AvgInflight,
                 LowestTtftP95Ms = sloLevel.TtftP95,
+                LowConfidence = bucket.LowConfidence,
+                ConfidenceNote = bucket.ConfidenceNote ?? "",
             };
         }
 
@@ -328,9 +332,12 @@ public static class ServiceAssessmentService
         List<ScenarioCapacity>? cacheScenarios = null;
 
         // 不再由用户选“报告主场景”：自动取日常强度下“已验证且可服务人数最少”的场景作为最紧场景。
+        // 匹配输入档因小样本偶发 429 提前终止（低置信）的场景不参与最紧场景判定，仅在表内标注参考。
         var verified = capacities.Where(c => c.BucketMatched).ToList();
-        var primary = verified.Count > 0
-            ? verified.OrderBy(c => c.MaxRegisteredUsers).ThenBy(c => c.Scenario.Key).First()
+        var trusted = verified.Where(c => !c.LowConfidence).ToList();
+        var primaryPool = trusted.Count > 0 ? trusted : verified;
+        var primary = primaryPool.Count > 0
+            ? primaryPool.OrderBy(c => c.MaxRegisteredUsers).ThenBy(c => c.Scenario.Key).First()
             : capacities.FirstOrDefault();
         var (primaryBottleneck, shortBottleneck) =
             ResolvePrimaryBottleneck(primary, measuredInputTps, measuredOutputTps);
@@ -367,6 +374,18 @@ public static class ServiceAssessmentService
                 "首 Token SLO 合格档样本偏少：{0}（<10 个），对应场景人数仅供参考",
                 "SLO-qualified tiers have few samples: {0} (<10); user counts for those scenarios are for reference only",
                 string.Join(Loc.T("、", ", "), lowSloSamples));
+            warning = string.IsNullOrWhiteSpace(warning) ? note : warning + Loc.T("；", "; ") + note;
+        }
+        var lowConfidenceScenarios = capacities
+            .Where(c => c.BucketMatched && c.LowConfidence)
+            .Select(c => $"{c.Scenario.Name}（{c.BucketName}）")
+            .ToList();
+        if (lowConfidenceScenarios.Count > 0)
+        {
+            var note = Loc.F(
+                "以下场景匹配的输入档因小样本偶发 429 提前终止（低置信，建议复测）：{0}；对应人数仅作参考，未参与最紧场景与首要瓶颈判定",
+                "The matched input tiers for these scenarios stopped early after small-sample sporadic 429s (low confidence; re-test recommended): {0}; their user counts are for reference only and were excluded from the tightest-scenario and primary-bottleneck selection",
+                string.Join(Loc.T("、", ", "), lowConfidenceScenarios));
             warning = string.IsNullOrWhiteSpace(warning) ? note : warning + Loc.T("；", "; ") + note;
         }
         if (measuredAvgInput > 0 && resolvedScenarios.Any(s => s.InputTokens > measuredAvgInput * 2))
@@ -548,6 +567,8 @@ public static class ServiceAssessmentService
                 DurationP50 = level.DurationP50,
                 DurationP90 = level.DurationP90,
                 OutputLenMax = level.OutputLenMax,
+                ThrottleDetail = level.ThrottleDetail ?? "",
+                RetryNote = level.RetryNote ?? "",
             });
         }
         return list;
@@ -798,15 +819,19 @@ public static class ServiceAssessmentService
     private static string BuildHeadline(IReadOnlyList<ScenarioCapacity> capacities, string shortBottleneck, int target)
     {
         var matched = capacities.Where(c => c.BucketMatched).ToList();
-        var positive = matched.Where(c => c.MaxRegisteredUsers > 0).ToList();
         if (matched.Count == 0)
             return Loc.T("当前压测数据不足，暂无法给出可服务人数估算。",
                 "The current load-test data is insufficient to estimate serviceable users.");
+        // 低置信场景（输入档因小样本偶发 429 提前终止）不参与最紧场景与范围下界，只在文末提示。
+        var trusted = matched.Where(c => !c.LowConfidence).ToList();
+        var lowConfidenceCount = matched.Count - trusted.Count;
+        var pool = trusted.Count > 0 ? trusted : matched;
+        var positive = pool.Where(c => c.MaxRegisteredUsers > 0).ToList();
         if (positive.Count == 0)
             return Loc.T("日常强度下，已验证场景均无法同时满足首 Token SLO 与基础成功率，暂无法给出可服务人数。",
                 "At daily intensity, no verified scenario meets both the TTFT SLO and baseline success rate; serviceable users cannot be estimated.");
         static string People(double value) => value > 0 && value < 1 ? "<1" : value.ToString("N0", CultureInfo.InvariantCulture);
-        var ordered = matched.OrderBy(c => c.MaxRegisteredUsers).ToList();
+        var ordered = pool.OrderBy(c => c.MaxRegisteredUsers).ToList();
         var worst = ordered[0];
         var min = worst.MaxRegisteredUsers;
         var max = positive[^1].MaxRegisteredUsers;
@@ -815,11 +840,17 @@ public static class ServiceAssessmentService
         var text = Loc.F(
             "日常强度下，已验证的 {0} 个场景在首 Token SLO 约束下可服务约 {1} 名注册用户；最紧的是 {2}（{3}）。",
             "At daily intensity, under the TTFT SLO the {0} verified scenarios can serve about {1} registered users; the tightest is {2} ({3}).",
-            matched.Count, range, worst.Scenario.Name, shortBottleneck);
-        var sloFailed = matched.Count(c => !c.TtftSloMet);
+            pool.Count, range, worst.Scenario.Name, shortBottleneck);
+        var sloFailed = pool.Count(c => !c.TtftSloMet);
         if (sloFailed > 0)
             text += Loc.F(" 其中 {0} 个场景没有任何档位满足首 Token SLO。",
                 " {0} scenario(s) have no tier meeting the TTFT SLO.", sloFailed);
+        if (lowConfidenceCount > 0)
+        {
+            text += Loc.F(" 另有 {0} 个场景因输入档小样本限流提前终止（低置信），仅作参考、未参与最紧场景与首要瓶颈判定。",
+                " {0} scenario(s) are low-confidence because their input tier stopped early on a small-sample throttle; they are for reference only and were excluded from the tightest-scenario and primary-bottleneck selection.",
+                lowConfidenceCount);
+        }
         if (unverified > 0)
             text += unverified == 1
                 ? Loc.T(" 另有 1 个场景未验证，需对应输入档补测。",

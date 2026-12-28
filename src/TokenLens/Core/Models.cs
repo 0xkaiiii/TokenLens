@@ -117,6 +117,10 @@ public sealed class StreamResult
     public string Output { get; set; } = "";
     public string? Error { get; set; }
     public int? StatusCode { get; set; }
+    /// <summary>失败响应里的 Retry-After（秒）；接口未返回时为 null。</summary>
+    public double? RetryAfterSeconds { get; set; }
+    /// <summary>失败响应里读到的限流配额响应头（x-ratelimit-* 等）摘要，无则为空。</summary>
+    public string RateLimitHeaders { get; set; } = "";
     public bool Truncated { get; set; }
     public string? FinishReason { get; set; }
     public int? ReasoningTokens { get; set; }

@@ -46,6 +46,10 @@ public sealed record AssessmentBucket(
     /// <summary>该输入档每一档的逐档快照，报告第三节按输入档折叠展示。</summary>
     public IReadOnlyList<AssessmentLevelSnapshot> Snapshots { get; init; } =
         Array.Empty<AssessmentLevelSnapshot>();
+    /// <summary>因小样本偶发 429 提前终止、结果低置信；仅作参考，不参与最紧场景与首要瓶颈判定。</summary>
+    public bool LowConfidence { get; init; }
+    /// <summary>低置信判定说明（建议复测）。</summary>
+    public string ConfidenceNote { get; init; } = "";
 }
 
 /// <summary>一组使用强度下的全场景容量，用于报告矩阵。</summary>
@@ -102,6 +106,10 @@ public sealed record ScenarioCapacity(
     public double? MeasuredAvgInflight { get; init; }
     /// <summary>SLO 未达标时，健康档里观察到的最低 TTFT P95（毫秒）。</summary>
     public double? LowestTtftP95Ms { get; init; }
+    /// <summary>匹配输入档低置信（小样本限流提前终止）；人数仅作参考，不参与最紧场景判定。</summary>
+    public bool LowConfidence { get; init; }
+    /// <summary>低置信判定说明（建议复测）。</summary>
+    public string ConfidenceNote { get; init; } = "";
 }
 
 /// <summary>主要瓶颈的具体说明：是什么、当前多少、提升后大概改善多少。</summary>
@@ -176,6 +184,10 @@ public sealed record AssessmentLevelSnapshot(
     public double? DurationP50 { get; init; }
     public double? DurationP90 { get; init; }
     public double? OutputLenMax { get; init; }
+    /// <summary>该档限流/拒绝响应的状态码、Retry-After、限流响应头与响应体片段。</summary>
+    public string ThrottleDetail { get; init; } = "";
+    /// <summary>该档偶发限流经冷却复测后的说明。</summary>
+    public string RetryNote { get; init; } = "";
 }
 
 /// <summary>一次“模型服务能力评估”的结果。</summary>
