@@ -48,6 +48,7 @@ public static class ConfigStore
             var json = File.ReadAllText(path);
             var config = JsonSerializer.Deserialize<ApiConfig>(json, Options) ?? new ApiConfig();
             UnprotectSecrets(config);
+            MigrateConnectionHistory(config);
             if (!string.Equals(path, ConfigPath, StringComparison.OrdinalIgnoreCase))
             {
                 // 迁移到新位置后删掉旧文件，让旧目录保持干净
@@ -89,6 +90,11 @@ public static class ConfigStore
                         history[i] = Protect(key);
                 }
             }
+            if (node["connection_history"] is JsonArray connections)
+            {
+                foreach (var item in connections)
+                    if (item is JsonObject entry) ProtectNode(entry, "api_key");
+            }
             File.WriteAllText(ConfigPath, node.ToJsonString(WriteOptions));
         }
         catch (Exception ex)
@@ -112,8 +118,21 @@ public static class ConfigStore
     private static void UnprotectSecrets(ApiConfig config)
     {
         config.ApiKey = Unprotect(config.ApiKey);
+        config.ApiKeyHistory ??= new();
         for (var i = 0; i < config.ApiKeyHistory.Count; i++)
             config.ApiKeyHistory[i] = Unprotect(config.ApiKeyHistory[i]);
+        config.ConnectionHistory ??= new();
+        foreach (var entry in config.ConnectionHistory)
+            if (entry is not null) entry.ApiKey = Unprotect(entry.ApiKey);
+    }
+
+    /// <summary>旧版分开保存的 Base URL / API Key 历史在首次升级时配对为成对连接历史。</summary>
+    private static void MigrateConnectionHistory(ApiConfig config)
+    {
+        config.ConnectionHistory ??= new();
+        if (config.ConnectionHistory.Count > 0) return;
+        config.ConnectionHistory = ConnectionHistoryHelper.Migrate(
+            config.GatewayHistory, config.ApiKeyHistory, config.Gateway, config.ApiKey, config.Protocol);
     }
 
     /// <summary>当前 Windows 用户范围的 DPAPI 加密。失败时回退明文，保证配置仍可用。</summary>

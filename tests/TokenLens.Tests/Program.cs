@@ -41,6 +41,9 @@ internal static class Program
         Run("偶发 429 确认复测：复测通过后继续爬坡", SporadicThrottleConfirmedRetryRecovers);
         Run("偶发 429 无复测：停止并记录状态码/Retry-After/响应头细节", ThrottleDetailRecordedWithoutRetry);
         Run("评估报告：低置信与限流细节在 HTML/Markdown 正常渲染", ReportRendersLowConfidenceAndThrottleDetail);
+        Run("连接历史：API 与 Key 成对合并去重并限制 10 条", ConnectionHistoryPairsMergeAndLimit);
+        Run("连接历史：旧版分开的 API/Key 历史迁移为成对连接", ConnectionHistoryLegacyMigration);
+        Run("连接历史：展示文案对 Key 脱敏", ConnectionHistoryDisplayMasksKey);
 
         Console.WriteLine();
         Console.WriteLine($"PASS {_pass}  FAIL {Failed.Count}");
@@ -295,6 +298,69 @@ internal static class Program
         Check(snap.ThrottleDetail.Contains("Retry-After 3s"), "限流响应头细节应进入档位快照");
         Check(snap.RetryNote.Contains("复测通过"), "偶发复测说明应进入档位快照");
         AssertAllFinite(a);
+    }
+
+    private static void ConnectionHistoryPairsMergeAndLimit()
+    {
+        var history = new List<ConnectionHistoryEntry>
+        {
+            new() { Gateway = "https://a.example.com/v1", ApiKey = "key-a", Protocol = "anthropic" },
+            new() { Gateway = "https://b.example.com/v1", ApiKey = "key-b", Protocol = "openai" },
+            new() { Gateway = "https://a.example.com/v1", ApiKey = "key-a-other", Protocol = "" },
+        };
+        var merged = ConnectionHistoryHelper.Merge(history,
+            new ConnectionHistoryEntry { Gateway = " https://B.example.com/v1 ", ApiKey = "key-b", Protocol = "auto" });
+        Check(merged.Count == 3, $"相同（网关+Key）应去重，实际 {merged.Count} 条");
+        Check(merged[0].Gateway == "https://B.example.com/v1" && merged[0].ApiKey == "key-b" && merged[0].Protocol == "auto",
+            "当前连接应排在最前并更新协议");
+        Check(merged.Count(e => e.Gateway == "https://a.example.com/v1") == 2,
+            "同一网关搭配不同 Key 应各保留一条");
+        Check(merged.Any(e => e.Gateway == "https://a.example.com/v1" && e.ApiKey == "key-a-other" && e.Protocol == "openai"),
+            "空协议应归一化为 openai");
+
+        Check(ConnectionHistoryHelper.Merge(history, new ConnectionHistoryEntry { Gateway = "x", ApiKey = "" }).Count == 3,
+            "缺少 Key 的当前连接不应写入历史");
+
+        var many = Enumerable.Range(0, 15)
+            .Select(i => new ConnectionHistoryEntry { Gateway = $"https://e{i}.example.com/v1", ApiKey = $"k{i}" });
+        var limited = ConnectionHistoryHelper.Merge(many, null);
+        Check(limited.Count == ConnectionHistoryHelper.MaxItems, $"历史最多保留 10 条，实际 {limited.Count}");
+        Check(limited[0].ApiKey == "k0", "截断时应保留最前面的 10 条");
+    }
+
+    private static void ConnectionHistoryLegacyMigration()
+    {
+        var migrated = ConnectionHistoryHelper.Migrate(
+            new[] { "https://old1.example.com/v1", "https://old2.example.com/v1", "https://old3.example.com/v1" },
+            new[] { "legacy-key-1", "legacy-key-2" },
+            "https://current.example.com/v1", "current-key", "anthropic");
+        Check(migrated.Count == 3, $"应按顺序配对出 3 条（当前 + 2 条旧历史），实际 {migrated.Count}");
+        Check(migrated[0].Gateway == "https://current.example.com/v1" && migrated[0].ApiKey == "current-key" &&
+              migrated[0].Protocol == "anthropic", "当前连接应置顶并保留协议");
+        Check(migrated[1].Gateway == "https://old1.example.com/v1" && migrated[1].ApiKey == "legacy-key-1",
+            "旧网关与旧 Key 应按相同顺序配对");
+        Check(migrated[2].Gateway == "https://old2.example.com/v1" && migrated[2].ApiKey == "legacy-key-2",
+            "第二条旧历史应成对保留");
+        Check(migrated.All(e => !string.IsNullOrWhiteSpace(e.ApiKey)), "迁移结果不应出现缺 Key 的半条记录");
+
+        var currentDuplicated = ConnectionHistoryHelper.Migrate(
+            new[] { "https://current.example.com/v1" }, new[] { "current-key" },
+            "https://current.example.com/v1", "current-key", "openai");
+        Check(currentDuplicated.Count == 1, "当前连接与旧历史重复时不应产生两条");
+    }
+
+    private static void ConnectionHistoryDisplayMasksKey()
+    {
+        var longKey = "sk-1234567890abcdef";
+        var text = ConnectionHistoryHelper.Display(new ConnectionHistoryEntry
+        {
+            Gateway = "https://api.example.com/v1", ApiKey = longKey,
+        });
+        Check(text.Contains("https://api.example.com/v1"), "展示应包含 Base URL");
+        Check(text.Contains("sk-1") && text.Contains("cdef"), "展示应保留 Key 首尾 4 位");
+        Check(!text.Contains(longKey), "展示不应出现完整 Key");
+        var shortText = ConnectionHistoryHelper.MaskKey("abc");
+        Check(!shortText.Contains("abc") || shortText.StartsWith("••••"), "短 Key 也应脱敏展示");
     }
 
     private static void ReportRendersLowConfidenceAndThrottleDetail()

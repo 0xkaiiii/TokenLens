@@ -261,7 +261,7 @@
                           BorderThickness="1" CornerRadius="10" Padding="6" Width="360">
                     <StackPanel>
                       <TextBlock x:Name="ConnectionHistoryTitle" Style="{StaticResource Caption}"
-                                 Margin="10,4,0,6"/>
+                                 TextWrapping="Wrap" Margin="10,4,10,6"/>
                       <Grid>
                         <ListBox x:Name="ConnectionHistoryList" MaxHeight="260" Background="Transparent"
                                  BorderThickness="0" ItemContainerStyle="{StaticResource PickerListItem}"
@@ -1550,19 +1550,19 @@
                         <ComboBox x:Name="QuotaScenarioBox" SelectionChanged="QuotaScenario_Changed"
                                   HorizontalAlignment="Stretch"
                                   ToolTip="{loc:T Ui_Quota_ScenarioList}"
-                                  ToolTipService.InitialShowDelay="200">
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioSupport}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioSupportTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioKnowledgeBase}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioKnowledgeBaseTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioWriting}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioWritingTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCodingAgent}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioCodingAgentTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioFull}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioFullTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCustom}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioCustomTooltip}"/>
+                                  ToolTipService.InitialShowDelay="200">
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioSupport}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioSupportTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioKnowledgeBase}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioKnowledgeBaseTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioWriting}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioWritingTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCodingAgent}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioCodingAgentTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioFull}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioFullTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCustom}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioCustomTooltip}"/>
                       </ComboBox>
                       </StackPanel>
                     </Grid>

@@ -26,8 +26,8 @@ public static partial class Loc
         Add("Ui_Win_Minimize", "最小化", "Minimize");
         Add("Ui_Win_Maximize", "最大化", "Maximize");
         Add("Ui_Win_Close", "关闭", "Close");
-        Add("Ui_Conn_BaseUrlHistoryTooltip", "历史 Base URL（可选择、可删除）", "Base URL history (selectable, deletable)");
-        Add("Ui_Conn_ApiKeyHistoryTooltip", "历史 API Key（可选择、可删除）", "API Key history (selectable, deletable)");
+        Add("Ui_Conn_BaseUrlHistoryTooltip", "连接历史（API 与 Key 成对保存，选择一条一并回填，可删除）", "Connection history (API and key saved as a pair; select one to fill both; deletable)");
+        Add("Ui_Conn_ApiKeyHistoryTooltip", "连接历史（与 Base URL 成对保存，选择一条一并回填，可删除）", "Connection history (saved paired with Base URL; select one to fill both; deletable)");
         Add("Ui_Conn_Protocol", "协议", "Protocol");
         Add("Ui_Conn_ProtocolOpenAI", "OpenAI 兼容", "OpenAI-compatible");
         Add("Ui_Conn_ProtocolAuto", "自动识别", "Auto-detect");

@@ -301,15 +301,16 @@ public partial class MainWindow : Window
     private readonly List<GenResult> _genHistory = new();
     private string _apiKey = "";
     private bool _initializing = true;
-    private List<string> _gatewayHistory = new();
-    private List<string> _keyHistory = new();
-    private bool _historyForApiKey;
+    private List<ConnectionHistoryEntry> _connectionHistory = new();
+    private Button? _historyAnchor;
     private bool _chatBusy;
 
-    /// <summary>连接条历史记录下拉中的一行。</summary>
+    /// <summary>连接条历史记录下拉中的一行（Base URL + API Key 成对保存）。</summary>
     public sealed class ConnectionHistoryItem
     {
-        public string Value { get; init; } = "";
+        public string Gateway { get; init; } = "";
+        public string ApiKey { get; init; } = "";
+        public string Protocol { get; init; } = "openai";
         public string Display { get; init; } = "";
     }
 
@@ -334,8 +335,7 @@ public partial class MainWindow : Window
         GatewayBox.Text = config.Gateway;
         ApiKeyBox.Password = config.ApiKey;
         _apiKey = config.ApiKey;
-        _gatewayHistory = config.GatewayHistory ?? new();
-        _keyHistory = config.ApiKeyHistory ?? new();
+        _connectionHistory = config.ConnectionHistory ?? new();
         ProtocolBox.SelectedIndex = config.Protocol == "anthropic" ? 1 : config.Protocol == "auto" ? 2 : 0;
         UpdateConnectionSummary();
         if (string.IsNullOrWhiteSpace(config.Gateway) || string.IsNullOrWhiteSpace(config.ApiKey))
@@ -1458,31 +1458,36 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------------ 连接信息历史
     private void GatewayHistory_Click(object sender, RoutedEventArgs e)
-        => ShowConnectionHistory(forApiKey: false, (Button)sender);
+        => ShowConnectionHistory((Button)sender);
 
     private void ApiKeyHistory_Click(object sender, RoutedEventArgs e)
-        => ShowConnectionHistory(forApiKey: true, (Button)sender);
+        => ShowConnectionHistory((Button)sender);
 
-    private void ShowConnectionHistory(bool forApiKey, Button anchor)
+    /// <summary>两个历史按钮共用同一份成对连接列表：选择一条即同时回填 Base URL、API Key 与协议。</summary>
+    private void ShowConnectionHistory(Button anchor)
     {
-        _historyForApiKey = forApiKey;
-        var current = forApiKey ? ApiKeyBox.Password : GatewayBox.Text.Trim();
-        var merged = MergeHistory(forApiKey ? _keyHistory : _gatewayHistory, current,
-            forApiKey ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
-        if (forApiKey) _keyHistory = merged;
-        else _gatewayHistory = merged;
+        var current = new ConnectionHistoryEntry
+        {
+            Gateway = GatewayBox.Text.Trim(),
+            ApiKey = ApiKeyBox.Password,
+            Protocol = Protocol,
+        };
+        _connectionHistory = ConnectionHistoryHelper.Merge(_connectionHistory, current);
 
         UpdateConnectionHistoryTexts();
-        var items = merged.Select(v => new ConnectionHistoryItem
+        var items = _connectionHistory.Select(entry => new ConnectionHistoryItem
         {
-            Value = v,
-            Display = forApiKey ? MaskKey(v) : v,
+            Gateway = entry.Gateway,
+            ApiKey = entry.ApiKey,
+            Protocol = ConnectionHistoryHelper.NormalizeProtocol(entry.Protocol),
+            Display = ConnectionHistoryHelper.Display(entry),
         }).ToList();
         ConnectionHistoryList.ItemsSource = items;
         ConnectionHistoryList.SelectedItem = null;
         var empty = items.Count == 0;
         ConnectionHistoryList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
         ConnectionHistoryEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        _historyAnchor = anchor;
         ConnectionHistoryPopup.PlacementTarget = anchor;
         ConnectionHistoryPopup.IsOpen = true;
     }
@@ -1490,10 +1495,9 @@ public partial class MainWindow : Window
     private void UpdateConnectionHistoryTexts()
     {
         if (ConnectionHistoryTitle is null) return;
-        ConnectionHistoryTitle.Text = _historyForApiKey
-            ? Loc.T("API Key 历史（仅保存在本机，列表中只显示首尾字符）",
-                "API Key history (stored locally only; only leading and trailing characters are shown)")
-            : Loc.T("Base URL 历史", "Base URL history");
+        ConnectionHistoryTitle.Text = Loc.T(
+            "连接历史（选择一条同时填入 Base URL 与 API Key；仅保存在本机，Key 只显示首尾字符）",
+            "Connection history (select one to fill Base URL and API Key together; stored locally only, key masked)");
         if (ConnectionHistoryEmpty is not null)
             ConnectionHistoryEmpty.Text = Loc.T("暂无历史记录", "No history yet");
     }
@@ -1501,15 +1505,15 @@ public partial class MainWindow : Window
     private void ConnectionHistory_Selected(object sender, SelectionChangedEventArgs e)
     {
         if (ConnectionHistoryList.SelectedItem is not ConnectionHistoryItem item) return;
-        if (_historyForApiKey)
+        GatewayBox.Text = item.Gateway;
+        ApiKeyBox.Password = item.ApiKey;
+        _apiKey = item.ApiKey;
+        ProtocolBox.SelectedIndex = item.Protocol switch
         {
-            ApiKeyBox.Password = item.Value;
-            _apiKey = item.Value;
-        }
-        else
-        {
-            GatewayBox.Text = item.Value;
-        }
+            "anthropic" => 1,
+            "auto" => 2,
+            _ => 0,
+        };
         ConnectionHistoryPopup.IsOpen = false;
         ConnectionHistoryList.SelectedItem = null;
         try { ConfigStore.Save(CollectConfig()); } catch { /* 保存失败不影响使用 */ }
@@ -1519,32 +1523,20 @@ public partial class MainWindow : Window
     {
         e.Handled = true;
         if (sender is not Button { Tag: ConnectionHistoryItem item }) return;
-        if (_historyForApiKey)
+        var isCurrent = string.Equals(GatewayBox.Text.Trim(), item.Gateway, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(ApiKeyBox.Password, item.ApiKey, StringComparison.Ordinal);
+        _connectionHistory.RemoveAll(entry =>
+            string.Equals(entry.Gateway, item.Gateway, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(entry.ApiKey, item.ApiKey, StringComparison.Ordinal));
+        if (isCurrent)
         {
-            _keyHistory.RemoveAll(v => string.Equals(v, item.Value, StringComparison.Ordinal));
-            if (string.Equals(ApiKeyBox.Password, item.Value, StringComparison.Ordinal))
-            {
-                ApiKeyBox.Password = "";
-                _apiKey = "";
-            }
-        }
-        else
-        {
-            _gatewayHistory.RemoveAll(v =>
-                string.Equals(v, item.Value, StringComparison.OrdinalIgnoreCase));
-            if (string.Equals(GatewayBox.Text.Trim(), item.Value, StringComparison.OrdinalIgnoreCase))
-                GatewayBox.Text = "";
+            // 当前连接就在这条历史里：一并清空，避免关闭时再次被写回历史。
+            GatewayBox.Text = "";
+            ApiKeyBox.Password = "";
+            _apiKey = "";
         }
         try { ConfigStore.Save(CollectConfig()); } catch { /* 保存失败不影响使用 */ }
-        ShowConnectionHistory(_historyForApiKey, _historyForApiKey ? ApiKeyHistoryButton : GatewayHistoryButton);
-    }
-
-    /// <summary>历史里的 Key 只显示首尾 4 位，避免整串密钥出现在屏幕上。</summary>
-    private static string MaskKey(string key)
-    {
-        if (string.IsNullOrEmpty(key)) return Loc.T("（空）", "(empty)");
-        if (key.Length <= 10) return "••••" + key[^Math.Min(4, key.Length)..];
-        return key[..4] + "••••••••" + key[^4..];
+        ShowConnectionHistory(_historyAnchor ?? GatewayHistoryButton);
     }
 
     private static int IntOf(TextBox box, int fallback = 0) =>
@@ -1576,8 +1568,16 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
-    private ApiConfig CollectConfig() => new()
+    private ApiConfig CollectConfig()
     {
+        var connections = ConnectionHistoryHelper.Merge(_connectionHistory, new ConnectionHistoryEntry
+        {
+            Gateway = Gateway,
+            ApiKey = ApiKeyBox.Password,
+            Protocol = Protocol,
+        });
+        return new ApiConfig
+        {
         Gateway = Gateway,
         ApiKey = ApiKeyBox.Password,
         Model = new[] { ChatModelBox.Text.Trim(), StressModelBox.Text.Trim(), GenModelBox.Text.Trim() }
@@ -1609,25 +1609,16 @@ public partial class MainWindow : Window
         Theme = ThemeManager.Mode,
         Language = Loc.PersistedMode,
         PerfBaselines = _perfBaselines,
-        GatewayHistory = MergeHistory(_gatewayHistory, Gateway, StringComparer.OrdinalIgnoreCase),
-        ApiKeyHistory = MergeHistory(_keyHistory, ApiKeyBox.Password, StringComparer.Ordinal),
+        ConnectionHistory = connections,
+        // 旧字段继续同步维护，保证降级旧版本时仍能读到分开的历史列表
+        GatewayHistory = connections.Select(e => e.Gateway)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(ConnectionHistoryHelper.MaxItems).ToList(),
+        ApiKeyHistory = connections.Select(e => e.ApiKey)
+            .Distinct(StringComparer.Ordinal).Take(ConnectionHistoryHelper.MaxItems).ToList(),
         ModelCapabilityCache = _capabilityCache,
         RouteMode = ApiClient.RouteMode,
         IntranetDirect = true,
-    };
-
-    /// <summary>把当前值插到历史最前面，去重并只保留最近 10 条。</summary>
-    private static List<string> MergeHistory(IEnumerable<string> history, string value,
-        StringComparer comparer, int max = 10)
-    {
-        var list = history.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
-        var trimmed = (value ?? "").Trim();
-        if (trimmed.Length > 0)
-        {
-            list.RemoveAll(v => comparer.Equals(v, trimmed));
-            list.Insert(0, trimmed);
-        }
-        return list.Take(max).ToList();
+        };
     }
 
     private void CopyChatOutput_Click(object sender, RoutedEventArgs e)

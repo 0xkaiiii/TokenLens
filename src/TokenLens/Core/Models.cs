@@ -48,10 +48,12 @@ public sealed class ApiConfig
     public string Language { get; set; } = "system";
     /// <summary>按「端点|模型」保存的压测历史基线，用于回归判断。</summary>
     public Dictionary<string, PerfBaseline> PerfBaselines { get; set; } = new();
-    /// <summary>填写过的 Base URL 历史（最近在前，最多 10 条）。</summary>
+    /// <summary>填写过的 Base URL 历史（最近在前，最多 10 条）。保留用于旧版本兼容，由 ConnectionHistory 同步维护。</summary>
     public List<string> GatewayHistory { get; set; } = new();
     /// <summary>填写过的 API Key 历史（最近在前，最多 10 条）。只存本机配置，不随 exe 分发。</summary>
     public List<string> ApiKeyHistory { get; set; } = new();
+    /// <summary>成对保存的连接历史（Base URL + API Key + 协议，最近在前，最多 10 条）；选择时一起回填。</summary>
+    public List<ConnectionHistoryEntry> ConnectionHistory { get; set; } = new();
     /// <summary>按「端点|模型|协议」缓存的实测能力（是否强制思考、关闭参数等），测试开始时刷新。</summary>
     public Dictionary<string, CapabilityCacheEntry> ModelCapabilityCache { get; set; } = new();
     /// <summary>连接选路：auto（默认，实测直连/系统代理/本地代理）/ direct / proxy。</summary>
