@@ -756,8 +756,8 @@ public static class ConcurrencyService
         var verdict = successRate < 95
             ? (successRate >= 50 ? Loc.T("偶发失败", "Intermittent failures") : Loc.T("大量失败", "Heavy failures"))
             : throttled > 0 ? Loc.T("触发限流", "Rate limited")
-            : goodRate < 50 ? Loc.T("严重超 SLO", "Severely over SLO")
-            : goodRate < 95 ? Loc.T("超 SLO", "Over SLO")
+            : goodRate < 50 ? Loc.T("首字等待严重超限", "Severely over first-token wait target")
+            : goodRate < 95 ? Loc.T("首字等待超限", "Over first-token wait target")
             : successRate < 99.5 ? Loc.T("偶发失败", "Intermittent failures")
             : Loc.T("正常", "Normal");
         var errors = results.Where(r => !r.Ok)

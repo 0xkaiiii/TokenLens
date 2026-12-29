@@ -15,13 +15,13 @@ public static class ServiceAssessmentService
         // 首字等待容忍取值依据：NN/g 0.1s 即时 / 1s 保持心流 / 10s 注意力上限；MLPerf Inference Server 首字等待≤2s、Interactive≤450ms；
         // 代码补全调研（599 名从业者）：85% 要求 token 级≤200ms，仅 15% 接受>400ms，仅 4% 接受语句级>5s；
         // AWS Agentic AI Lens：对话/客服数百 ms～1s，Agent 需流式/进度反馈，多秒可接受。
-        new("chat", Loc.T("轻量客服", "Lightweight Support"), 1000, 500, 10, 2.0, 0.9, 1.5, 12, 0.30, 1500),
-        new("office", Loc.T("办公助手", "Office Assistant"), 8000, 1000, 30, 0.5, 0.4, 1.5, 12, 0.50, 2000),
-        new("rag", Loc.T("知识库问答", "Knowledge Base Q&A"), 16000, 800, 20, 0.5, 0.4, 1.5, 12, 0.60, 3000),
-        new("coding", Loc.T("编码助手", "Coding Assistant"), 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 30, 0.60, 5000),
-        new("agent", Loc.T("通用 Agent", "General Agent"), 32000, 2000, 120, 0.2, 0.5, 1.5, 15, 0.50, 8000),
-        new("longdoc", Loc.T("长文档审阅", "Long-Document Review"), 64000, 2000, 120, 0.1, 0.3, 1.5, 10, 0.30, 15000),
-        new("repo", Loc.T("仓库级编码", "Repo-Level Coding"), 128000, 4000, 300, 0.1, 0.2, 1.5, 10, 0.40, 20000),
+        new("chat", Loc.T("轻量客服", "Lightweight Support"), 1000, 500, 10, 2.0, 0.9, 1.5, 60, 0.30, 1500),
+        new("office", Loc.T("办公助手", "Office Assistant"), 8000, 1000, 30, 0.5, 0.4, 1.5, 60, 0.50, 2000),
+        new("rag", Loc.T("知识库问答", "Knowledge Base Q&A"), 16000, 800, 20, 0.5, 0.4, 1.5, 60, 0.60, 3000),
+        new("coding", Loc.T("编码助手", "Coding Assistant"), 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 60, 0.60, 5000),
+        new("agent", Loc.T("通用 Agent", "General Agent"), 32000, 2000, 120, 0.2, 0.5, 1.5, 60, 0.50, 8000),
+        new("longdoc", Loc.T("长文档审阅", "Long-Document Review"), 64000, 2000, 120, 0.1, 0.3, 1.5, 60, 0.30, 15000),
+        new("repo", Loc.T("仓库级编码", "Repo-Level Coding"), 128000, 4000, 300, 0.1, 0.2, 1.5, 60, 0.40, 20000),
     };
 
     /// <summary>内置七套人员场景画像。</summary>

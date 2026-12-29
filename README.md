@@ -85,7 +85,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 #### 报告与口径
 
 - 报告按「结论 → 主结果 → 证据 → 口径与附录」组织：同一事实只出现一次，不同场景/模型/并发档分别统计，原始明细、提示词与长口径收纳在折叠附录中。
-- 模型服务能力评估采用场景级“首字等待 + 出字速度”体验要求达标档 × 0.7 安全系数；报告“实测体验与资源”按输入档与并发标明测试条件，“宣称 RPM / TPM 与实测对照”只客观展示数值（手工填写优先，留空从 429 报错查找，不参与容量折算），附录默认折叠给出概念解释、场景体验要求与行业参考数据来源；人数结果是偏保守的规划容量，不是纯吞吐极限。
+- 模型服务能力评估采用场景级“首字等待 + 出字速度（统一 60 tok/s 基本门槛）”体验要求达标档 × 0.7 安全系数；报告按「一页结论 → 实测体验 → 场景容量 → 逐档原始数据 → 附录」组织：场景容量表直接列出达到目标人数所需提升的 RPM / TPM / decode / 并发数值，原始数据表过长内容省略并可悬停查看完整内容；宣称 RPM / TPM 只作对照（手工填写优先，留空从 429 报错查找，不参与容量折算）；附录默认折叠给出口径、概念解释、场景体验要求与行业参考数据来源。人数结果是偏保守的规划容量，不是纯吞吐极限。
 - 报告页头与页脚带 Token Lens Logo、产品名与版本号。
 - PDF 由本机 Edge / Chrome 无头模式生成 A4 版式，自动展开折叠区。
 - 分位样本不足时显示为 `—`：P95 需 ≥ 20、P99 需 ≥ 100、P99.9 需 ≥ 1000 个成功样本。
@@ -169,7 +169,7 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 | Load test | Apply concurrency/rate pressure to a single model: fixed concurrency, fixed rate, auto step-up, burst/ramp, mixed load |
 | Scenarios & capacity | Repeat 10 fixed scenarios to evaluate sustained capacity and cache benefit, with self-baseline and official benchmark comparison |
 | Quota boundary | Step up pressure until the first 429, identify whether RPM, TPM, concurrent streams or burst rate hits first, parse `Retry-After` for a suggested safe value |
-| Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing; show experience and resources by input tier and concurrency, compare claimed vs measured RPM/TPM, and translate measured limits into users served per scenario and the primary bottleneck |
+| Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing; present experience, scenario capacity with required RPM/TPM/decode targets, and raw per-tier data; compare claimed vs measured RPM/TPM and translate measured limits into users served per scenario and the primary bottleneck |
 | Reseller authenticity check | Verify response structure, cache read/write and thinking signatures to check whether a Claude/Anthropic relay follows official behavior |
 | History | Automatic HTML reports and raw data; open, export to HTML / PDF / Markdown / JSON, delete |
 
@@ -204,7 +204,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 #### Reports & methodology
 
 - Reports follow **Conclusion → Main results → Evidence → Definitions & Appendix**: each fact appears once, scopes such as scenario / model / load level are reported separately, and raw details, prompts and long definitions stay in folded appendices.
-- Service capability assessment uses scenario-level first-token wait and streaming-speed requirements with a 0.7 safety factor. “Measured Experience & Resources” labels test conditions by input tier and concurrency; “Claimed vs Measured RPM / TPM” shows values objectively (manual entry first; otherwise looked up in 429 errors; never used in capacity calculations); the folded appendix provides concept definitions, scenario experience requirements and industry reference data with sources. Reported user counts are a conservative planning capacity, not a raw throughput ceiling.
+- Service capability assessment uses scenario-level first-token wait and streaming-speed requirements (a uniform 60 tok/s basic threshold) with a 0.7 safety factor. The report follows “Summary → Measured Experience → Scenario Capacity → Raw Per-Tier Data → Appendix”: scenario capacity lists required RPM / TPM / decode / concurrency values to reach each target, raw tables truncate long content with full hover text, claimed RPM / TPM are shown for comparison only (manual entry first; otherwise looked up in 429 errors; never used in capacity calculations), and the folded appendix provides methodology, concept definitions, scenario experience requirements and industry reference data with sources. Reported user counts are a conservative planning capacity, not a raw throughput ceiling.
 - Report header and footer carry the Token Lens logo, product name and version.
 - PDF export uses local Edge / Chrome headless mode for A4 layout and expands collapsed sections automatically.
 - Percentiles show `—` when samples are insufficient: P95 needs ≥ 20, P99 needs ≥ 100, P99.9 needs ≥ 1000 successful samples.

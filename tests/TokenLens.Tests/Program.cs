@@ -231,36 +231,48 @@ internal static class Program
 
         var html = ServiceAssessmentReport.Html(a);
         var md = ServiceAssessmentReport.Markdown(a);
-        Check(html.Contains("宣称 RPM / TPM 与实测对照") && html.Contains("1,000"),
-            "HTML 报告应展示宣称 RPM/TPM 对照章节与数值 1,000");
-        Check(html.Contains("实测值（按输入档与并发）"), "HTML 报告应展示按输入档与并发的实测值表");
+        Check(html.Contains("宣称 RPM") && html.Contains("1,000 次/分"),
+            "HTML 报告应在结论/当前场景卡中展示宣称 RPM 数值 1,000");
+        Check(html.Contains("平台宣称/提示值") && html.Contains("仅对照"),
+            "HTML 当前场景卡应展示平台宣称/提示值（仅对照）");
+        Check(!html.Contains("宣称 RPM / TPM 与实测对照"), "宣称对照不应再作为独立章节重复出现");
         Check(!html.Contains("硬上限参与"), "HTML 报告不应再把 429 提示写成容量硬上限");
         Check(html.Contains("概念解释与行业参考数据"), "HTML 报告应包含调研来源附录");
         Check(html.Contains("<details class=\"fold\"><summary>概念解释与行业参考数据"),
             "调研来源附录在 HTML 中应默认折叠");
-        Check(html.Contains("OpenRouter") && html.Contains("Datadog") && html.Contains("workbuddy-usage-status"),
-            "HTML 调研附录应列出公开来源");
-        Check(md.Contains("宣称 RPM / TPM 与实测对照") && md.Contains("1,000"),
-            "Markdown 报告应展示宣称 RPM/TPM 对照章节与数值 1,000");
-        Check(md.Contains("## 附录：概念解释与行业参考数据"), "Markdown 报告末尾应包含概念解释与行业参考数据");
+        Check(html.Contains("OpenRouter") && html.Contains("Datadog") &&
+              html.Contains("Artificial Analysis") && html.Contains("tokenusage.dev"),
+            "HTML 调研附录应列出当前公开来源");
+        Check(!html.Contains("WorkBuddy") && !md.Contains("WorkBuddy"), "报告应移除 WorkBuddy 无有效信息的调研结果");
+        Check(md.Contains("宣称 RPM") && md.Contains("1,000 次/分"),
+            "Markdown 报告应展示宣称 RPM 数值 1,000");
+        Check(md.Contains("### 概念解释与行业参考数据"), "Markdown 报告末尾应包含概念解释与行业参考数据");
+        Check(html.Contains("达到目标需提升指标") && html.Contains("并发 ") &&
+              html.Contains("RPM ") && (html.Contains("TPM ") || html.Contains("✓")),
+            "场景容量表应直接列出目标所需指标与数值，并保留 RPM/TPM 英文术语");
+        Check(html.Contains("注册 / 活跃 / 并发怎么换算"), "场景容量表下方应包含注册/活跃/并发换算提示");
+        Check(ServiceAssessmentService.DefaultScenarios.All(sc => Math.Abs(sc.TargetStreamTps - 60) < 0.01),
+            "7 个场景出字速度要求应统一为 60 tok/s");
 
         int Ix(string text, string part) => text.IndexOf(part, StringComparison.Ordinal);
-        Check(Ix(html, "一、一页结论") < Ix(html, "二、实测体验与资源")
-              && Ix(html, "二、实测体验与资源") < Ix(html, "三、宣称 RPM / TPM 与实测对照")
-              && Ix(html, "三、宣称 RPM / TPM 与实测对照") < Ix(html, "四、场景容量与可服务人数")
-              && Ix(html, "四、场景容量与可服务人数") < Ix(html, "五、口径、边界与公式")
-              && Ix(html, "五、口径、边界与公式") < Ix(html, "概念解释与行业参考数据"),
-            "HTML 报告章节顺序应为：结论 → 体验与资源 → 宣称对照 → 场景容量 → 口径 → 调研附录");
-        Check(Ix(md, "## 一、一页结论") < Ix(md, "## 二、实测体验与资源")
-              && Ix(md, "## 二、实测体验与资源") < Ix(md, "## 三、宣称 RPM / TPM 与实测对照")
-              && Ix(md, "## 三、宣称 RPM / TPM 与实测对照") < Ix(md, "## 四、场景容量与可服务人数")
-              && Ix(md, "## 四、场景容量与可服务人数") < Ix(md, "## 五、口径、边界与公式")
-              && Ix(md, "## 五、口径、边界与公式") < Ix(md, "## 附录：概念解释与行业参考数据"),
+        Check(Ix(html, "一、一页结论") < Ix(html, "二、实测体验")
+              && Ix(html, "二、实测体验") < Ix(html, "三、场景容量与可服务人数")
+              && Ix(html, "三、场景容量与可服务人数") < Ix(html, "四、逐档原始数据")
+              && Ix(html, "四、逐档原始数据") < Ix(html, "<h2>附录")
+              && Ix(html, "<h2>附录") < Ix(html, "<summary>口径、边界与公式")
+              && Ix(html, "<summary>口径、边界与公式") < Ix(html, "概念解释与行业参考数据"),
+            "HTML 报告章节顺序应为：结论 → 实测体验 → 场景容量 → 逐档原始数据 → 附录（口径/调研）");
+        Check(Ix(md, "## 一、一页结论") < Ix(md, "## 二、实测体验")
+              && Ix(md, "## 二、实测体验") < Ix(md, "## 三、场景容量与可服务人数")
+              && Ix(md, "## 三、场景容量与可服务人数") < Ix(md, "## 四、逐档原始数据")
+              && Ix(md, "## 四、逐档原始数据") < Ix(md, "## 附录")
+              && Ix(md, "## 附录") < Ix(md, "### 口径、边界与公式")
+              && Ix(md, "### 口径、边界与公式") < Ix(md, "### 概念解释与行业参考数据"),
             "Markdown 报告章节顺序应与 HTML 一致");
         Check(!html.Contains("SLO") && !md.Contains("SLO"), "报告不应再出现 SLO 术语");
         Check(!html.Contains("虚报") && !md.Contains("虚报"), "报告不应使用“虚报”等定性措辞");
-        Check(html.Contains("分输入档实测资源") && html.Contains("输入档") && html.Contains("路并发"),
-            "HTML 资源章节应明确输入档与并发测试条件");
+        Check(html.Contains("四、逐档原始数据") && html.Contains("raw-overview-table"),
+            "HTML 原始数据应以紧凑输入档概览表展示");
         var sourceIds = ServiceResearchData.Sources.Select(x => x.Id).ToHashSet();
         Check(ServiceAssessmentService.DefaultScenarios.All(sc => ServiceResearchData.NoteFor(sc.Key) is not null),
             "7 个默认场景都应有体验要求调研依据");
