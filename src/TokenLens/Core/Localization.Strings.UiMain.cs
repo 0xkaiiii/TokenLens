@@ -81,8 +81,8 @@ public static partial class Loc
         Add("Ui_Gen_RunLog", "运行日志", "Run Log");
         Add("Ui_Gen_PreviewTitle", "生成结果预览", "Generation Preview");
         Add("Ui_Gen_PreviewPlaceholder", "生成结果将显示在这里", "Generated results will appear here");
-        Add("Ui_Bench_Subtitle", "快速摸底多个模型的连通性、首 Token 与生成速率", "Quickly check connectivity, time to first token, and generation speed across multiple models");
-        Add("Ui_Bench_ModeBasicTooltip", "单模型/多模型质量测评：首 Token、解码吞吐与基线", "Single- or multi-model quality benchmarking: time to first token, decode throughput, and baseline");
+        Add("Ui_Bench_Subtitle", "快速摸底多个模型的连通性、首字等待与生成速率", "Quickly check connectivity, time to first token, and generation speed across multiple models");
+        Add("Ui_Bench_ModeBasicTooltip", "单模型/多模型质量测评：首字等待、解码吞吐与基线", "Single- or multi-model quality benchmarking: time to first token, decode throughput, and baseline");
         Add("Ui_Bench_ModeLoad", "并发压测", "Concurrent Stress");
         Add("Ui_Bench_ModeLoadTooltip", "对同一模型施加并发/速率压力：容量、时延分布、限流与有效吞吐", "Apply concurrent/rate pressure to a single model: capacity, latency distribution, rate limiting, and effective throughput");
         Add("Ui_RunParams", "运行参数", "Run Parameters");
@@ -131,9 +131,9 @@ public static partial class Loc
         Add("Ui_Bench_Hold", "保持", "Hold");
         Add("Ui_Bench_HoldTooltip", "达到目标速率后保持的秒数", "Seconds to hold after reaching the target rate");
         Add("Ui_Bench_Nonce", "随机 nonce（避开前缀缓存）", "Random nonce (avoid prefix cache)");
-        Add("Ui_Bench_NonceTooltip", "在每条提示词开头加随机标识，避免网关的前缀缓存让 TTFT 偏乐观；关闭后更接近命中缓存的日常表现", "Add a random token at the start of each prompt to prevent gateway prefix caching from inflating TTFT; disable for behavior closer to normal cache-hit traffic");
+        Add("Ui_Bench_NonceTooltip", "在每条提示词开头加随机标识，避免网关的前缀缓存让首字等待偏乐观；关闭后更接近命中缓存的日常表现", "Add a random token at the start of each prompt to prevent gateway prefix caching from inflating first-token latency; disable for behavior closer to normal cache-hit traffic");
         Add("Ui_Bench_AutoStop", "阶梯自动停止", "Auto-stop on Ramp");
-        Add("Ui_Bench_AutoStopTooltip", "开启：成功率 <95%、限流 ≥5% 或 TTFT P95 超基线 5 倍时提前停止；关闭：强制跑满所选阶梯（可能产生较多请求和费用）", "Enabled: stop early when success rate <95%, rate limiting ≥5%, or TTFT P95 exceeds 5× baseline; disabled: run all selected steps to completion (may generate more requests and cost)");
+        Add("Ui_Bench_AutoStopTooltip", "开启：成功率 <95%、限流 ≥5% 或首字等待 P95 超基线 5 倍时提前停止；关闭：强制跑满所选阶梯（可能产生较多请求和费用）", "Enabled: stop early when success rate <95%, rate limiting ≥5%, or first-token wait P95 exceeds 5× baseline; disabled: run all selected steps to completion (may generate more requests and cost)");
         Add("Ui_Bench_SampleHint", "P95 需 ≥20 个成功请求，P99 需 ≥100", "P95 requires ≥20 successful requests; P99 requires ≥100");
         Add("Ui_Bench_SampleHintTooltip", "样本不足时报告与结果表显示 —，避免用 1~2 个样本得出稳定结论；可增加轮次或并发来提高样本量", "Reports and result tables show — when samples are insufficient, avoiding conclusions from only 1–2 samples; increase rounds or concurrency to add samples");
         Add("Ui_Bench_Start", "开始摸底", "Start Quick Check");
@@ -141,7 +141,7 @@ public static partial class Loc
         Add("Ui_Bench_LoadStartTooltip", "对每个选中模型单独发起 N 路并发，测该并发下的成功率与聚合吞吐", "Run N concurrent streams separately for each selected model to measure success rate and aggregate throughput at that concurrency");
         Add("Ui_Bench_ResultsTitle", "测评结果", "Results");
         Add("Ui_Bench_MetricGuide", "指标说明", "Metric Guide");
-        Add("Ui_Bench_MetricGuideTooltip", "解释首 Token、生成速率与 TPOT 的口径", "Explains how time to first token, generation speed, and TPOT are measured");
+        Add("Ui_Bench_MetricGuideTooltip", "解释首字等待、生成速率与出字间隔的口径", "Explains how first-token wait, generation speed, and time per output token are measured");
         Add("Ui_Action_ExportMenu", "导出 ▾", "Export ▾");
         Add("Ui_Export_HtmlReport", "HTML 报告", "HTML Report");
         Add("Ui_Export_PdfReport", "PDF 报告", "PDF Report");
@@ -155,7 +155,7 @@ public static partial class Loc
         Add("Ui_Bench_EmptyTitle", "还没有摸底结果", "No Quick Check results yet");
         Add("Ui_Bench_EmptyBody", "选择模型后，点击「开始摸底」。", "Select a model, then click “Start Quick Check”.");
         Add("Ui_Stress_Subtitle", "多场景回归、持续容量、缓存专项与多模态识别", "Multi-scenario regression, sustained capacity, cache-specific tests, and multimodal recognition");
-        Add("Ui_Stress_MetricGuideTooltip", "解释 TTFT、TPOT、解码速度、端到端耗时、错误率与自基线", "Explains TTFT, TPOT, decode speed, end-to-end latency, error rate, and self-baseline");
+        Add("Ui_Stress_MetricGuideTooltip", "解释首字等待、出字间隔、解码速度、端到端耗时、错误率与自基线", "Explains first-token wait, time per output token, decode speed, end-to-end latency, error rate, and self-baseline");
         Add("Ui_Stress_SetBaseline", "设为基线", "Set as Baseline");
         Add("Ui_Stress_SetBaselineTooltip", "把本次压测结果保存为该模型/端点的历史基线，用于后续回归对比；再次点击会更新基线", "Save this stress-test result as the historical baseline for this model/endpoint for future regression comparison; click again to update the baseline");
         Add("Ui_Stress_SettingsSubtitle", "场景组 × 轮次 × 重复，合并样本后计算分位", "Scenario groups × Rounds × Repeats; samples are merged before computing percentiles");
@@ -283,6 +283,11 @@ public static partial class Loc
         Add("Ui_Assessment_TargetUsersPlaceholder", "留空自动推演", "Leave empty for auto estimation");
         Add("Ui_Assessment_UsersUnit", "人", "users");
         Add("Ui_Assessment_TargetUsersHint", "填写后重点分析目标缺口", "When filled, focuses on the target gap");
+        Add("Ui_Assessment_ClaimedLimits", "厂商宣称 RPM / TPM（可选）", "Vendor-Claimed RPM / TPM (Optional)");
+        Add("Ui_Assessment_ClaimedLimitsTooltip", "手工填写服务商宣称的 RPM / TPM，只用于报告里与实测值客观对照，不影响可服务人数和瓶颈折算。留空时尝试从 429 报错中查找；找不到则留空。",
+            "Enter the provider's claimed RPM / TPM for objective comparison with measured values in the report; it does not affect serviceable-user or bottleneck calculations. When left blank, the report looks for values in 429 responses; if none is found, the field stays blank.");
+        Add("Ui_Assessment_ClaimedLimitsHint", "留空时从 429 报错中查找；找不到报告留空。仅作对照，不参与容量折算。",
+            "Left blank: looked up in 429 responses; shown as — if not found. Comparison only; not used in capacity calculations.");
         Add("Ui_Assessment_CacheMode", "缓存口径", "Cache Mode");
         Add("Ui_Assessment_CacheModeTooltip", "默认按场景内置命中率折算；可关闭缓存或实测热缓存", "By default converts using built-in hit rates per scenario; you can disable caching or measure hot cache");
         Add("Ui_Assessment_CacheBuiltin", "内置命中率（默认）", "Built-in Hit Rate (Default)");
@@ -322,7 +327,7 @@ public static partial class Loc
         Add("Ui_Assessment_HideDetails", "收起口径与提示 ▴", "Hide basis & notes ▴");
         Add("Ui_Assessment_DetailsTooltip", "展开或收起测试条件、提示与瓶颈提升建议", "Expand or collapse test conditions, notes and bottleneck recommendations");
         Add("Ui_Assessment_ResultsTitle", "评估结果", "Assessment Results");
-        Add("Ui_Assessment_ResultsSubtitle", "各场景可服务人数与瓶颈（已按首 Token SLO 折算）", "Servable users and bottlenecks by scenario (scaled by TTFT SLO)");
+        Add("Ui_Assessment_ResultsSubtitle", "各场景可服务人数与瓶颈（已按首字等待要求折算）", "Servable users and bottlenecks by scenario (scaled by First-Token Wait Requirement)");
         Add("Ui_Assessment_EmptyTitle", "还没有评估结果", "No assessment results yet");
         Add("Ui_Assessment_EmptyBody", "选择测试输入档后点击「开始评估」，这里会显示各场景可服务人数与瓶颈。", "Select test input tiers and click “Start Assessment”; servable users and bottlenecks by scenario will appear here.");
         Add("Ui_History_Subtitle", "每次测试运行会自动保存原始数据与报告，可重新导出或删除。", "Each test run automatically saves raw data and reports; you can re-export or delete them.");

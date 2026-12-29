@@ -266,4 +266,16 @@ public sealed record ServiceAssessment(
     string Headline,
     string PrimaryBottleneck,
     string TestConditions,
-    string? Warning);
+    string? Warning)
+{
+    /// <summary>宣称的 RPM：优先手工填写；留空时为 429 报错中提示的数值（归属可能为分组共享/上游，仅作对照）；都没有为 null。</summary>
+    public double? ClaimedRpm { get; init; }
+    /// <summary>宣称的 TPM：优先手工填写；留空时为 429 报错中提示的数值；都没有为 null。</summary>
+    public double? ClaimedTpm { get; init; }
+    /// <summary>宣称 RPM 的来源（手工填写 / 429 提示）。</summary>
+    public string ClaimedRpmSource { get; init; } = "";
+    /// <summary>宣称 TPM 的来源（手工填写 / 429 提示）。</summary>
+    public string ClaimedTpmSource { get; init; } = "";
+    /// <summary>429 响应中提示数值的原文摘要（如有）。</summary>
+    public string ClaimedLimitEvidence { get; init; } = "";
+}

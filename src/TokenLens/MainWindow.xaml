@@ -2033,6 +2033,23 @@
                         </StackPanel>
                       </Grid>
 
+                      <!-- 宣称配额（可选）：仅用于报告对照，不影响容量折算 -->
+                      <StackPanel Margin="0,14,0,0">
+                        <TextBlock Text="{loc:T Ui_Assessment_ClaimedLimits}" Style="{StaticResource FieldLabelTop}"
+                                   ToolTip="{loc:T Ui_Assessment_ClaimedLimitsTooltip}"/>
+                        <WrapPanel>
+                          <TextBlock Text="RPM" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                          <TextBox x:Name="AssessmentClaimedRpmBox" Style="{StaticResource NumericBox}"
+                                   Width="120" Margin="0,0,18,0" Text=""
+                                   ToolTip="{loc:T Ui_Assessment_ClaimedLimitsTooltip}"/>
+                          <TextBlock Text="TPM" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+                          <TextBox x:Name="AssessmentClaimedTpmBox" Style="{StaticResource NumericBox}"
+                                   Width="140" Text=""
+                                   ToolTip="{loc:T Ui_Assessment_ClaimedLimitsTooltip}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{loc:T Ui_Assessment_ClaimedLimitsHint}" Style="{StaticResource FieldHint}"/>
+                      </StackPanel>
+
                       <!-- 第三行：测试输入档 Chip 多选 -->
                       <StackPanel Margin="0,14,0,0">
                         <TextBlock Text="{loc:T Ui_Assessment_InputTiers}" Style="{StaticResource FieldLabelTop}"

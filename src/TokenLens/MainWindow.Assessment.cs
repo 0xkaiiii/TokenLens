@@ -146,6 +146,9 @@ public partial class MainWindow
         var singleRounds = Math.Clamp(IntOf(AssessmentSingleRoundsBox.Text, 20), 1, 20);
         var includeQuota = AssessmentQuotaCheck.IsChecked == true;
         var targetUsers = Math.Clamp(IntOf(AssessmentTargetUsersBox.Text, 0), 0, 1_000_000);
+        var claimedRpm = Math.Max(0, DoubleOf(AssessmentClaimedRpmBox?.Text, 0));
+        var claimedTpmRaw = DoubleOf(AssessmentClaimedTpmBox?.Text, 0);
+        double? claimedTpm = claimedTpmRaw > 0 ? claimedTpmRaw : null;
         const double intensity = 1.0;
         var intensityLabel = Loc.T("自动（轻量 / 日常 / 重度）", "Auto (Light / Daily / Heavy)");
         var cacheModeIndex = AssessmentCacheModeBox.SelectedIndex;
@@ -341,7 +344,7 @@ public partial class MainWindow
                 0, null, null,
                 targetUsers, intensity, intensityLabel, "", cacheLabel, cacheHitRate, 0.1,
                 primaryBucket.InputTokens, primaryBucket.Name, primaryBucket.InputTokens, primaryBucket.MaxTokens,
-                bucketResults, useBuiltInCache);
+                bucketResults, useBuiltInCache, claimedRpm, claimedTpm);
             assessment = assessment with
             {
                 TestConditions = assessment.TestConditions +
@@ -592,6 +595,18 @@ public partial class MainWindow
             text += Loc.F(" | 瓶颈：{0}（{1}），当前 {2} {3}，建议提升到 {4}。",
                 " | Bottleneck: {0} ({1}); current {2} {3}; recommended target {4}.",
                 detail.Kind, detail.Source, detail.CurrentValue, detail.Unit, detail.SuggestedTarget);
+        if (assessment.ClaimedRpm is double claimedRpm || assessment.ClaimedTpm is double claimedTpm)
+        {
+            var parts = new List<string>();
+            if (assessment.ClaimedRpm is double rpm)
+                parts.Add(Loc.F("RPM {0} 次/分{1}", "RPM {0} req/min{1}", FormatNumber(rpm),
+                    string.IsNullOrWhiteSpace(assessment.ClaimedRpmSource) ? "" : Loc.F("（{0}）", " ({0})", assessment.ClaimedRpmSource)));
+            if (assessment.ClaimedTpm is double tpm)
+                parts.Add(Loc.F("TPM {0} tok/分{1}", "TPM {0} tok/min{1}", FormatNumber(tpm),
+                    string.IsNullOrWhiteSpace(assessment.ClaimedTpmSource) ? "" : Loc.F("（{0}）", " ({0})", assessment.ClaimedTpmSource)));
+            text += Loc.F(" | 宣称配额：{0}（仅作对照）", " | Claimed quota: {0} (for comparison only)",
+                string.Join(" · ", parts));
+        }
         return text;
     }
 
@@ -765,8 +780,8 @@ public partial class MainWindow
             Loc.T("每个注册用户在峰值时占用的并发流数量。",
                 "Concurrent streams occupied per registered user at peak.")),
         (Loc.T("可服务注册人数", "Supported Registered Users"), "可服务注册人数", 120.0,
-            Loc.T("先取首 Token P95 达标且成功率 ≥99% 的合格档，再按 RPM / TPM / 并发 / prefill / decode 五项上限取最小后的可服务注册人数。",
-                "Registered users supported after selecting the tier meeting the TTFT P95 SLO with ≥99% success, then taking the minimum across the five limits (RPM/TPM/concurrency/prefill/decode).")),
+            Loc.T("先取首字等待 P95 达标且成功率 ≥99% 的合格档，再按 RPM / TPM / 并发 / prefill / decode 五项上限取最小后的可服务注册人数。",
+                "Registered users supported after selecting the tier meeting the first-token wait P95 requirement with ≥99% success, then taking the minimum across the five limits (RPM/TPM/concurrency/prefill/decode).")),
         (Loc.T("忙时活跃人数", "Peak Active Users"), "忙时活跃人数", 110.0,
             Loc.T("可服务注册人数 × 忙时活跃比例 α。",
                 "Supported registered users × peak-hour active ratio α.")),

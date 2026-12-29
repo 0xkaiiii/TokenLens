@@ -27,9 +27,12 @@ internal static class Program
         Run("健康阶梯：安全并发 = 最高健康档 × 安全系数", HealthyLadder);
         Run("限流档位不进入健康档，安全并发回落到上一档", ThrottledLevelExcluded);
         Run("分输入档：按同量级匹配，几何中点判为未验证", BucketMatchingAndMidpoint);
-        Run("TTFT SLO 不达标：场景归因首 Token SLO、人数为 0", TtftSloBreach);
-        Run("分输入档：SLO 合格档取满足 TTFT P95 的最高并发", SloLevelSelection);
+        Run("首字等待要求不达标：场景归因、人数为 0", TtftSloBreach);
+        Run("分输入档：体验达标档取满足首字等待要求的最高并发", SloLevelSelection);
         Run("合同配额覆盖实测；合同并发与实测取小", ContractOverridesMeasured);
+        Run("429 报错数值解析：中文/英文/响应头", ThrottleLimitParserCases);
+        Run("宣称 RPM：手工优先、429 回退，仅展示不影响容量", ClaimedRpmFrom429Response);
+        Run("宣称 RPM / TPM 不覆盖实测与合同容量", ClaimedRpmDoesNotOverrideCapacity);
         Run("输入 token 上报为 0/1 时按期望输入估算", InputTokenEstimation);
         Run("三档强度下可服务人数单调递减", IntensityBandsMonotonic);
         Run("表格数值解析：千分位、百分号、单位、横杠与空值", ParseNumberCases);
@@ -137,7 +140,7 @@ internal static class Program
         Check(!cap.TtftSloMet, "TTFT P95 5000ms 超过 3000ms 上限，不应达标");
         Check(cap.MaxRegisteredUsers == 0, $"SLO 不达标时不应折算人数，实际 {cap.MaxRegisteredUsers}");
         Near(cap.LowestTtftP95Ms ?? -1, 5000, "应记录最低的 TTFT P95");
-        Check(cap.Bottleneck == Loc.T("首 Token SLO", "TTFT SLO"), $"瓶颈应归因为首 Token SLO，实际「{cap.Bottleneck}」");
+        Check(cap.Bottleneck == Loc.T("首字等待要求", "First-Token Wait Requirement"), $"瓶颈应归因为首字等待要求，实际「{cap.Bottleneck}」");
         AssertAllFinite(a);
     }
 
@@ -170,6 +173,128 @@ internal static class Program
         Near(contracted.ConcurrencyLimit, Math.Min(100, contracted.SafeConcurrency),
             "合同并发与实测安全并发应取小");
         AssertAllFinite(contracted);
+    }
+
+    private static void ThrottleLimitParserCases()
+    {
+        var zh = ThrottleLimitParser.Parse(
+            "HTTP 429 · {\"error\":{\"code\":\"\",\"message\":\"分组 common 已达到每分钟请求数上限 1000 " +
+            "(request id: 202612281019321547355208268d9d6MRt5tZeh)\",\"type\":\"cdp_api_error\"}}");
+        Near(zh.Rpm ?? -1, 1000, "中文 429 文案应解析 RPM=1000");
+        Check(zh.Tpm is null, "中文文案未提 token 时不应解析出 TPM");
+
+        var en = ThrottleLimitParser.Parse(
+            "Rate limit reached for requests in organization org-1 on requests per min (RPM): Limit 500, Used 500, Requested 1");
+        Near(en.Rpm ?? -1, 500, "英文 OpenAI 风格 429 应解析 RPM=500");
+
+        var hdr = ThrottleLimitParser.Parse(
+            "HTTP 429 · x-ratelimit-limit-requests: 1000 · x-ratelimit-remaining-requests: 0 · x-ratelimit-limit-tokens: 2000000");
+        Near(hdr.Rpm ?? -1, 1000, "响应头应解析 RPM=1000");
+        Near(hdr.Tpm ?? -1, 2000000, "响应头应解析 TPM=2000000");
+
+        var zhTpm = ThrottleLimitParser.Parse("每分钟 token 上限 100000，每分钟请求数上限 1,000");
+        Near(zhTpm.Rpm ?? -1, 1000, "带千分位的中文上限应解析 RPM=1000");
+        Near(zhTpm.Tpm ?? -1, 100000, "中文 429 应解析 TPM=100000");
+
+        var none = ThrottleLimitParser.Parse("HTTP 429 · too many requests");
+        Check(none.Rpm is null && none.Tpm is null, "未明示上限的 429 不应猜测 RPM/TPM");
+    }
+
+    private static void ClaimedRpmFrom429Response()
+    {
+        const string detail = "HTTP 429 · {\"error\":{\"code\":\"\",\"message\":\"分组 common 已达到每分钟请求数上限 1000 " +
+                              "(request id: 202612281019321547355208268d9d6MRt5tZeh)\",\"type\":\"cdp_api_error\"}}";
+        var primary = new[] { Level(162, planned: 162, success: 162, wallMs: 41514) };
+        var hot = Level(243, planned: 243, success: 243, ttftP95: 1200, inputPerRequest: 921,
+            outputPerRequest: 512, wallMs: 5400, tpsP50: 118)
+            with { UsageSamples = 243 };
+        var throttled = Level(364, planned: 364, success: 278, throttled: 86, failed: 86, ttftP95: 1300,
+            inputPerRequest: 921, outputPerRequest: 512, wallMs: 5500, tpsP50: 116)
+            with { UsageSamples = 278, ThrottleDetail = detail, ErrorSummary = "限流（429）×86" };
+        var bucket = new AssessmentBucket("1k", "1K 档", 1024, 512,
+            new[] { hot, throttled }, hot, throttled, throttled, "", 170.1, 1000, null, null, null);
+        var a = Build(primary, new[] { bucket }, new[] { Scenario("chat", 1024, 1500) });
+
+        Near(a.ClaimedRpm ?? -1, 1000, "手工留空时应从 429 消息中解析宣称值 1000");
+        Near(a.RpmLimit, a.SafeRpm, "429 提示值不应覆盖实测有效 RPM 上限");
+        Near(a.MeasuredRpm, 234.13, "实测 RPM 仍保留主档实测值", 0.5);
+        Check(a.ClaimedRpmSource.Contains("1K 档") && a.ClaimedRpmSource.Contains("429"),
+            $"应记录来源档位与 429，实际「{a.ClaimedRpmSource}」");
+        Check(a.ClaimedLimitEvidence.Contains("每分钟请求数上限 1000"),
+            $"应保留 429 原文摘要，实际「{a.ClaimedLimitEvidence}」");
+
+        var cap = a.Scenarios.Single();
+        Near(cap.RpmLimit ?? -1, 243.0 * 60000.0 / 5400.0 * 0.7, "场景 RPM 上限应来自实测安全值，不受 429 提示影响", 0.01);
+        Check(cap.Bottleneck == Loc.T("并发", "Concurrency"),
+            $"原始实测下 1K 场景瓶颈应为并发，实际「{cap.Bottleneck}」");
+        Near(cap.MaxRegisteredUsers, 170.1 / 0.45, "可服务人数应按实测安全并发折算", 0.01);
+
+        var html = ServiceAssessmentReport.Html(a);
+        var md = ServiceAssessmentReport.Markdown(a);
+        Check(html.Contains("宣称 RPM / TPM 与实测对照") && html.Contains("1,000"),
+            "HTML 报告应展示宣称 RPM/TPM 对照章节与数值 1,000");
+        Check(html.Contains("实测值（按输入档与并发）"), "HTML 报告应展示按输入档与并发的实测值表");
+        Check(!html.Contains("硬上限参与"), "HTML 报告不应再把 429 提示写成容量硬上限");
+        Check(html.Contains("概念解释与行业参考数据"), "HTML 报告应包含调研来源附录");
+        Check(html.Contains("<details class=\"fold\"><summary>概念解释与行业参考数据"),
+            "调研来源附录在 HTML 中应默认折叠");
+        Check(html.Contains("OpenRouter") && html.Contains("Datadog") && html.Contains("workbuddy-usage-status"),
+            "HTML 调研附录应列出公开来源");
+        Check(md.Contains("宣称 RPM / TPM 与实测对照") && md.Contains("1,000"),
+            "Markdown 报告应展示宣称 RPM/TPM 对照章节与数值 1,000");
+        Check(md.Contains("## 附录：概念解释与行业参考数据"), "Markdown 报告末尾应包含概念解释与行业参考数据");
+
+        int Ix(string text, string part) => text.IndexOf(part, StringComparison.Ordinal);
+        Check(Ix(html, "一、一页结论") < Ix(html, "二、实测体验与资源")
+              && Ix(html, "二、实测体验与资源") < Ix(html, "三、宣称 RPM / TPM 与实测对照")
+              && Ix(html, "三、宣称 RPM / TPM 与实测对照") < Ix(html, "四、场景容量与可服务人数")
+              && Ix(html, "四、场景容量与可服务人数") < Ix(html, "五、口径、边界与公式")
+              && Ix(html, "五、口径、边界与公式") < Ix(html, "概念解释与行业参考数据"),
+            "HTML 报告章节顺序应为：结论 → 体验与资源 → 宣称对照 → 场景容量 → 口径 → 调研附录");
+        Check(Ix(md, "## 一、一页结论") < Ix(md, "## 二、实测体验与资源")
+              && Ix(md, "## 二、实测体验与资源") < Ix(md, "## 三、宣称 RPM / TPM 与实测对照")
+              && Ix(md, "## 三、宣称 RPM / TPM 与实测对照") < Ix(md, "## 四、场景容量与可服务人数")
+              && Ix(md, "## 四、场景容量与可服务人数") < Ix(md, "## 五、口径、边界与公式")
+              && Ix(md, "## 五、口径、边界与公式") < Ix(md, "## 附录：概念解释与行业参考数据"),
+            "Markdown 报告章节顺序应与 HTML 一致");
+        Check(!html.Contains("SLO") && !md.Contains("SLO"), "报告不应再出现 SLO 术语");
+        Check(!html.Contains("虚报") && !md.Contains("虚报"), "报告不应使用“虚报”等定性措辞");
+        Check(html.Contains("分输入档实测资源") && html.Contains("输入档") && html.Contains("路并发"),
+            "HTML 资源章节应明确输入档与并发测试条件");
+        var sourceIds = ServiceResearchData.Sources.Select(x => x.Id).ToHashSet();
+        Check(ServiceAssessmentService.DefaultScenarios.All(sc => ServiceResearchData.NoteFor(sc.Key) is not null),
+            "7 个默认场景都应有体验要求调研依据");
+        Check(ServiceResearchData.ScenarioNotes.SelectMany(n => n.SourceIds).All(sourceIds.Contains),
+            "场景体验要求引用的来源应全部存在");
+        Check(ServiceResearchData.Benchmarks.All(b => sourceIds.Contains(b.SourceId)),
+            "行业参考数据引用的来源应全部存在");
+        Check(ServiceResearchData.Sources.All(x => x.Url.StartsWith("https://", StringComparison.Ordinal)),
+            "调研来源应提供可访问的 https 链接");
+        AssertAllFinite(a);
+    }
+
+    private static void ClaimedRpmDoesNotOverrideCapacity()
+    {
+        var level = Level(4, planned: 4, success: 3, throttled: 1, failed: 1) with
+        {
+            ThrottleDetail = "HTTP 429 · \"message\":\"每分钟请求数上限 1000\"",
+        };
+        var fallback = Build(new[] { level });
+        Near(fallback.ClaimedRpm ?? -1, 1000, "未填时应回退到 429 提示 1000");
+        Near(fallback.RpmLimit, fallback.SafeRpm, "回退值不应改变有效 RPM 上限");
+
+        var manual = Build(new[] { level }, claimedRpm: 2000, claimedTpm: 500000);
+        Near(manual.ClaimedRpm ?? -1, 2000, "手工填写的宣称 RPM 应优先");
+        Near(manual.ClaimedTpm ?? -1, 500000, "手工填写的宣称 TPM 应优先");
+        Check(manual.ClaimedRpmSource == Loc.T("手工填写", "Manual entry"), $"来源应为手工填写，实际「{manual.ClaimedRpmSource}」");
+        Check(manual.ClaimedTpmSource == Loc.T("手工填写", "Manual entry"), $"来源应为手工填写，实际「{manual.ClaimedTpmSource}」");
+        Near(manual.RpmLimit, manual.SafeRpm, "手工宣称值不应改变有效 RPM 上限");
+        AssertAllFinite(fallback);
+        AssertAllFinite(manual);
+
+        var contracted = Build(new[] { level }, contractRpm: 500);
+        Near(contracted.RpmLimit, 500, "合同 RPM 仍为有效上限");
+        Near(contracted.ClaimedRpm ?? -1, 1000, "合同存在时仍记录宣称值");
     }
 
     private static void InputTokenEstimation()
@@ -554,13 +679,14 @@ internal static class Program
         IReadOnlyList<LevelResult> levels,
         IReadOnlyList<AssessmentBucket>? buckets = null,
         IReadOnlyList<CustomerScenario>? scenarios = null,
-        double contractRpm = 0, double? contractTpm = null, double? contractConcurrency = null)
+        double contractRpm = 0, double? contractTpm = null, double? contractConcurrency = null,
+        double claimedRpm = 0, double? claimedTpm = null)
         => ServiceAssessmentService.Build(
             "https://api.example.com/v1", "demo-model", "openai", DateTime.Now,
             levels, null, scenarios, 0.7, contractRpm, contractTpm, contractConcurrency,
             1000, 1.0, "日常", "rag", "冷缓存（随机 nonce）", 0, 0.1,
             expectedInputTokens: 0, testLoadName: "", testInputTokens: 0, testMaxTokens: 0,
-            buckets: buckets, useBuiltInCache: false);
+            buckets: buckets, useBuiltInCache: false, claimedRpm: claimedRpm, claimedTpm: claimedTpm);
 
     private static LevelResult Level(int concurrency, int planned, int success,
         int throttled = 0, int failed = 0, double ttftP95 = 800,
