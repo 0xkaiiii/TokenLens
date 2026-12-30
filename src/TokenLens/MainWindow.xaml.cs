@@ -317,6 +317,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UpdateAssessmentCacheInfoText();
         UpdateSidebarWidth();
         // XAML 解析时 Checked 早于参数控件创建，初始化完成后按当前选中项应用一次视图
         BenchView_Changed(this, new RoutedEventArgs());

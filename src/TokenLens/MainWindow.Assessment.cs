@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -93,6 +93,7 @@ public partial class MainWindow
             || AssessmentSummaryDetailButton is null || AssessmentSummaryDetailPanel is null
             || AssessmentScenarioGrid is null)
             return;
+        UpdateAssessmentCacheInfoText();
         AssessmentAdvancedCheck.Content = AssessmentAdvancedPanel.Visibility == Visibility.Visible
             ? Loc.T("收起高级设置 ▴", "Hide advanced settings ▴")
             : Loc.T("高级设置 ▾", "Advanced settings ▾");
@@ -151,17 +152,12 @@ public partial class MainWindow
         double? claimedTpm = claimedTpmRaw > 0 ? claimedTpmRaw : null;
         const double intensity = 1.0;
         var intensityLabel = Loc.T("自动（轻量 / 日常 / 重度）", "Auto (Light / Daily / Heavy)");
-        var cacheModeIndex = AssessmentCacheModeBox.SelectedIndex;
-        var cacheHitRatePct = Math.Clamp(IntOf(AssessmentCacheHitRateBox.Text, 60), 0, 100);
-        var cacheHitRate = cacheModeIndex == 2 ? cacheHitRatePct / 100.0 : 0;
-        var warmCache = cacheModeIndex == 2;
-        var useBuiltInCache = cacheModeIndex == 0;
-        var cacheLabel = cacheModeIndex switch
-        {
-            1 => Loc.T("关闭缓存（冷缓存）", "Cache disabled (cold cache)"),
-            2 => Loc.T("实测热缓存", "Measured hot cache"),
-            _ => Loc.T("内置场景命中率（默认）", "Built-in scenario hit rate (default)"),
-        };
+        // 缓存口径只有两种：冷缓存基线（不开启缓存）与热缓存（构造稳定前缀并预热，按场景内置命中率实测与折算）。
+        var warmCache = AssessmentCacheModeBox.SelectedIndex == 1;
+        const bool useBuiltInCache = false;
+        var cacheLabel = warmCache
+            ? Loc.T("热缓存（场景内置命中率）", "Warm cache (built-in hit rate per scenario)")
+            : Loc.T("冷缓存（不开启缓存）", "Cold cache (cache disabled)");
         var rampFactor = Math.Clamp(double.TryParse(AssessmentRampFactorBox.Text.Trim(), out var rf) ? rf : 1.5, 1.01, 4.0);
         var stopPolicy = AssessmentStopPolicyBox.SelectedIndex switch
         {
@@ -248,6 +244,16 @@ public partial class MainWindow
                 var bucketProfile = BenchmarkService.Profiles.FirstOrDefault(p => p.Key == spec.ProfileKey)
                                     ?? BenchmarkService.DefaultProfile;
                 var bucketPrompt = BenchmarkService.BuildRunPrompt(bucketProfile, bucketProfile.Task);
+                string? sharedPrefix = null;
+                var bucketHitRate = warmCache ? ServiceAssessmentService.WarmCacheHitRateForBucket(spec.Key) : 0;
+                if (warmCache)
+                {
+                    // 共享长前缀（按场景内置命中率）+ 变化尾部：预热后正式请求复用前缀，尾部每请求不同。
+                    var split = StressService.BuildCachedInputPrompt(
+                        bucketProfile.InputTokens, bucketProfile.Task, bucketProfile.System, bucketHitRate);
+                    sharedPrefix = split.Prefix;
+                    bucketPrompt = split.Tail;
+                }
                 SetAssessmentStatus(() => Loc.F("② 分输入档爬坡：{0}，1→{1} 路…",
                     "② Per-tier ramp: {0}, 1→{1} streams…", AssessmentBucketName(spec.Key), maxConcurrency));
                 UpdateAssessmentTiming();
@@ -256,9 +262,10 @@ public partial class MainWindow
                     Mode = LoadMode.Ladder,
                     Concurrency = maxConcurrency,
                     Rounds = 1,
-                    RandomizePrompt = !warmCache,
+                    RandomizePrompt = true,
                     CacheControl = warmCache,
                     WarmupRequests = warmCache ? 2 : 0,
+                    SharedPrefix = sharedPrefix,
                     AutoStop = true,
                     StopPolicy = stopPolicy,
                     RampFactor = rampFactor,
@@ -342,9 +349,9 @@ public partial class MainWindow
             var assessment = ServiceAssessmentService.Build(gateway, model, proto, at, levels,
                 BuildAssessmentQuotaSnapshot(quotaOutcome?.SafeEnvelope), null, 0.7,
                 0, null, null,
-                targetUsers, intensity, intensityLabel, "", cacheLabel, cacheHitRate, 0.1,
+                targetUsers, intensity, intensityLabel, "", cacheLabel, 0, 0.1,
                 primaryBucket.InputTokens, primaryBucket.Name, primaryBucket.InputTokens, primaryBucket.MaxTokens,
-                bucketResults, useBuiltInCache, claimedRpm, claimedTpm);
+                bucketResults, useBuiltInCache, claimedRpm, claimedTpm, warmCache);
             assessment = assessment with
             {
                 TestConditions = assessment.TestConditions +
@@ -428,10 +435,15 @@ public partial class MainWindow
         => UpdateAssessmentEstimate();
 
     private void AssessmentCacheMode_Changed(object sender, RoutedEventArgs e)
+        => UpdateAssessmentEstimate();
+
+    /// <summary>场景内置缓存命中率展示（随语言切换刷新）。</summary>
+    private void UpdateAssessmentCacheInfoText()
     {
-        if (AssessmentCacheHitRateBox is null) return;
-        AssessmentCacheHitRateBox.IsEnabled = AssessmentCacheModeBox.SelectedIndex == 2;
-        UpdateAssessmentEstimate();
+        if (AssessmentCacheBuiltinInfoText is null) return;
+        AssessmentCacheBuiltinInfoText.Text = string.Join(" · ",
+            ServiceAssessmentService.DefaultScenarios.Select(sc =>
+                $"{sc.Name} {sc.CacheHitRate * 100:0}%"));
     }
 
     private double EstimateAssessmentSeconds(BenchmarkService.BenchProfile profile, int planned,

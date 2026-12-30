@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 
@@ -167,6 +167,46 @@ public static class StressService
         var filler = string.Concat(Enumerable.Repeat(FillerUnit, repeats));
         if (filler.Length > need) filler = filler[..need];
         return $"【背景材料】\n{filler}\n\n【任务】\n{task}";
+    }
+
+    /// <summary>
+    /// 按场景内置命中率构造热缓存负载：稳定前缀约占输入 token 的 hitRate（计入 system 提示词），
+    /// 其余部分是每次请求可变化的尾部（放置随机 nonce 与任务）。总长度与冷缓存负载保持同一量级。
+    /// </summary>
+    public static (string Prefix, string Tail) BuildCachedInputPrompt(
+        int targetTokens, string? task, string? system, double hitRate)
+    {
+        targetTokens = Math.Max(64, targetTokens);
+        task ??= TaskGeneral;
+        var h = double.IsFinite(hitRate) ? Math.Clamp(hitRate, 0, 0.95) : 0;
+        var targetChars = (int)(targetTokens * 1.5);
+        var promptCharsNeed = Math.Max(0, targetChars - task.Length);
+        var systemChars = system?.Length ?? 0;
+        var totalChars = targetChars + systemChars;
+        const string prefixHeader = "【共享背景材料（固定前缀）】\n";
+        const string tailHeader = "【本轮追问】\n";
+
+        // 稳定前缀目标字符数 = 总输入 × 命中率 − 已固定的 system 提示词；
+        // 至少给任务、随机标识与少量变化尾部留出空间。
+        var prefixCharsTarget = (int)Math.Round(totalChars * h) - systemChars;
+        var maxPrefixChars = Math.Max(0, targetChars - task.Length - 128);
+        prefixCharsTarget = Math.Clamp(prefixCharsTarget, 0, maxPrefixChars);
+        if (prefixCharsTarget < 32)
+            return ("", $"【背景材料】\n{FillerOf(promptCharsNeed)}\n\n【任务】\n{task}");
+
+        var prefixFillerChars = Math.Max(0, prefixCharsTarget - prefixHeader.Length - 2);
+        var prefix = prefixHeader + FillerOf(prefixFillerChars) + "\n\n";
+        var tailFillerChars = Math.Max(0, promptCharsNeed - prefixFillerChars);
+        var tail = tailHeader + FillerOf(tailFillerChars) + $"\n\n【任务】\n{task}";
+        return (prefix, tail);
+    }
+
+    private static string FillerOf(int chars)
+    {
+        if (chars <= 0) return "";
+        var repeats = Math.Max(1, (int)Math.Ceiling(chars / (double)Math.Max(1, FillerUnit.Length)));
+        var text = string.Concat(Enumerable.Repeat(FillerUnit, repeats));
+        return text.Length > chars ? text[..chars] : text;
     }
 
     /// <summary>

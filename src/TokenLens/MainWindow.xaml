@@ -631,16 +631,13 @@
 
             <!-- ============ 快速摸底 ============ -->
             <TabItem Header="{loc:T Ui_Nav_QuickCheck}">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 页头：面包屑 + 标题 + 副标题；右侧分段切换保持隐藏 -->
+                <!-- 页头（固定）：面包屑 + 标题 + 副标题；右侧放结果类动作 -->
                 <Grid Grid.Row="0" Margin="0,0,0,14">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -667,10 +664,42 @@
                                    ToolTip="{loc:T Ui_Bench_ModeLoadTooltip}"/>
                     </StackPanel>
                   </Border>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"
+                              VerticalAlignment="Bottom" Margin="0,0,2,2">
+                    <Button Content="{loc:T Ui_Bench_MetricGuide}" Style="{StaticResource SubtleButton}" Margin="0,0,8,0"
+                            Click="ShowBenchMetricHelp_Click"
+                            ToolTip="{loc:T Ui_Bench_MetricGuideTooltip}"/>
+                    <Button x:Name="BenchExportButton" Content="{loc:T Ui_Action_ExportMenu}" Click="OpenExportMenu_Click"
+                            IsEnabled="{Binding IsEnabled, ElementName=BenchHtmlButton}">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportBenchHtml_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportBenchPdf_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="ExportBenchMd_Click"/>
+                          <Separator/>
+                          <MenuItem Header="{loc:T Ui_Export_RawJson}" Click="ExportBenchRaw_Click"/>
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="BenchHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" Click="ExportBenchHtml_Click" IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="BenchPdfButton" Content="{loc:T Ui_Export_Pdf}" Click="ExportBenchPdf_Click" IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="BenchMdButton" Content="{loc:T Ui_Export_Markdown}" Click="ExportBenchMd_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="BenchRawButton" Content="{loc:T Ui_Export_RawJsonAction}" Click="ExportBenchRaw_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                  </StackPanel>
                 </Grid>
 
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+
                 <!-- 配置卡：卡片标题行 → 高级参数 → 模型行 → 视图参数 → 运行 footer -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,16">
+                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,16">
                   <StackPanel>
                     <!-- 卡片标题行：左标题 + 右「高级参数」 -->
                     <Grid>
@@ -986,36 +1015,13 @@
                   </StackPanel>
                 </Border>
 
-                <!-- 结果标题栏：结果类动作跟随结果 -->
-                <Grid Grid.Row="2" Margin="0,0,0,12">
+                <!-- 结果标题行 -->
+                <Grid Grid.Row="1" Margin="0,0,0,12">
                   <TextBlock x:Name="BenchResultTitle" Text="{loc:T Ui_Bench_ResultsTitle}" Style="{StaticResource SectionLabel}" Margin="2,0,0,0"/>
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="{loc:T Ui_Bench_MetricGuide}" Style="{StaticResource SubtleButton}" Margin="0,0,8,0"
-                            Click="ShowBenchMetricHelp_Click"
-                            ToolTip="{loc:T Ui_Bench_MetricGuideTooltip}"/>
-                    <Button x:Name="BenchExportButton" Content="{loc:T Ui_Action_ExportMenu}" Click="OpenExportMenu_Click"
-                            IsEnabled="{Binding IsEnabled, ElementName=BenchHtmlButton}">
-                      <Button.ContextMenu>
-                        <ContextMenu>
-                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportBenchHtml_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportBenchPdf_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="ExportBenchMd_Click"/>
-                          <Separator/>
-                          <MenuItem Header="{loc:T Ui_Export_RawJson}" Click="ExportBenchRaw_Click"/>
-                        </ContextMenu>
-                      </Button.ContextMenu>
-                    </Button>
-                    <Button x:Name="BenchHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" Click="ExportBenchHtml_Click" IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="BenchPdfButton" Content="{loc:T Ui_Export_Pdf}" Click="ExportBenchPdf_Click" IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="BenchMdButton" Content="{loc:T Ui_Export_Markdown}" Click="ExportBenchMd_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="BenchRawButton" Content="{loc:T Ui_Export_RawJsonAction}" Click="ExportBenchRaw_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                  </StackPanel>
                 </Grid>
 
                 <!-- 结果：上下文放在表头之外 -->
-                <Grid Grid.Row="3">
+                <Grid Grid.Row="2">
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
@@ -1039,22 +1045,20 @@
                     </Grid>
                   </Border>
                 </Grid>
+                </Grid>
+                </ScrollViewer>
               </Grid>
-              </ScrollViewer>
             </TabItem>
 
             <!-- ============ 场景与容量 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Scenarios}">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 页头：左面包屑/标题/副标题，右结果类动作 -->
+                <!-- 页头（固定）：左面包屑/标题/副标题，右结果类动作 -->
                 <Grid Grid.Row="0" Margin="0,0,0,16">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -1100,8 +1104,16 @@
                   </StackPanel>
                 </Grid>
 
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+
                 <!-- 配置卡：标题行 → 纵向参数区 → 分隔线 → 运行 footer -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
+                <Border Grid.Row="0" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
                   <StackPanel>
                     <!-- 卡片标题行 -->
                     <StackPanel Margin="16,14,16,0">
@@ -1249,12 +1261,12 @@
                 </Border>
 
                 <!-- 结果标题行 -->
-                <Grid Grid.Row="2" Margin="0,0,0,12">
+                <Grid Grid.Row="1" Margin="0,0,0,12">
                   <TextBlock Text="{loc:T Ui_Stress_ResultsTitle}" Style="{StaticResource SectionLabel}" Margin="2,0,0,0"/>
                 </Grid>
 
                 <!-- 结果 -->
-                <Grid Grid.Row="3">
+                <Grid Grid.Row="2">
                   <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
@@ -1279,8 +1291,9 @@
                                Text="{loc:T Ui_Stress_NotStarted}"/>
                   </Border>
                 </Grid>
+                </Grid>
+                </ScrollViewer>
               </Grid>
-              </ScrollViewer>
             </TabItem>
 
             <TabItem Header="{loc:T Ui_Nav_Authenticity}">
@@ -1434,30 +1447,61 @@
 
             <!-- ============ 配额边界 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Quota}">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 页头 -->
-                <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                  <TextBlock Margin="2,0,0,0">
-                    <Run Text="{loc:T Ui_Breadcrumb_Workbench}" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                    <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                    <Run Text="{loc:T Ui_Quota_Breadcrumb}" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                  </TextBlock>
-                  <TextBlock Text="{loc:T Ui_Nav_Quota}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
-                  <TextBlock Text="{loc:T Ui_Quota_Subtitle}"
-                             Style="{StaticResource PageSubtitle}" Margin="0,4,0,0"/>
-                </StackPanel>
+                <!-- 页头（固定）：左标题，右结果类动作 -->
+                <Grid Grid.Row="0" Margin="0,0,0,16">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Margin="2,0,0,0">
+                      <Run Text="{loc:T Ui_Breadcrumb_Workbench}" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                      <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                      <Run Text="{loc:T Ui_Quota_Breadcrumb}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </TextBlock>
+                    <TextBlock Text="{loc:T Ui_Nav_Quota}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
+                    <TextBlock Text="{loc:T Ui_Quota_Subtitle}"
+                               Style="{StaticResource PageSubtitle}" Margin="0,4,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom"
+                              HorizontalAlignment="Right" Margin="16,0,2,2">
+                    <Button x:Name="QuotaExportButton" Content="{loc:T Ui_Action_ExportMenu}"
+                            IsEnabled="{Binding IsEnabled, ElementName=QuotaHtmlButton}"
+                            Click="OpenExportMenu_Click">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="QuotaExportHtml_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="QuotaExportPdf_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="QuotaExportMd_Click"/>
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="QuotaHtmlButton" Content="{loc:T Ui_Export_Html}" IsEnabled="False"
+                            Click="QuotaExportHtml_Click" Visibility="Collapsed"/>
+                    <Button x:Name="QuotaPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
+                            Click="QuotaExportPdf_Click" Visibility="Collapsed"/>
+                    <Button x:Name="QuotaMdButton" Content="{loc:T Ui_Export_Markdown}" IsEnabled="False"
+                            Click="QuotaExportMd_Click" Visibility="Collapsed"/>
+                  </StackPanel>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
 
                 <!-- 配置卡：卡片标题 → 纵向参数区 → 探测维度 → 遇 429 停止 → 运行 footer -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,16">
+                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,16">
                   <StackPanel>
                     <StackPanel Margin="0,0,0,12">
                       <TextBlock Text="{loc:T Ui_Quota_SettingsTitle}" Style="{StaticResource CardTitle}"/>
@@ -1630,35 +1674,16 @@
                   </StackPanel>
                 </Border>
 
-                <!-- 结果区标题行：导出属于结果区，不放配置卡 -->
-                <Grid Grid.Row="2" Margin="0,0,0,10">
+                <!-- 结果区标题行 -->
+                <Grid Grid.Row="1" Margin="0,0,0,10">
                   <TextBlock Text="{loc:T Ui_Quota_ResultsTitle}" Style="{StaticResource SectionLabel}" Margin="2,0,0,0"/>
-                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="QuotaExportButton" Content="{loc:T Ui_Action_ExportMenu}"
-                            IsEnabled="{Binding IsEnabled, ElementName=QuotaHtmlButton}"
-                            Click="OpenExportMenu_Click">
-                      <Button.ContextMenu>
-                        <ContextMenu>
-                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="QuotaExportHtml_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="QuotaExportPdf_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="QuotaExportMd_Click"/>
-                        </ContextMenu>
-                      </Button.ContextMenu>
-                    </Button>
-                    <Button x:Name="QuotaHtmlButton" Content="{loc:T Ui_Export_Html}" IsEnabled="False"
-                            Click="QuotaExportHtml_Click" Visibility="Collapsed"/>
-                    <Button x:Name="QuotaPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
-                            Click="QuotaExportPdf_Click" Visibility="Collapsed"/>
-                    <Button x:Name="QuotaMdButton" Content="{loc:T Ui_Export_Markdown}" IsEnabled="False"
-                            Click="QuotaExportMd_Click" Visibility="Collapsed"/>
-                  </StackPanel>
                 </Grid>
 
-                <TextBlock Grid.Row="3" x:Name="QuotaSummaryText" Style="{StaticResource MutedText}"
+                <TextBlock Grid.Row="2" x:Name="QuotaSummaryText" Style="{StaticResource MutedText}"
                            TextWrapping="Wrap" Margin="2,0,0,8"
                            Text="{loc:T Ui_Quota_NotProbedSummary}"/>
 
-                <Border Grid.Row="4" Style="{StaticResource Card}" Padding="6">
+                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="6">
                   <Grid>
                     <DataGrid x:Name="QuotaGrid" MinHeight="180" MaxHeight="380" VerticalScrollBarVisibility="Auto"/>
                     <Border x:Name="QuotaEmptyState" Background="{DynamicResource CardBrush}">
@@ -1673,8 +1698,9 @@
                     </Border>
                   </Grid>
                 </Border>
+                </Grid>
+                </ScrollViewer>
               </Grid>
-              </ScrollViewer>
             </TabItem>
 
             <!-- ============ 成本与容量测算 ============ -->
@@ -1876,16 +1902,13 @@
 
             <!-- ============ 模型服务能力评估 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Assessment}">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 页头：面包屑 + 标题 + 副标题；右侧只放导出，不放主操作 -->
+                <!-- 页头（固定）：面包屑 + 标题 + 副标题；右侧只放导出，不放主操作 -->
                 <Grid Grid.Row="0" Margin="0,0,0,14">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -1922,8 +1945,16 @@
                   </StackPanel>
                 </Grid>
 
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+
                 <!-- 配置卡：卡片标题行 → 纵向参数区 → 运行 footer（footer 通栏） -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
+                <Border Grid.Row="0" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,12">
                   <StackPanel>
                     <!-- 卡片标题行：左侧标题 + 副标题，右侧低频开关 -->
                     <Grid Margin="16,13,16,0">
@@ -2005,12 +2036,11 @@
                         <StackPanel Grid.Column="2">
                           <TextBlock Text="{loc:T Ui_Assessment_CacheMode}" Style="{StaticResource FieldLabelTop}"
                                      ToolTip="{loc:T Ui_Assessment_CacheModeTooltip}"/>
-                          <ComboBox x:Name="AssessmentCacheModeBox" SelectedIndex="0"
+                          <ComboBox x:Name="AssessmentCacheModeBox" SelectedIndex="1"
                                     HorizontalAlignment="Stretch"
                                     SelectionChanged="AssessmentCacheMode_Changed">
-                            <ComboBoxItem Content="{loc:T Ui_Assessment_CacheBuiltin}"/>
-                            <ComboBoxItem Content="{loc:T Ui_Assessment_CacheDisabled}"/>
-                            <ComboBoxItem Content="{loc:T Ui_Assessment_CacheMeasured}"/>
+                            <ComboBoxItem Content="{loc:T Ui_Assessment_CacheCold}"/>
+                            <ComboBoxItem Content="{loc:T Ui_Assessment_CacheWarm}"/>
                           </ComboBox>
                           <TextBlock Text="{loc:T Ui_Assessment_CacheBuiltinHint}" Style="{StaticResource FieldHint}"/>
                         </StackPanel>
@@ -2018,17 +2048,9 @@
                         <StackPanel Grid.Column="4">
                           <TextBlock Text="{loc:T Ui_Assessment_HitRate}" Style="{StaticResource FieldLabelTop}"
                                      ToolTip="{loc:T Ui_Assessment_HitRateTooltip}"/>
-                          <Grid>
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="*"/>
-                              <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" x:Name="AssessmentCacheHitRateBox" Style="{StaticResource NumericBox}"
-                                     Width="Auto" HorizontalAlignment="Stretch"
-                                     Text="60" IsEnabled="False" TextChanged="AssessmentParams_Changed"
+                          <TextBlock x:Name="AssessmentCacheBuiltinInfoText" Style="{StaticResource FieldHint}"
+                                     FontSize="11.5" Margin="0,4,0,0"
                                      ToolTip="{loc:T Ui_Assessment_HitRateTooltip}"/>
-                            <TextBlock Grid.Column="1" Text="%" Style="{StaticResource UnitSuffix}"/>
-                          </Grid>
                           <TextBlock Text="{loc:T Ui_Assessment_HitRateHint}" Style="{StaticResource FieldHint}"/>
                         </StackPanel>
                       </Grid>
@@ -2194,7 +2216,7 @@
                 </Border>
 
                 <!-- 结果区：摘要卡（只保留结论一行；口径/提示默认收纳） -->
-                <Border Grid.Row="2" x:Name="AssessmentSummaryCard" Style="{StaticResource Card}"
+                <Border Grid.Row="1" x:Name="AssessmentSummaryCard" Style="{StaticResource Card}"
                         Margin="0,0,0,10" Padding="14,11,14,10" Visibility="Collapsed">
                   <Grid>
                     <Grid.ColumnDefinitions>
@@ -2228,7 +2250,7 @@
                 </Border>
 
                 <!-- 结果区：场景表格 + 空状态；表格占满剩余高度并内部滚动 -->
-                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="6">
+                <Border Grid.Row="2" Style="{StaticResource Card}" Padding="6">
                   <Grid>
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto"/>
@@ -2254,13 +2276,13 @@
                     </Grid>
                   </Grid>
                 </Border>
+                </Grid>
+                </ScrollViewer>
               </Grid>
-              </ScrollViewer>
             </TabItem>
 
             <!-- ============ 历史任务 ============ -->
             <TabItem Header="{loc:T Ui_Nav_History}">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
@@ -2268,7 +2290,7 @@
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 页头：面包屑 + 标题 + 副标题，右侧放页面级动作 -->
+                <!-- 页头（固定）：面包屑 + 标题 + 副标题，右侧放页面级动作 -->
                 <Grid Grid.Row="0" Margin="0,0,0,14">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -2315,10 +2337,10 @@
                   </Grid>
                 </Border>
 
-                <!-- 结果区：历史表格 + 空状态 -->
+                <!-- 结果区：历史表格 + 空状态（表格自身滚动，页头与工具条固定） -->
                 <Border Grid.Row="2" Style="{StaticResource Card}" Padding="6">
                   <Grid>
-                    <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="220" MaxHeight="520"
+                    <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" IsReadOnly="True" MinHeight="220"
                               VerticalScrollBarVisibility="Auto" SelectionMode="Single" SelectionChanged="HistorySelectionChanged"
                               MouseDoubleClick="HistoryGrid_MouseDoubleClick">
                       <DataGrid.Columns>
@@ -2341,7 +2363,6 @@
                   </Grid>
                 </Border>
               </Grid>
-              </ScrollViewer>
             </TabItem>
           </TabControl>
       </Grid>

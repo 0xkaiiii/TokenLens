@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 
 namespace MultimodalTool.Core;
 
@@ -38,7 +38,7 @@ public sealed record LoadOptions
     public int Rounds { get; init; } = 1;
     public double Rate { get; init; } = 5;
     public int TotalRequests { get; init; } = 64;
-    /// <summary>每条请求在提示词开头加随机 nonce，避免前缀缓存把时延测低。</summary>
+    /// <summary>每条请求加随机 nonce，避免前缀缓存把时延测低；有 SharedPrefix 时 nonce 放在尾部而非前缀。</summary>
     public bool RandomizePrompt { get; init; } = true;
     /// <summary>单请求超时秒数；长上下文档位可放宽。</summary>
     public int TimeoutSeconds { get; init; } = 180;
@@ -56,6 +56,12 @@ public sealed record LoadOptions
     public int WarmupRequests { get; init; }
     /// <summary>Anthropic 协议下是否在最后一个消息块上加 cache_control（热缓存模式）。</summary>
     public bool CacheControl { get; init; }
+    /// <summary>
+    /// 热缓存模式的稳定共享前缀：所有请求以它开头（可命中前缀缓存），
+    /// 每条请求的 prompt 参数作为变化尾部接在后面，随机 nonce 也放在尾部。
+    /// 为 null/空时保持原有的整条 prompt 行为。
+    /// </summary>
+    public string? SharedPrefix { get; init; }
     /// <summary>阶梯模式是否在成功率/限流/TTFT 恶化时自动停止；关闭后强制跑满所选阶梯。</summary>
     public bool AutoStop { get; init; } = true;
     /// <summary>分桶爬坡的停止策略。</summary>
@@ -95,9 +101,11 @@ public sealed record LevelResult
     public double? OutputLenMax { get; init; }
     /// <summary>NVIDIA GenAI-Perf 风格的严格分位数指标。</summary>
     public StrictMetrics? Strict { get; init; }
-    /// <summary>缓存命中率近似值：cached ÷ max(input, cached)。</summary>
-    public double? CacheHitRate => CachedTokens > 0
-        ? 100.0 * CachedTokens / Math.Max(InputTokens, CachedTokens)
+    /// <summary>返回了缓存读取用量的成功请求数；用于区分“供应商报 0 命中”与“未返回缓存字段”。</summary>
+    public int CacheUsageSamples { get; init; }
+    /// <summary>缓存命中率近似值：cached ÷ max(input, cached)；供应商返回 0 命中时记 0，未返回字段为 null。</summary>
+    public double? CacheHitRate => CachedTokens > 0 || CacheUsageSamples > 0
+        ? 100.0 * CachedTokens / Math.Max(InputTokens, Math.Max(CachedTokens, 1))
         : null;
     /// <summary>返回了 prompt_tokens 的成功请求数；为 0 时 TPM 不可用。</summary>
     public int UsageSamples { get; init; }
@@ -215,7 +223,7 @@ public static class ConcurrencyService
                     {
                         await SendOneAsync(baseUrl, apiKey, model, proto, budget, prompt, systemPrompt,
                             randomizePrompt: false, reasoning, effort, capability,
-                            options.TimeoutSeconds, ct, options.CacheControl).ConfigureAwait(false);
+                            options.TimeoutSeconds, ct, options.CacheControl, options.SharedPrefix).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                     catch { /* 预热失败不影响正式测试 */ }
@@ -395,7 +403,7 @@ public static class ConcurrencyService
             {
                 var result = await SendOneAsync(baseUrl, apiKey, model, proto,
                     budget, prompt, system, options.RandomizePrompt, reasoning, effort, capability,
-                    options.TimeoutSeconds, ct, options.CacheControl).ConfigureAwait(false);
+                    options.TimeoutSeconds, ct, options.CacheControl, options.SharedPrefix).ConfigureAwait(false);
                 results[worker * rounds + round] = result;
                 lock (samples) samples.Add(SampleOf(sw.Elapsed.TotalSeconds, result));
                 onDone();
@@ -443,7 +451,7 @@ public static class ConcurrencyService
             try
             {
                 results[i] = await SendOneAsync(baseUrl, apiKey, model, proto, budget, prompt, system,
-                    options.RandomizePrompt, reasoning, effort, capability, options.TimeoutSeconds, ct, options.CacheControl).ConfigureAwait(false);
+                    options.RandomizePrompt, reasoning, effort, capability, options.TimeoutSeconds, ct, options.CacheControl, options.SharedPrefix).ConfigureAwait(false);
                 lock (samples) samples.Add(SampleOf(sw.Elapsed.TotalSeconds, results[i]));
             }
             finally
@@ -502,7 +510,7 @@ public static class ConcurrencyService
             try
             {
                 var result = await SendOneAsync(baseUrl, apiKey, model, proto, budget, prompt, system,
-                    options.RandomizePrompt, reasoning, effort, capability, options.TimeoutSeconds, ct, options.CacheControl).ConfigureAwait(false);
+                    options.RandomizePrompt, reasoning, effort, capability, options.TimeoutSeconds, ct, options.CacheControl, options.SharedPrefix).ConfigureAwait(false);
                 results[i] = result;
                 lock (samples)
                 {
@@ -595,7 +603,7 @@ public static class ConcurrencyService
                 var classBudget = loadClass.MaxTokens > 0 ? loadClass.MaxTokens : budget;
                 var result = await SendOneAsync(baseUrl, apiKey, model, proto, classBudget,
                     loadClass.Prompt, loadClass.System, options.RandomizePrompt,
-                    reasoning, effort, capability, options.TimeoutSeconds, ct, options.CacheControl).ConfigureAwait(false);
+                    reasoning, effort, capability, options.TimeoutSeconds, ct, options.CacheControl, options.SharedPrefix).ConfigureAwait(false);
                 results[i] = result;
                 lock (samples)
                 {
@@ -650,14 +658,17 @@ public static class ConcurrencyService
         string baseUrl, string apiKey, string model, string proto, int budget,
         string prompt, string system, bool randomizePrompt,
         bool? reasoning, string? effort, ModelCapability? capability,
-        int timeoutSeconds, CancellationToken ct, bool cacheControl = false)
+        int timeoutSeconds, CancellationToken ct, bool cacheControl = false,
+        string? sharedPrefix = null)
     {
+        // 有共享前缀时，nonce 加在尾部（prompt）而不是前缀，保证稳定前缀逐字节一致、可命中缓存。
         var text = randomizePrompt ? PromptWithNonce(prompt) : prompt;
         StreamResult result;
         try
         {
             result = await ApiClient.StreamOnceAsync(baseUrl, apiKey, model, proto, text, system,
-                budget, Math.Max(1, timeoutSeconds), null, ct, reasoning, effort, capability, cacheControl).ConfigureAwait(false);
+                budget, Math.Max(1, timeoutSeconds), null, ct, reasoning, effort, capability,
+                cacheControl, sharedPrefix).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -671,7 +682,7 @@ public static class ConcurrencyService
         return result;
     }
 
-    /// <summary>放在提示词最前面，保证从第一个 token 起就无法命中前缀缓存。</summary>
+    /// <summary>放在提示词最前面（冷缓存为开头，热缓存为变化尾部开头），保证变化部分无法命中前缀缓存。</summary>
     private static string PromptWithNonce(string prompt)
         => $"【请求标识 {Guid.NewGuid():N}】\n" + prompt;
 
@@ -732,6 +743,7 @@ public static class ConcurrencyService
         var inputTokens = ok.Sum(r => (long)(r.PromptTokens ?? 0));
         var cachedTokens = ok.Sum(r => (long)(r.CachedTokens ?? 0));
         var usageSamples = ok.Count(r => r.PromptTokens.HasValue);
+        var cacheUsageSamples = ok.Count(r => r.CachedTokens.HasValue);
         var wallSeconds = Math.Max(wallMs / 1000.0, 0.001);
         // 单请求耗时样本（有 Elapsed 的请求，成功与失败都计入并发占用；异常无耗时的忽略）
         var durationsMs = samples.Where(s => s.DurationSeconds.HasValue)
@@ -783,6 +795,7 @@ public static class ConcurrencyService
             OutputTokens = tokens,
             InputTokens = inputTokens,
             CachedTokens = cachedTokens,
+            CacheUsageSamples = cacheUsageSamples,
             OutputLenP50 = Percentile(outputLens, 0.50),
             OutputLenP90 = outputLens.Count >= 10 ? Percentile(outputLens, 0.90) : null,
             OutputLenP99 = outputLens.Count >= 100 ? Percentile(outputLens, 0.99) : null,

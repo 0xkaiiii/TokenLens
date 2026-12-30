@@ -1,4 +1,4 @@
-namespace MultimodalTool.Core;
+﻿namespace MultimodalTool.Core;
 
 /// <summary>报告附录里展示的调研文本（中英双语，渲染时按当前语言取用）。</summary>
 public sealed record ResearchText(string Zh, string En)
@@ -8,6 +8,13 @@ public sealed record ResearchText(string Zh, string En)
 
 /// <summary>单个场景体验要求的依据与置信度说明。</summary>
 public sealed record ScenarioStandardNote(
+    string Key,
+    ResearchText Basis,
+    ResearchText Confidence,
+    string[] SourceIds);
+
+/// <summary>单个场景内置缓存命中率的依据与置信度说明。</summary>
+public sealed record ScenarioCacheNote(
     string Key,
     ResearchText Basis,
     ResearchText Confidence,
@@ -176,8 +183,54 @@ public static class ServiceResearchData
             "tokenusage"),
     };
 
+    /// <summary>
+    /// 各场景内置缓存命中率（输入 token 中缓存读取的占比）的设定依据。
+    /// 命中率数值本身在 ServiceAssessmentService.DefaultScenarios 中维护。
+    /// </summary>
+    public static readonly IReadOnlyList<ScenarioCacheNote> CacheNotes = new[]
+    {
+        new ScenarioCacheNote("chat",
+            new ResearchText("输入约 1K token，固定话术/系统只占少部分，且多数供应商要求可缓存前缀约 1K token 起；短输入下缓存难生效，收益也小。",
+                "Input is ~1K tokens; fixed scripts/system make up only a small share, and most providers require a cacheable prefix of ~1K tokens or more, so caching rarely applies to short inputs and matters little."),
+            new ResearchText("中", "Medium"),
+            new[] { "datadog" }),
+        new ScenarioCacheNote("office",
+            new ResearchText("模板/系统固定，同一文档多轮复用则命中高、一次性处理则低；40% 取混合值。",
+                "Templates/system are fixed; hit rate is high for repeated multi-turn use of the same document and low for one-shot processing; 40% is a blended value."),
+            new ResearchText("中低", "Medium-Low"),
+            new[] { "datadog" }),
+        new ScenarioCacheNote("rag",
+            new ResearchText("检索片段占输入大头且每题变化，只有 system/指令前缀稳定；16K 输入中可复用部分有限。",
+                "Retrieved chunks dominate the input and change per question; only the system/instruction prefix is stable, so the reusable share of a 16K input is limited."),
+            new ResearchText("中", "Medium"),
+            new[] { "datadog" }),
+        new ScenarioCacheNote("coding",
+            new ResearchText("系统提示 + 工具定义 + 代码上下文 + 多轮历史每轮重复；OpenRouter 统计 agentic 请求输入 token 的缓存读取占比 2026-11 约 91%，编码助手保守取 75%。",
+                "System prompt + tool definitions + code context + multi-turn history repeat every turn; OpenRouter reports ~91% of agentic input tokens read from cache in Nov 2026; coding assistants use a conservative 75%."),
+            new ResearchText("中高", "Medium-High"),
+            new[] { "openrouter" }),
+        new ScenarioCacheNote("agent",
+            new ResearchText("多步工具循环逐轮累积历史；OpenRouter 统计 agentic 输入缓存读取占比 2026-11 约 91%，保守取 85%。",
+                "Multi-step tool loops accumulate history each turn; OpenRouter reports ~91% of agentic input tokens read from cache in Nov 2026; a conservative 85% is used."),
+            new ResearchText("高", "High"),
+            new[] { "openrouter" }),
+        new ScenarioCacheNote("longdoc",
+            new ResearchText("同一文档多轮追问可达 70% 以上，一次性审阅接近 0；35% 作为混合值，强依赖实际用法。",
+                "Repeated questions on the same document can exceed 70%, while one-shot review is near 0; 35% is a blended value that strongly depends on usage."),
+            new ResearchText("低", "Low"),
+            new[] { "datadog" }),
+        new ScenarioCacheNote("repo",
+            new ResearchText("仓库级多轮任务与 Agent 类似，但文件修改会使前缀失效，取 80%。",
+                "Repo-level multi-turn tasks resemble Agent workloads, but file edits invalidate the prefix; 80% is used."),
+            new ResearchText("中高", "Medium-High"),
+            new[] { "openrouter" }),
+    };
+
     public static ScenarioStandardNote? NoteFor(string key)
         => ScenarioNotes.FirstOrDefault(n => string.Equals(n.Key, key, StringComparison.OrdinalIgnoreCase));
+
+    public static ScenarioCacheNote? CacheNoteFor(string key)
+        => CacheNotes.FirstOrDefault(n => string.Equals(n.Key, key, StringComparison.OrdinalIgnoreCase));
 
     public static ResearchSource? SourceFor(string id)
         => Sources.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));

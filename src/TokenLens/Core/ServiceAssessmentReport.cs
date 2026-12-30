@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -238,30 +238,43 @@ public static class ServiceAssessmentReport
 
     private static string ShortCacheMode(string mode)
     {
-        if (mode.Contains("内置", StringComparison.Ordinal) || mode.Contains("Built-in", StringComparison.OrdinalIgnoreCase))
+        var m = mode ?? "";
+        if (m.Contains("热", StringComparison.Ordinal) || m.Contains("warm", StringComparison.OrdinalIgnoreCase))
+            return Loc.T("热缓存（内置命中率）", "Warm cache (built-in)");
+        if (m.Contains("冷", StringComparison.Ordinal) || m.Contains("cold", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("关闭", StringComparison.Ordinal) || m.Contains("disabled", StringComparison.OrdinalIgnoreCase))
+            return Loc.T("冷缓存（不开启缓存）", "Cold cache (disabled)");
+        if (m.Contains("内置", StringComparison.Ordinal) || m.Contains("built-in", StringComparison.OrdinalIgnoreCase))
             return Loc.T("内置命中率", "Built-in hit rate");
-        if (mode.Contains("热缓存", StringComparison.Ordinal) || mode.Contains("hot cache", StringComparison.OrdinalIgnoreCase))
-            return Loc.T("实测热缓存", "Measured hot cache");
-        if (mode.Contains("关闭", StringComparison.Ordinal) || mode.Contains("disabled", StringComparison.OrdinalIgnoreCase))
-            return Loc.T("关闭缓存", "Cache disabled");
-        if (mode.Contains("冷缓存", StringComparison.Ordinal) || mode.Contains("cold cache", StringComparison.OrdinalIgnoreCase))
-            return Loc.T("冷缓存（随机 nonce）", "Cold cache (random nonce)");
-        return mode;
+        return m;
     }
 
-    /// <summary>缓存口径展示文案：兼容内部默认中文键与已本地化文案。</summary>
+    /// <summary>缓存口径展示文案：兼容新旧内部键与已本地化文案。</summary>
     private static string CacheModeDisplay(string? mode)
     {
         var m = mode ?? "";
-        if (m.Contains("内置", StringComparison.Ordinal) || m.Contains("Built-in", StringComparison.OrdinalIgnoreCase))
-            return Loc.T("内置场景命中率（默认）", "Built-in scenario hit rate (default)");
-        if (m.Contains("热缓存", StringComparison.Ordinal) || m.Contains("hot cache", StringComparison.OrdinalIgnoreCase))
-            return Loc.T("实测热缓存", "Measured hot cache");
-        if (m.Contains("关闭", StringComparison.Ordinal) || m.Contains("disabled", StringComparison.OrdinalIgnoreCase))
-            return Loc.T("关闭缓存（冷缓存）", "Cache disabled (cold cache)");
-        if (m.Contains("冷缓存", StringComparison.Ordinal) || m.Contains("cold cache", StringComparison.OrdinalIgnoreCase))
-            return Loc.T("冷缓存（随机 nonce）", "Cold cache (random nonce)");
+        if (m.Contains("热", StringComparison.Ordinal) || m.Contains("warm", StringComparison.OrdinalIgnoreCase))
+            return Loc.T("热缓存（场景内置命中率）", "Warm cache (built-in hit rate per scenario)");
+        if (m.Contains("冷", StringComparison.Ordinal) || m.Contains("cold", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("关闭", StringComparison.Ordinal) || m.Contains("disabled", StringComparison.OrdinalIgnoreCase))
+            return Loc.T("冷缓存（不开启缓存）", "Cold cache (cache disabled)");
+        if (m.Contains("内置", StringComparison.Ordinal) || m.Contains("built-in", StringComparison.OrdinalIgnoreCase))
+            return Loc.T("内置场景命中率", "Built-in scenario hit rate");
         return m;
+    }
+
+    /// <summary>场景内置缓存命中率摘要（供报告卡片/说明展示）。</summary>
+    private static string BuiltInCacheRatioSummary()
+        => string.Join(" · ", ServiceAssessmentService.DefaultScenarios.Select(sc =>
+            $"{sc.Name} {sc.CacheHitRate * 100:0}%"));
+
+    private static string CacheStatusText(double? measured)
+    {
+        if (measured is not double m)
+            return Loc.T("未返回缓存字段（按未命中折算）", "No cache fields reported (converted as misses)");
+        return m > 0.005
+            ? Loc.T("已生效", "Active")
+            : Loc.T("未生效（按未命中折算）", "Not effective (converted as misses)");
     }
 
     private static string Num(double? value)
@@ -608,8 +621,8 @@ public static class ServiceAssessmentReport
                 "测试窗口内同时处于处理中的请求数均值，受单请求时长和完成快慢影响。",
                 "Average number of requests simultaneously in flight in the test window, affected by request duration and completion timing.") + "</li>")
             .Append("<li><b>" + Loc.T("缓存命中", "Cache hit") + "</b>：" + Loc.T(
-                "重复前缀被缓存后，实际计费与预填充成本会降低；本报告按所选缓存口径折算，并单列实测缓存命中率。",
-                "Cached repeated prefixes reduce billed and prefill cost; this report converts using the selected cache mode and reports the measured cache hit rate separately.") + "</li>")
+                "重复前缀被缓存后，预填充成本会降低；冷缓存口径每条请求带随机标识、不预热，是保守基线；热缓存口径按各场景内置命中率构造稳定前缀并预热后实测，报告单列实测缓存读取占比。",
+                "Cached repeated prefixes reduce prefill cost; the cold-cache mode adds a random marker to every request with no warmup and is a conservative baseline; the warm-cache mode builds and warms a stable prefix at each scenario's built-in hit rate and reports the measured cache-read share separately.") + "</li>")
             .Append("<li><b>" + Loc.T("宣称 RPM / TPM", "Claimed RPM / TPM") + "</b>：" + Loc.T(
                 "手工填写的服务商宣称值，或留空时取自 429 报错中的提示数值；只与实测值并列展示，不参与容量折算，也不据此判定真伪。",
                 "Manually entered provider claims, or—when blank—numeric hints found in 429 responses; shown alongside measured values only, not used in capacity conversion or truth judgments.") + "</li>")
@@ -642,6 +655,33 @@ public static class ServiceAssessmentReport
             Loc.T("置信度", "Confidence"),
             Loc.T("来源", "Sources"),
         }, standardRows, "scene-table"));
+
+        sb.Append("<h4>").Append(Loc.T("场景内置缓存命中率（热缓存压测口径）", "Built-in Scenario Cache Hit Rates (Warm-Cache Test Basis)")).Append("</h4>");
+        var cacheRatioRows = ServiceAssessmentService.DefaultScenarios.Select(sc =>
+        {
+            var note = ServiceResearchData.CacheNoteFor(sc.Key);
+            var sourceText = string.Join(Loc.T("、", ", "), note?.SourceIds.Select(SourceShort) ?? Array.Empty<string>());
+            return new[]
+            {
+                $"<td><b>{Esc(sc.Name)}</b></td>",
+                $"<td class=\"num\">{Pct(sc.CacheHitRate * 100, 0)}</td>",
+                $"<td>{Esc(note?.Basis.Value ?? "—")}</td>",
+                $"<td>{Esc(note?.Confidence.Value ?? "—")}</td>",
+                $"<td>{Esc(sourceText)}</td>",
+            };
+        }).ToList();
+        sb.Append(Table(new[]
+        {
+            Loc.T("场景", "Scenario"),
+            "~" + Loc.T("内置命中率", "Built-in Hit Rate"),
+            Loc.T("依据", "Basis"),
+            Loc.T("置信度", "Confidence"),
+            Loc.T("来源", "Sources"),
+        }, cacheRatioRows, "scene-table"));
+        sb.Append("<p class=\"note-line\">").Append(Loc.T(
+            "命中率为输入 token 中缓存读取的占比（缓存读取 token ÷ 总输入 token），不是“命中请求占比”。热缓存压测按此比例构造稳定前缀并预热，报告再与实测缓存读取占比对照。",
+            "Hit rate is the share of input tokens read from cache (cached tokens ÷ total input tokens), not the share of requests that hit. Warm-cache tests build and warm a stable prefix at this rate, and the report compares it with the measured cache-read share."))
+            .Append("</p>");
 
         sb.Append("<h4>").Append(Loc.T("行业公开参考数据", "Public Industry Reference Data")).Append("</h4>");
         var dataRows = ServiceResearchData.Benchmarks.Select(row => new[]
@@ -777,8 +817,8 @@ public static class ServiceAssessmentReport
             "- **Launched concurrency**: number of requests launched at the same time; see “Avg In-Flight” for the actual average in flight."));
         sb.AppendLine(Loc.T("- **平均在途**：测试窗口内同时处于处理中的请求数均值，受单请求时长和完成快慢影响。",
             "- **Avg in-flight**: average number of requests simultaneously in flight in the test window, affected by request duration and completion timing."));
-        sb.AppendLine(Loc.T("- **缓存命中**：重复前缀被缓存后，实际计费与预填充成本会降低；本报告按所选缓存口径折算，并单列实测缓存命中率。",
-            "- **Cache hit**: cached repeated prefixes reduce billed and prefill cost; this report converts using the selected cache mode and reports the measured cache hit rate separately."));
+        sb.AppendLine(Loc.T("- **缓存命中**：重复前缀被缓存后，预填充成本会降低；冷缓存口径每条请求带随机标识、不预热，是保守基线；热缓存口径按各场景内置命中率构造稳定前缀并预热后实测，报告单列实测缓存读取占比。",
+            "- **Cache hit**: cached repeated prefixes reduce prefill cost; the cold-cache mode adds a random marker to every request with no warmup and is a conservative baseline; the warm-cache mode builds and warms a stable prefix at each scenario's built-in hit rate and reports the measured cache-read share separately."));
         sb.AppendLine(Loc.T("- **宣称 RPM / TPM**：手工填写的服务商宣称值，或留空时取自 429 报错中的提示数值；只与实测值并列展示，不参与容量折算，也不据此判定真伪。",
             "- **Claimed RPM / TPM**: manually entered provider claims, or—when blank—numeric hints found in 429 responses; shown alongside measured values only, not used in capacity conversion or truth judgments.")).AppendLine();
 
@@ -794,6 +834,20 @@ public static class ServiceAssessmentReport
             sb.AppendLine($"| {MdText(sc.Name)} | {Num0(sc.InputTokens)} / {Num0(sc.OutputTokens)} token | {Loc.F("≤ {0:0.#} 秒（95% 请求）", "≤ {0:0.#} s (95% of requests)", sc.TtftSloMs / 1000.0)} | {Loc.F("≥ {0} token/s", "≥ {0} token/s", Num(sc.TargetStreamTps))} | {MdText(note?.Basis.Value ?? "—")} | {MdText(note?.Confidence.Value ?? "—")} | {MdText(sourceText)} |");
         }
         sb.AppendLine();
+
+        sb.AppendLine(Loc.T("### 场景内置缓存命中率（热缓存压测口径）", "### Built-in Scenario Cache Hit Rates (Warm-Cache Test Basis)")).AppendLine();
+        sb.AppendLine(Loc.T("| 场景 | 内置命中率 | 依据 | 置信度 | 来源 |", "| Scenario | Built-in Hit Rate | Basis | Confidence | Sources |"));
+        sb.AppendLine("| --- | ---: | --- | --- | --- |");
+        foreach (var sc in ServiceAssessmentService.DefaultScenarios)
+        {
+            var note = ServiceResearchData.CacheNoteFor(sc.Key);
+            var sourceText = string.Join(Loc.T("、", ", "), note?.SourceIds.Select(SourceShort) ?? Array.Empty<string>());
+            sb.AppendLine($"| {MdText(sc.Name)} | {Pct(sc.CacheHitRate * 100, 0)} | {MdText(note?.Basis.Value ?? "—")} | {MdText(note?.Confidence.Value ?? "—")} | {MdText(sourceText)} |");
+        }
+        sb.AppendLine();
+        sb.AppendLine(Loc.T(
+            "> 命中率为输入 token 中缓存读取的占比（缓存读取 token ÷ 总输入 token），不是“命中请求占比”。热缓存压测按此比例构造稳定前缀并预热，报告再与实测缓存读取占比对照。",
+            "> Hit rate is the share of input tokens read from cache (cached tokens ÷ total input tokens), not the share of requests that hit. Warm-cache tests build and warm a stable prefix at this rate, and the report compares it with the measured cache-read share.")).AppendLine();
 
         sb.AppendLine(Loc.T("### 行业公开参考数据", "### Public Industry Reference Data")).AppendLine();
         sb.AppendLine(Loc.T("| 指标 | 口径 / 条件 | 数值 / 观察 | 来源 |", "| Metric | Scope / Condition | Value / Observation | Source |"));
@@ -1507,36 +1561,29 @@ public static class ServiceAssessmentReport
             "Scenarios are business assumptions, not per-scenario measurements; “≈Active Requests/Day” assumes an 8-hour workday. Prefill is included only when the scenario input is close to the actual average input of the matched tier; unmatched scenarios use only RPM, TPM, concurrency and decode."))
             .Append("</p></details>");
 
-        if (a.CacheHitRate > 0 && a.CacheScenarios is { Count: > 0 })
+        if (a.WarmCache && scenarios.Any(s => s.BucketMatched))
         {
-            var cacheRows = scenarios.Select(s =>
+            var cacheRows = scenarios.Where(s => s.BucketMatched).Select(s => new[]
             {
-                var adjusted = a.CacheScenarios.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
-                var before = s.MaxRegisteredUsers;
-                var after = adjusted?.MaxRegisteredUsers ?? 0;
-                var lift = before > 0 ? after / before : 0;
-                return new[]
-                {
-                    $"<td><b>{Esc(ScenarioName(s))}</b></td>",
-                    $"<td class=\"num\">{Cust(before)}</td>",
-                    $"<td class=\"num\"><strong>{Cust(after)}</strong></td>",
-                    $"<td class=\"num\">{RatioText(lift)}</td>",
-                };
-            });
-            sb.Append("<details class=\"fold\"><summary>").Append(Loc.T("缓存命中率折算", "Cache Hit Rate Adjustment")).Append("</summary>");
+                $"<td><b>{Esc(ScenarioName(s))}</b></td>",
+                $"<td class=\"num\">{Pct(s.CacheHitRatePreset is double p ? p * 100 : null, 0)}</td>",
+                $"<td class=\"num\">{Pct(s.CacheHitRateMeasured is double m ? m * 100 : null, 1)}</td>",
+                $"<td>{Esc(CacheStatusText(s.CacheHitRateMeasured))}</td>",
+            }).ToList();
+            sb.Append("<details class=\"fold\"><summary>").Append(Loc.T("热缓存命中率：内置比例与实测对照", "Warm Cache Hit Rate: Built-in vs. Measured")).Append("</summary>");
             sb.Append(Table(new[]
             {
                 Loc.T("场景", "Scenario"),
-                "~" + Loc.T("冷缓存注册人数", "Cold-Cache Registered Users"),
-                "~" + Loc.T("按命中率注册人数", "Hit-Rate Adjusted Users"),
-                "~" + Loc.T("提升", "Lift"),
+                "~" + Loc.T("内置命中率", "Built-in Hit Rate"),
+                "~" + Loc.T("实测缓存读取占比", "Measured Cache Read Share"),
+                Loc.T("状态", "Status"),
             }, cacheRows, "scene-table"));
             sb.Append("<p class=\"note-line\">")
-                .Append(Loc.F("按生产命中率 {0} 折算；", "Scaled by production hit rate {0}; ", Pct(a.CacheHitRate * 100, 0)))
-                .Append(Loc.F("有效 prefill 需求 = 冷缓存需求 × ((1 - 命中率) + 命中率 × {0:0.0})。",
-                    "effective prefill demand = cold-cache demand × ((1 - hit rate) + hit rate × {0:0.0}).", a.CacheReadCost))
-                .Append(Loc.T(" 只折算 prefill；如果瓶颈是并发、decode 或 RPM，人数不会因为缓存而提升。",
-                    " Only prefill is adjusted; if the bottleneck is concurrency, decode or RPM, user counts do not increase because of caching."))
+                .Append(Loc.T("命中率为输入 token 中缓存读取的占比；热缓存压测按场景内置命中率构造稳定前缀并预热，实测值取自匹配输入档的体验达标档。",
+                    "Hit rate is the share of input tokens read from cache; warm-cache tests build and warm a stable prefix at each scenario's built-in rate, and measured values come from the experience-qualified tier of the matched input tier."))
+                .Append(Loc.F("折算时缓存读取按 {0:0.0}× 计入 prefill；渠道未返回缓存字段或实测为 0 时按未命中保守处理。只折算 prefill，若瓶颈是并发、decode 或 RPM，缓存不会增加可服务人数。",
+                    "In conversion, cache reads count as {0:0.0}× prefill; when the channel reports no cache fields or measured reads are 0, cache misses are assumed conservatively. Only prefill is adjusted; if the bottleneck is concurrency, decode or RPM, caching does not increase serviceable users.",
+                    a.CacheReadCost))
                 .Append("</p></details>");
         }
 
@@ -1578,9 +1625,12 @@ public static class ServiceAssessmentReport
                 Loc.F("约 {0} 输入 / {1} 输出上限；只用于测量服务能力", "≈ {0} input / {1} output cap; used only to measure service capability",
                     Num0(a.TestInputTokens), Num0(a.TestMaxTokens))))
             .Append(Card(Loc.T("缓存口径", "Cache Mode"), ShortCacheMode(a.CacheMode), "",
-                a.CacheHitRate > 0
-                    ? Loc.F("按命中率 {0} 折算", "Scaled by hit rate {0}", Pct(a.CacheHitRate * 100, 0))
-                    : Loc.T("按各场景内置命中率折算 prefill，或本次实测缓存条件", "Prefill scaled by each scenario's built-in hit rate, or the measured cache condition")))
+                a.WarmCache
+                    ? Loc.F("按各场景内置命中率构造稳定前缀并预热，实测缓存读取；内置比例：{0}；折算时缓存读取按 {1:0.0}× 计 prefill",
+                        "Built and warmed a stable prefix at each scenario's built-in hit rate and measured cache reads; built-in rates: {0}; cache reads count as {1:0.0}× prefill in conversion",
+                        BuiltInCacheRatioSummary(), a.CacheReadCost)
+                    : Loc.T("未开启缓存：每条请求随机 nonce、不预热，结果为冷缓存保守基线",
+                        "Cache disabled: each request carries a random nonce with no warmup; results are a conservative cold-cache baseline")))
             .Append(Card(Loc.T("使用强度", "Usage Intensity"), Loc.T("自动三档", "Auto (3 levels)"), "",
                 Loc.T("轻量 0.6× / 日常 1.0× / 重度 2.0×；不需要手动选择", "Light 0.6× / Daily 1.0× / Heavy 2.0×; no manual selection needed")))
             .Append(Card(Loc.T("达到目标需提升指标", "Required Targets"), Loc.T("目标所需容量", "Required capacity"), "",
@@ -1663,8 +1713,8 @@ public static class ServiceAssessmentReport
             Loc.T("场景只采用同量级输入档；不匹配或落在档位中点时标为“未验证”，不拿小上下文成绩外推大上下文；样本不足也会提示仅供参考。",
                 "Scenarios use only same-scale input tiers; unmatched scenarios or exact midpoint cases are marked “not verified” instead of extrapolating small-context results; small samples are flagged as reference only.") + "</li>" +
             "<li><b>" + Loc.T("缓存只减 prefill", "Cache Only Relieves Prefill") + "</b>：" +
-            Loc.T("默认缓存口径只折算 prefill 压力；若瓶颈是 RPM、并发或 decode，缓存不会增加可服务人数。",
-                "The default cache basis only reduces prefill pressure; if the bottleneck is RPM, concurrency or decode, caching does not increase serviceable users.") + "</li>" +
+            Loc.T("冷缓存口径不做缓存折算；热缓存口径按实测缓存读取调整 prefill 压力。若瓶颈是 RPM、并发或 decode，缓存不会增加可服务人数。",
+                "The cold-cache mode applies no cache conversion; the warm-cache mode adjusts prefill pressure by the measured cache reads. If the bottleneck is RPM, concurrency or decode, caching does not increase serviceable users.") + "</li>" +
             "<li><b>" + Loc.T("因此", "Therefore") + "</b>：" +
             Loc.T("报告人数是偏保守的规划基线，适合容量评估与预算/扩容决策；极限压测或放宽体验要求后可能服务更多人，但不代表稳定体验承诺。",
                 "Reported user counts are a conservative planning baseline for capacity assessment and budget/scaling decisions; extreme load or a relaxed experience requirement may serve more users, but that is not a stable experience commitment.") + "</li>" +
@@ -2678,25 +2728,24 @@ public static class ServiceAssessmentReport
                 "> 场景是业务假设，不是逐场景实测；“≈活跃请求/日”按 8 小时工作制折算。prefill 仅在场景输入与匹配档实际平均输入接近时参与折算，未匹配场景只用 RPM、TPM、并发、decode 四项。",
                 "> Scenarios are business assumptions, not per-scenario measurements; “≈Active Requests/Day” assumes an 8-hour workday. Prefill is included only when the scenario input is close to the actual average input of the matched tier; unmatched scenarios use only RPM, TPM, concurrency and decode.")).AppendLine();
 
-            if (a.CacheHitRate > 0 && a.CacheScenarios is { Count: > 0 })
+            if (a.WarmCache && scenarios.Any(s => s.BucketMatched))
             {
-                sb.AppendLine(Loc.T("### 缓存命中率折算", "### Cache Hit Rate Adjustment")).AppendLine();
-                sb.AppendLine(Loc.T("| 场景 | 冷缓存注册人数 | 按命中率注册人数 | 提升 |",
-                    "| Scenario | Cold-Cache Registered Users | Hit-Rate Adjusted Users | Lift |"));
-                sb.AppendLine("| --- | ---: | ---: | ---: |");
-                foreach (var s in scenarios)
+                sb.AppendLine(Loc.T("### 热缓存命中率：内置比例与实测对照", "### Warm Cache Hit Rate: Built-in vs. Measured")).AppendLine();
+                sb.AppendLine(Loc.T("| 场景 | 内置命中率 | 实测缓存读取占比 | 状态 |",
+                    "| Scenario | Built-in Hit Rate | Measured Cache Read Share | Status |"));
+                sb.AppendLine("| --- | ---: | ---: | --- |");
+                foreach (var s in scenarios.Where(s => s.BucketMatched))
                 {
-                    var adjusted = a.CacheScenarios.FirstOrDefault(c => c.Scenario.Key == s.Scenario.Key);
-                    var before = s.MaxRegisteredUsers;
-                    var after = adjusted?.MaxRegisteredUsers ?? 0;
-                    var lift = before > 0 ? after / before : 0;
-                    sb.AppendLine($"| {MdText(ScenarioName(s))} | {Cust(before)} | {Cust(after)} | {RatioText(lift)} |");
+                    sb.AppendLine($"| {MdText(ScenarioName(s))} | {Pct(s.CacheHitRatePreset is double p ? p * 100 : null, 0)} | {Pct(s.CacheHitRateMeasured is double m ? m * 100 : null, 1)} | {MdText(CacheStatusText(s.CacheHitRateMeasured))} |");
                 }
                 sb.AppendLine();
+                sb.AppendLine(Loc.T(
+                    "> 命中率为输入 token 中缓存读取的占比；热缓存压测按场景内置命中率构造稳定前缀并预热，实测值取自匹配输入档的体验达标档。",
+                    "> Hit rate is the share of input tokens read from cache; warm-cache tests build and warm a stable prefix at each scenario's built-in rate, and measured values come from the experience-qualified tier of the matched input tier."));
                 sb.AppendLine(Loc.F(
-                    "> 按生产命中率 {0} 折算；有效 prefill 需求 = 冷缓存需求 × ((1 - 命中率) + 命中率 × {1:0.0})。只折算 prefill；如果瓶颈是并发、decode 或 RPM，人数不会因为缓存而提升。",
-                    "> Scaled by production hit rate {0}; effective prefill demand = cold-cache demand × ((1 - hit rate) + hit rate × {0:0.0}). Only prefill is adjusted; if the bottleneck is concurrency, decode or RPM, user counts do not increase because of caching.",
-                    Pct(a.CacheHitRate * 100, 0), a.CacheReadCost)).AppendLine();
+                    "> 折算时缓存读取按 {0:0.0}× 计入 prefill；渠道未返回缓存字段或实测为 0 时按未命中保守处理。只折算 prefill，若瓶颈是并发、decode 或 RPM，缓存不会增加可服务人数。",
+                    "> In conversion, cache reads count as {0:0.0}× prefill; when the channel reports no cache fields or measured reads are 0, cache misses are assumed conservatively. Only prefill is adjusted; if the bottleneck is concurrency, decode or RPM, caching does not increase serviceable users.",
+                    a.CacheReadCost)).AppendLine();
             }
 
             if (a.BottleneckDetail is { } bdm)
@@ -2769,7 +2818,7 @@ public static class ServiceAssessmentReport
         sb.AppendLine(Loc.F("- **测试负载**：{0}，约 {1} 输入 / {2} 输出上限；只用于测量服务能力",
             "- **Test Load**: {0}, ≈ {1} input / {2} output cap; used only to measure service capability",
             MdText(string.IsNullOrWhiteSpace(a.TestLoadName) ? Loc.T("未记录", "Not recorded") : a.TestLoadName), Num0(a.TestInputTokens), Num0(a.TestMaxTokens)));
-        sb.AppendLine(Loc.F("- **缓存口径**：{0}；实测缓存命中 {1}", "- **Cache Mode**: {0}; measured cache hit {1}", MdText(CacheModeDisplay(a.CacheMode)), a.MeasuredCacheHitRate is double mh ? Pct(mh, 1) : "—"));
+        sb.AppendLine(Loc.F("- **缓存口径**：{0}；实测缓存读取占比（主档）{1}", "- **Cache Mode**: {0}; measured cache-read share (primary tier) {1}", MdText(CacheModeDisplay(a.CacheMode)), a.MeasuredCacheHitRate is double mh ? Pct(mh, 1) : "—"));
         sb.AppendLine(Loc.T("- **使用强度**：自动三档（轻量 0.6× / 日常 1.0× / 重度 2.0×）", "- **Usage Intensity**: auto (3 levels: Light 0.6× / Daily 1.0× / Heavy 2.0×)"));
         var contractRpm = a.ContractRpm > 0 ? Loc.F("{0} 次/分", "{0} req/min", Num0(a.ContractRpm)) : Loc.T("未填", "not set");
         var contractTpm = a.ContractTpm is > 0 ? Loc.F("{0} M token/分", "{0} M token/min", TpmM(a.ContractTpm)) : Loc.T("未填", "not set");
@@ -2822,8 +2871,8 @@ public static class ServiceAssessmentReport
             "- **Additional 0.7 Safety Factor**: the qualified tier's concurrency, RPM, TPM, prefill and decode capacities are scaled to 70%, leaving headroom for bursts, retries and upstream jitter."));
         sb.AppendLine(Loc.T("- **输入档不硬套**：场景只采用同量级输入档；不匹配或落在档位中点时标为“未验证”，不拿小上下文成绩外推大上下文；样本不足也会提示仅供参考。",
             "- **No Forced Input-Tier Substitution**: scenarios use only same-scale input tiers; unmatched scenarios or exact midpoint cases are marked “not verified” instead of extrapolating small-context results; small samples are flagged as reference only."));
-        sb.AppendLine(Loc.T("- **缓存只减 prefill**：默认缓存口径只折算 prefill 压力；若瓶颈是 RPM、并发或 decode，缓存不会增加可服务人数。",
-            "- **Cache Only Relieves Prefill**: the default cache basis only reduces prefill pressure; if the bottleneck is RPM, concurrency or decode, caching does not increase serviceable users."));
+        sb.AppendLine(Loc.T("- **缓存只减 prefill**：冷缓存口径不做缓存折算；热缓存口径按实测缓存读取调整 prefill 压力。若瓶颈是 RPM、并发或 decode，缓存不会增加可服务人数。",
+            "- **Cache Only Relieves Prefill**: the cold-cache mode applies no cache conversion; the warm-cache mode adjusts prefill pressure by the measured cache reads. If the bottleneck is RPM, concurrency or decode, caching does not increase serviceable users."));
         sb.AppendLine(Loc.T("- **因此**：报告人数是偏保守的规划基线，适合容量评估与预算/扩容决策；极限压测或放宽体验要求后可能服务更多人，但不代表稳定体验承诺。",
             "- **Therefore**: reported user counts are a conservative planning baseline for capacity assessment and budget/scaling decisions; extreme load or a relaxed experience requirement may serve more users, but that is not a stable experience commitment.")).AppendLine();
         sb.AppendLine(Loc.T("### 5.3 测试条件与边界", "### 5.3 Test Conditions & Limitations")).AppendLine();

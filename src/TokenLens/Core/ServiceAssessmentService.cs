@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace MultimodalTool.Core;
 
@@ -15,17 +15,47 @@ public static class ServiceAssessmentService
         // 首字等待容忍取值依据：NN/g 0.1s 即时 / 1s 保持心流 / 10s 注意力上限；MLPerf Inference Server 首字等待≤2s、Interactive≤450ms；
         // 代码补全调研（599 名从业者）：85% 要求 token 级≤200ms，仅 15% 接受>400ms，仅 4% 接受语句级>5s；
         // AWS Agentic AI Lens：对话/客服数百 ms～1s，Agent 需流式/进度反馈，多秒可接受。
-        new("chat", Loc.T("轻量客服", "Lightweight Support"), 1000, 500, 10, 2.0, 0.9, 1.5, 60, 0.30, 1500),
-        new("office", Loc.T("办公助手", "Office Assistant"), 8000, 1000, 30, 0.5, 0.4, 1.5, 60, 0.50, 2000),
-        new("rag", Loc.T("知识库问答", "Knowledge Base Q&A"), 16000, 800, 20, 0.5, 0.4, 1.5, 60, 0.60, 3000),
-        new("coding", Loc.T("编码助手", "Coding Assistant"), 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 60, 0.60, 5000),
-        new("agent", Loc.T("通用 Agent", "General Agent"), 32000, 2000, 120, 0.2, 0.5, 1.5, 60, 0.50, 8000),
-        new("longdoc", Loc.T("长文档审阅", "Long-Document Review"), 64000, 2000, 120, 0.1, 0.3, 1.5, 60, 0.30, 15000),
-        new("repo", Loc.T("仓库级编码", "Repo-Level Coding"), 128000, 4000, 300, 0.1, 0.2, 1.5, 60, 0.40, 20000),
+        new("chat", Loc.T("轻量客服", "Lightweight Support"), 1000, 500, 10, 2.0, 0.9, 1.5, 60, 0.20, 1500),
+        new("office", Loc.T("办公助手", "Office Assistant"), 8000, 1000, 30, 0.5, 0.4, 1.5, 60, 0.40, 2000),
+        new("rag", Loc.T("知识库问答", "Knowledge Base Q&A"), 16000, 800, 20, 0.5, 0.4, 1.5, 60, 0.25, 3000),
+        new("coding", Loc.T("编码助手", "Coding Assistant"), 32000, 2000, 60, 1.0 / 3.0, 0.6, 1.5, 60, 0.75, 5000),
+        new("agent", Loc.T("通用 Agent", "General Agent"), 32000, 2000, 120, 0.2, 0.5, 1.5, 60, 0.85, 8000),
+        new("longdoc", Loc.T("长文档审阅", "Long-Document Review"), 64000, 2000, 120, 0.1, 0.3, 1.5, 60, 0.35, 15000),
+        new("repo", Loc.T("仓库级编码", "Repo-Level Coding"), 128000, 4000, 300, 0.1, 0.2, 1.5, 60, 0.80, 20000),
     };
 
     /// <summary>内置七套人员场景画像。</summary>
     public static IReadOnlyList<CustomerScenario> DefaultScenarios => BuildDefaults();
+
+    /// <summary>输入档与场景的内置对应关系（与场景能力折算的匹配口径一致），用于热缓存压测选择每档的测试命中率。</summary>
+    private static readonly IReadOnlyDictionary<string, string[]> BucketScenarioKeys =
+        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["1k"] = new[] { "chat" },
+            ["8k"] = new[] { "office" },
+            ["16k"] = new[] { "rag" },
+            ["32k"] = new[] { "coding", "agent" },
+            ["128k"] = new[] { "repo" },
+        };
+
+    /// <summary>场景内置缓存命中率（0..1，输入 token 中缓存读取的占比）。</summary>
+    public static double DefaultCacheHitRate(string scenarioKey)
+    {
+        var scenario = DefaultScenarios.FirstOrDefault(s =>
+            string.Equals(s.Key, scenarioKey, StringComparison.OrdinalIgnoreCase));
+        return scenario?.CacheHitRate ?? 0;
+    }
+
+    /// <summary>
+    /// 热缓存压测时单个输入档使用的测试命中率：取该档对应场景内置命中率的平均。
+    /// 32K 档同时对应编码助手（75%）与通用 Agent（85%），测试按 80% 构造前缀，
+    /// 场景折算时再按各自内置命中率调整。
+    /// </summary>
+    public static double WarmCacheHitRateForBucket(string bucketKey)
+    {
+        if (!BucketScenarioKeys.TryGetValue(bucketKey ?? "", out var keys) || keys.Length == 0) return 0;
+        return keys.Average(k => DefaultCacheHitRate(k));
+    }
 
     public static ServiceAssessment Build(
         string endpoint, string model, string protocol, DateTime at,
@@ -50,7 +80,8 @@ public static class ServiceAssessmentService
         IReadOnlyList<AssessmentBucket>? buckets = null,
         bool useBuiltInCache = true,
         double claimedRpm = 0,
-        double? claimedTpm = null)
+        double? claimedTpm = null,
+        bool warmCache = false)
     {
         if (cacheMode == "冷缓存（随机 nonce）")
             cacheMode = Loc.T("冷缓存（随机 nonce）", "Cold cache (random nonce)");
@@ -278,6 +309,7 @@ public static class ServiceAssessmentService
                     LowestTtftP95Ms = healthyP95.Count > 0 ? healthyP95.Min() : null,
                     LowConfidence = bucket.LowConfidence,
                     ConfidenceNote = bucket.ConfidenceNote ?? "",
+                    CacheHitRatePreset = warmCache ? Math.Clamp(s.CacheHitRate, 0, 1) : null,
                 };
             }
 
@@ -296,10 +328,35 @@ public static class ServiceAssessmentService
             double? scenarioPrefill = safeConc > 0 && avgIn >= 32 && ttftSec > 0
                 ? safeConc * avgIn / ttftSec
                 : null;
-            if (useBuiltInCache && scenarioPrefill is double prefillRaw)
+
+            // 场景内置命中率与本次实测缓存读取占比：热缓存模式下两者都记录，供报告对照。
+            var cachePreset = warmCache ? Math.Clamp(s.CacheHitRate, 0, 1) : 0;
+            double? measuredCacheHit = null;
+            if (sloLevel.CacheUsageSamples > 0)
             {
-                var h = Math.Clamp(s.CacheHitRate, 0, 1);
-                scenarioPrefill = prefillRaw / ((1 - h) + h * readCost);
+                var cacheDenominator = Math.Max(sloLevel.InputTokens, sloLevel.CachedTokens);
+                if (cacheDenominator > 0)
+                    measuredCacheHit = Math.Clamp(sloLevel.CachedTokens / (double)cacheDenominator, 0, 1);
+            }
+
+            if (scenarioPrefill is double prefillRaw)
+            {
+                if (warmCache)
+                {
+                    // 热缓存实测值已经包含本次实际命中的收益：先还原到同一原始 prefill 能力，
+                    // 再按该场景内置命中率折算。渠道未返回缓存字段或实测命中为 0 时保守处理、不额外放大。
+                    if (measuredCacheHit is > 0)
+                    {
+                        var measuredMultiplier = (1 - measuredCacheHit.Value) + measuredCacheHit.Value * readCost;
+                        var scenarioMultiplier = (1 - cachePreset) + cachePreset * readCost;
+                        scenarioPrefill = prefillRaw * measuredMultiplier / Math.Max(1e-6, scenarioMultiplier);
+                    }
+                }
+                else if (useBuiltInCache)
+                {
+                    var h = Math.Clamp(s.CacheHitRate, 0, 1);
+                    scenarioPrefill = prefillRaw / ((1 - h) + h * readCost);
+                }
             }
             double? scenarioDecode = safeConc > 0 && avgOut > 0 && durSeconds > ttftSec
                 ? safeConc * avgOut / (durSeconds - ttftSec)
@@ -327,6 +384,8 @@ public static class ServiceAssessmentService
                 LowestTtftP95Ms = sloLevel.TtftP95,
                 LowConfidence = bucket.LowConfidence,
                 ConfidenceNote = bucket.ConfidenceNote ?? "",
+                CacheHitRatePreset = warmCache ? cachePreset : null,
+                CacheHitRateMeasured = warmCache ? measuredCacheHit : null,
             };
         }
 
@@ -421,9 +480,36 @@ public static class ServiceAssessmentService
             var reported = selected?.AvgInputTokens ?? 0;
             var note = Loc.F(
                 "供应商返回平均输入仅 {0:0.#} token，已按本次负载约 {1} token 估算 prefill/TPM",
-                "The provider reported an average input of only {0:0.#} tokens; prefill/TPM was estimated using the load's ~{1} tokens",
+                "The provider returned an average input of only {0:0.#} tokens; prefill/TPM was estimated using the load's ~{1} tokens",
                 reported, expectedInputTokens);
             warning = string.IsNullOrWhiteSpace(warning) ? note : warning + Loc.T("；", "; ") + note;
+        }
+
+        if (warmCache)
+        {
+            var allMeasuredLevels = (buckets ?? Array.Empty<AssessmentBucket>())
+                .SelectMany(b => b.Levels)
+                .Concat(list)
+                .Where(l => l.Success > 0)
+                .ToList();
+            if (allMeasuredLevels.Count > 0)
+            {
+                string? cacheWarn = null;
+                if (!allMeasuredLevels.Any(l => l.CacheUsageSamples > 0))
+                {
+                    cacheWarn = Loc.T(
+                        "供应商未返回缓存读取用量，无法确认热缓存是否生效；本次热缓存结果按未命中保守折算",
+                        "The provider did not report cache-read usage, so hot-cache effectiveness could not be confirmed; this warm-cache run is converted conservatively as cache misses");
+                }
+                else if (!allMeasuredLevels.Any(l => l.CachedTokens > 0))
+                {
+                    cacheWarn = Loc.T(
+                        "热缓存测试实测缓存读取为 0：该渠道可能未透传或未开启前缀缓存，结果按未命中保守折算",
+                        "Measured cache reads were 0 in the warm-cache test: this channel may not pass through or enable prefix caching; results are converted conservatively as cache misses");
+                }
+                if (cacheWarn is not null)
+                    warning = string.IsNullOrWhiteSpace(warning) ? cacheWarn : warning + Loc.T("；", "; ") + cacheWarn;
+            }
         }
 
         return new ServiceAssessment(
@@ -474,7 +560,11 @@ public static class ServiceAssessmentService
             CacheReadCost: readCost,
             CachePrefillMultiplier: null,
             CacheScenarios: cacheScenarios,
-            MeasuredCacheHitRate: selected?.CacheHitRate,
+            MeasuredCacheHitRate: selected is null
+                ? null
+                : selected.CacheUsageSamples > 0
+                    ? selected.CachedTokens * 100.0 / Math.Max(1, Math.Max(selected.InputTokens, selected.CachedTokens))
+                    : null,
             InputTokensEstimated: inputTokensEstimated,
             ExpectedInputTokens: expectedInputTokens,
             PrefillDecodeDemandRatio: demandRatio,
@@ -508,6 +598,7 @@ public static class ServiceAssessmentService
             ClaimedRpmSource = claimedRpmSource,
             ClaimedTpmSource = claimedTpmSource,
             ClaimedLimitEvidence = hintEvidence,
+            WarmCache = warmCache,
         };
     }
 

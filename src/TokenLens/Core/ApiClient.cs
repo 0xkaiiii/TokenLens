@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -836,7 +836,8 @@ public static class ApiClient
         string proto = "openai", string? prompt = null, string system = "", int maxTokens = 1500,
         int timeout = 180, List<ChatMessage>? messages = null, CancellationToken ct = default,
         bool? reasoningOn = null, string? reasoningEffort = null,
-        ModelCapability? capability = null, bool cacheControl = false)
+        ModelCapability? capability = null, bool cacheControl = false,
+        string? cachePrefix = null)
     {
         // 第一次带推理开关；若网关不认识这些字段（400/422），后续重试自动去掉，保证兼容性。
         var attempts = new List<(string Proto, bool StreamOptions, bool NewMaxTokens, bool Reasoning)>
@@ -857,7 +858,7 @@ public static class ApiClient
                 attempt.Reasoning ? reasoningOn : null,
                 attempt.Reasoning ? reasoningEffort : null,
                 attempt.Reasoning ? capability : null,
-                cacheControl);
+                cacheControl, cachePrefix);
             var result = await StreamAttemptAsync(baseUrl, apiKey, model, attempt.Proto, payload,
                 maxTokens, timeout, ct);
             result.Model = model;
@@ -979,11 +980,16 @@ public static class ApiClient
                         var eventType = node["type"]?.GetValue<string>();
                         if (eventType == "message_start" && node["message"]?["usage"] is JsonNode startUsage)
                         {
-                            if (ReadInt(startUsage["input_tokens"]) is int sti)
-                                result.PromptTokens = sti;
-                            if (ReadInt(startUsage["cache_read_input_tokens"]
-                                        ?? startUsage["cache_creation_input_tokens"]) is int stc)
-                                result.CachedTokens = stc;
+                            // Anthropic 的 input_tokens 只含未命中缓存的输入；总输入 = 未缓存 + 写入 + 读取。
+                            // 缓存命中只算 cache_read_input_tokens，写入（cache_creation）不算命中。
+                            var uncachedInput = ReadInt(startUsage["input_tokens"]);
+                            var cacheCreation = ReadInt(startUsage["cache_creation_input_tokens"]);
+                            var cacheRead = ReadInt(startUsage["cache_read_input_tokens"]);
+                            if (uncachedInput is not null || cacheCreation is not null || cacheRead is not null)
+                            {
+                                result.PromptTokens = (uncachedInput ?? 0) + (cacheCreation ?? 0) + (cacheRead ?? 0);
+                                result.CachedTokens = cacheRead ?? 0;
+                            }
                         }
                         else if (eventType == "message_delta" && node["usage"] is JsonNode deltaUsage)
                         {
@@ -1145,7 +1151,8 @@ public static class ApiClient
     private static JsonObject BuildPayload(string proto, string model, string? prompt, string system,
         int maxTokens, bool streamOptions, bool newMaxTokens, List<ChatMessage>? messages,
         bool? reasoningOn = null, string? reasoningEffort = null,
-        ModelCapability? capability = null, bool cacheControl = false)
+        ModelCapability? capability = null, bool cacheControl = false,
+        string? cachePrefix = null)
     {
         var list = new JsonArray();
         if (messages is { Count: > 0 })
@@ -1158,7 +1165,27 @@ public static class ApiClient
             // Anthropic 的 system 是顶层字段，不能放进 messages；放进去会被 400 拒绝。
             if (proto == "openai" && !string.IsNullOrWhiteSpace(system))
                 list.Add(new JsonObject { ["role"] = "system", ["content"] = system });
-            list.Add(new JsonObject { ["role"] = "user", ["content"] = prompt ?? "" });
+            if (proto != "openai" && !string.IsNullOrEmpty(cachePrefix))
+            {
+                // 热缓存：稳定前缀单独成块并在块尾标 cache_control（Anthropic 显式缓存），
+                // 变化尾部放在后面的块里，不进入缓存前缀。
+                var blocks = new JsonArray
+                {
+                    new JsonObject { ["type"] = "text", ["text"] = cachePrefix },
+                };
+                if (cacheControl && blocks[0] is JsonObject prefixBlock)
+                    prefixBlock["cache_control"] = new JsonObject { ["type"] = "ephemeral" };
+                blocks.Add(new JsonObject { ["type"] = "text", ["text"] = prompt ?? "" });
+                list.Add(new JsonObject { ["role"] = "user", ["content"] = blocks });
+            }
+            else
+            {
+                list.Add(new JsonObject
+                {
+                    ["role"] = "user",
+                    ["content"] = (cachePrefix ?? "") + (prompt ?? ""),
+                });
+            }
         }
 
         var body = new JsonObject

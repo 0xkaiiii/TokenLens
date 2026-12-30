@@ -1,4 +1,4 @@
-namespace MultimodalTool.Core;
+﻿namespace MultimodalTool.Core;
 
 public static partial class Loc
 {
@@ -289,16 +289,15 @@ public static partial class Loc
         Add("Ui_Assessment_ClaimedLimitsHint", "留空时从 429 报错中查找；找不到报告留空。仅作对照，不参与容量折算。",
             "Left blank: looked up in 429 responses; shown as — if not found. Comparison only; not used in capacity calculations.");
         Add("Ui_Assessment_CacheMode", "缓存口径", "Cache Mode");
-        Add("Ui_Assessment_CacheModeTooltip", "默认按场景内置命中率折算；可关闭缓存或实测热缓存", "By default converts using built-in hit rates per scenario; you can disable caching or measure hot cache");
-        Add("Ui_Assessment_CacheBuiltin", "内置命中率（默认）", "Built-in Hit Rate (Default)");
-        Add("Ui_Assessment_CacheDisabled", "关闭缓存（冷缓存）", "Disable Cache (Cold Cache)");
-        Add("Ui_Assessment_CacheMeasured", "实测热缓存", "Measure Hot Cache");
-        Add("Ui_Assessment_CacheBuiltinHint", "按各场景内置命中率折算有效 prefill", "Convert effective prefill using built-in hit rates per scenario");
-        Add("Ui_Assessment_HitRate", "命中率", "Hit Rate");
-        Add("Ui_Assessment_HitRateTooltip", "仅实测热缓存时作为参考；默认使用各场景内置命中率", "Reference only when measuring hot cache; defaults to built-in hit rates per scenario");
-        Add("Ui_Assessment_HitRateHint", "仅实测热缓存时生效", "Applies only when measuring hot cache");
+        Add("Ui_Assessment_CacheModeTooltip", "两种口径：冷缓存不开启缓存，作为保守基线；热缓存按各场景内置命中率构造稳定前缀并预热，测实际使用体验", "Two modes: cold cache disables caching as a conservative baseline; warm cache builds a stable prefix with each scenario's built-in hit rate and warms it to measure real-world experience");
+        Add("Ui_Assessment_CacheCold", "冷缓存（不开启缓存）", "Cold Cache (Disabled)");
+        Add("Ui_Assessment_CacheWarm", "热缓存（场景内置命中率）", "Warm Cache (Built-in Hit Rate)");
+        Add("Ui_Assessment_CacheBuiltinHint", "冷缓存为保守基线；热缓存构造稳定前缀并预热，按各场景内置命中率实测（默认）", "Cold cache is the conservative baseline; warm cache builds and warms a stable prefix and measures with each scenario's built-in hit rate (default)");
+        Add("Ui_Assessment_HitRate", "场景内置命中率", "Built-in Scenario Hit Rates");
+        Add("Ui_Assessment_HitRateTooltip", "输入 token 中缓存读取的占比；热缓存压测按此构造稳定前缀，并在报告里与实测缓存读取占比对照", "Share of input tokens read from cache; warm-cache tests use it to build the stable prefix and compare it with measured cache reads in the report");
+        Add("Ui_Assessment_HitRateHint", "热缓存时生效；冷缓存不折算", "Applies to warm cache only; cold cache applies no conversion");
         Add("Ui_Assessment_InputTiers", "测试输入档", "Test Input Tiers");
-        Add("Ui_Assessment_InputTiersTooltip", "1K / 8K / 16K / 32K / 128K 各跑一轮，按倍率递增并发，记录首错和持续失败；默认按场景内置缓存命中率折算。", "1K / 8K / 16K / 32K / 128K each run once, increasing concurrency by a factor and recording first errors and sustained failures; by default converted using built-in scenario cache hit rates.");
+        Add("Ui_Assessment_InputTiersTooltip", "1K / 8K / 16K / 32K / 128K 各跑一轮，按倍率递增并发，记录首错和持续失败；缓存口径可选冷缓存基线或热缓存（场景内置命中率，默认）。", "1K / 8K / 16K / 32K / 128K each run once, increasing concurrency by a factor and recording first errors and sustained failures; cache mode can be cold-cache baseline or warm cache with built-in scenario hit rates (default).");
         Add("Ui_Assessment_Tier1kTooltip", "1K 输入档：约 1,000 tokens，覆盖轻量客服、短问答等短上下文场景", "1K input tier: ~1,000 tokens, covering short-context scenarios such as lightweight support and short Q&A");
         Add("Ui_Assessment_Tier8kTooltip", "8K 输入档：约 8,000 tokens，覆盖办公文档等中等上下文场景", "8K input tier: ~8,000 tokens, covering medium-context scenarios such as office documents");
         Add("Ui_Assessment_Tier16kTooltip", "16K 输入档：约 16,000 tokens，覆盖知识库问答等中长上下文场景", "16K input tier: ~16,000 tokens, covering mid/long-context scenarios such as knowledge-base Q&A");

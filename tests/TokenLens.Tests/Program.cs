@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -44,6 +44,9 @@ internal static class Program
         Run("偶发 429 确认复测：复测通过后继续爬坡", SporadicThrottleConfirmedRetryRecovers);
         Run("偶发 429 无复测：停止并记录状态码/Retry-After/响应头细节", ThrottleDetailRecordedWithoutRetry);
         Run("评估报告：低置信与限流细节在 HTML/Markdown 正常渲染", ReportRendersLowConfidenceAndThrottleDetail);
+        Run("热缓存：按场景内置命中率从实测命中折算容量", WarmCacheAdjustsToScenarioPreset);
+        Run("热缓存：渠道未返回缓存字段时按未命中保守处理并提示", WarmCacheUnverifiedFallsBackToCold);
+        Run("热缓存：负载构造的稳定前缀占比接近场景命中率", WarmCachePromptBuilder);
         Run("连接历史：API 与 Key 成对合并去重并限制 10 条", ConnectionHistoryPairsMergeAndLimit);
         Run("连接历史：旧版分开的 API/Key 历史迁移为成对连接", ConnectionHistoryLegacyMigration);
         Run("连接历史：展示文案对 Key 脱敏", ConnectionHistoryDisplayMasksKey);
@@ -437,6 +440,74 @@ internal static class Program
         AssertAllFinite(a);
     }
 
+    private static void WarmCacheAdjustsToScenarioPreset()
+    {
+        const long inputPerRequest = 32768;
+        const int success = 4;
+        var level = Level(4, planned: success, success: success, ttftP95: 800, inputPerRequest: inputPerRequest) with
+        {
+            CachedTokens = (long)(inputPerRequest * success * 0.80),
+            CacheUsageSamples = success,
+        };
+        var bucket = Bucket("32K", 32768, level);
+        var scenario = new CustomerScenario("coding", "coding", 32768, 500, 10, 2.0, 0.9, 1.5, 12, 0.60, 5000);
+        var cold = Build(new[] { level }, new[] { bucket }, new[] { scenario });
+        var warm = Build(new[] { level }, new[] { bucket }, new[] { scenario }, warmCache: true);
+        var coldCap = cold.Scenarios.Single(s => s.Scenario.Key == "coding");
+        var warmCap = warm.Scenarios.Single(s => s.Scenario.Key == "coding");
+        Near(warmCap.CacheHitRatePreset ?? -1, 0.60, "热缓存场景内置命中率应记录为 60%");
+        Near(warmCap.CacheHitRateMeasured ?? -1, 0.80, "实测缓存读取占比应为 80%", 1e-4);
+        Check(warm.WarmCache && !cold.WarmCache, "WarmCache 标记应区分两种口径");
+        Check(warmCap.PrefillLimit is > 0 && coldCap.PrefillLimit is > 0, "两种口径都应有 prefill 上限");
+        var mMeasured = (1 - 0.80) + 0.80 * 0.1;
+        var mScenario = (1 - 0.60) + 0.60 * 0.1;
+        Near(warmCap.PrefillLimit!.Value, coldCap.PrefillLimit!.Value * mMeasured / mScenario,
+            "容量应从实测 80% 命中折算到场景 60% 命中", 5);
+        Check(Math.Abs(ServiceAssessmentService.DefaultCacheHitRate("agent") - 0.85) < 1e-9,
+            "Agent 内置命中率应为 85%");
+        Near(ServiceAssessmentService.WarmCacheHitRateForBucket("32k"), 0.80,
+            "32K 档测试命中率应取编码助手 75% 与 Agent 85% 的平均 80%");
+    }
+
+    private static void WarmCacheUnverifiedFallsBackToCold()
+    {
+        const long inputPerRequest = 32768;
+        const int success = 4;
+        var level = Level(4, planned: success, success: success, ttftP95: 800, inputPerRequest: inputPerRequest);
+        var bucket = Bucket("32K", 32768, level);
+        var scenario = new CustomerScenario("coding", "coding", 32768, 500, 10, 2.0, 0.9, 1.5, 12, 0.75, 5000);
+        var cold = Build(new[] { level }, new[] { bucket }, new[] { scenario });
+        var warm = Build(new[] { level }, new[] { bucket }, new[] { scenario }, warmCache: true);
+        var warmCap = warm.Scenarios.Single(s => s.Scenario.Key == "coding");
+        Check(warmCap.CacheHitRateMeasured is null, "未返回缓存字段时实测占比应为 null");
+        Near(warmCap.PrefillLimit ?? -1, cold.Scenarios.Single(s => s.Scenario.Key == "coding").PrefillLimit ?? -2,
+            "未返回缓存字段时不应凭空放大 prefill 容量");
+        Check(warm.Warning.Contains("未返回缓存"), $"应提示未返回缓存字段，实际「{warm.Warning}」");
+        var html = ServiceAssessmentReport.Html(warm);
+        var md = ServiceAssessmentReport.Markdown(warm);
+        Check(html.Contains("热缓存命中率") && md.Contains("热缓存命中率"), "报告应包含热缓存命中率对照表");
+        Check(html.Contains("未返回缓存字段") && md.Contains("未返回缓存字段"), "报告应标注渠道未返回缓存字段");
+    }
+
+    private static void WarmCachePromptBuilder()
+    {
+        var noSystem = StressService.BuildCachedInputPrompt(32000, null, null, 0.80);
+        Check(noSystem.Prefix.Length > 0 && noSystem.Tail.Length > 0, "应同时生成稳定前缀与变化尾部");
+        Check(noSystem.Tail.Contains("【任务】"), "尾部应包含任务指令");
+        var prefixShare = noSystem.Prefix.Length / (double)(noSystem.Prefix.Length + noSystem.Tail.Length);
+        Check(prefixShare is > 0.75 and < 0.85, $"无 system 时前缀字符占比应约 80%，实际 {prefixShare:P1}");
+
+        var system = new string('系', 300);
+        var withSystem = StressService.BuildCachedInputPrompt(32000, null, system, 0.85);
+        var totalChars = system.Length + withSystem.Prefix.Length + withSystem.Tail.Length;
+        var cachedShare = (system.Length + withSystem.Prefix.Length) / (double)totalChars;
+        Check(cachedShare is > 0.80 and < 0.90, $"含 system 时应计入 system 提示词后约 85%，实际 {cachedShare:P1}");
+
+        var cold = StressService.BuildInputPrompt(32000);
+        Check(Math.Abs((noSystem.Prefix.Length + noSystem.Tail.Length) - cold.Length) < 200,
+            "热缓存负载总长度应与冷缓存负载保持同一量级");
+    }
+
     private static void ConnectionHistoryPairsMergeAndLimit()
     {
         var history = new List<ConnectionHistoryEntry>
@@ -692,13 +763,15 @@ internal static class Program
         IReadOnlyList<AssessmentBucket>? buckets = null,
         IReadOnlyList<CustomerScenario>? scenarios = null,
         double contractRpm = 0, double? contractTpm = null, double? contractConcurrency = null,
-        double claimedRpm = 0, double? claimedTpm = null)
+        double claimedRpm = 0, double? claimedTpm = null, bool warmCache = false)
         => ServiceAssessmentService.Build(
             "https://api.example.com/v1", "demo-model", "openai", DateTime.Now,
             levels, null, scenarios, 0.7, contractRpm, contractTpm, contractConcurrency,
-            1000, 1.0, "日常", "rag", "冷缓存（随机 nonce）", 0, 0.1,
+            1000, 1.0, "日常", "rag",
+            warmCache ? "热缓存（场景内置命中率）" : "冷缓存（不开启缓存）", 0, 0.1,
             expectedInputTokens: 0, testLoadName: "", testInputTokens: 0, testMaxTokens: 0,
-            buckets: buckets, useBuiltInCache: false, claimedRpm: claimedRpm, claimedTpm: claimedTpm);
+            buckets: buckets, useBuiltInCache: false, claimedRpm: claimedRpm, claimedTpm: claimedTpm,
+            warmCache: warmCache);
 
     private static LevelResult Level(int concurrency, int planned, int success,
         int throttled = 0, int failed = 0, double ttftP95 = 800,

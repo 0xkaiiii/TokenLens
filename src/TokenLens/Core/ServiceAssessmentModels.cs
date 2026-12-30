@@ -1,4 +1,4 @@
-namespace MultimodalTool.Core;
+﻿namespace MultimodalTool.Core;
 
 /// <summary>
 /// 人员场景画像：按“活跃用户”的需求折算可服务人数。
@@ -110,6 +110,10 @@ public sealed record ScenarioCapacity(
     public bool LowConfidence { get; init; }
     /// <summary>低置信判定说明（建议复测）。</summary>
     public string ConfidenceNote { get; init; } = "";
+    /// <summary>热缓存模式下该场景的内置缓存命中率（输入 token 中缓存读取的占比，0..1）；冷缓存为 null。</summary>
+    public double? CacheHitRatePreset { get; init; }
+    /// <summary>热缓存模式下匹配档实测缓存读取占比（0..1）；供应商未返回缓存字段时为 null。</summary>
+    public double? CacheHitRateMeasured { get; init; }
 }
 
 /// <summary>主要瓶颈的具体说明：是什么、当前多少、提升后大概改善多少。</summary>
@@ -278,4 +282,6 @@ public sealed record ServiceAssessment(
     public string ClaimedTpmSource { get; init; } = "";
     /// <summary>429 响应中提示数值的原文摘要（如有）。</summary>
     public string ClaimedLimitEvidence { get; init; } = "";
+    /// <summary>本次是否用热缓存口径实测（构造稳定前缀并预热）；false 为冷缓存基线。</summary>
+    public bool WarmCache { get; init; }
 }
