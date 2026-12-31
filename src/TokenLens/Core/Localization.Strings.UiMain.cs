@@ -12,8 +12,8 @@ public static partial class Loc
         Add("Ui_Nav_QuickCheck", "快速摸底", "Quick Check");
         Add("Ui_Nav_Group_Load", "综合压测", "Load & Capacity");
         Add("Ui_Nav_LoadTest", "负载压测", "Load Test");
-        Add("Ui_Nav_Scenarios", "场景回归", "Scenario Regression");
-        Add("Ui_Nav_Quota", "配额边界", "Quota Limits");
+        Add("Ui_Nav_Scenarios", "回归与缓存", "Regression & Cache");
+        Add("Ui_Nav_Quota", "配额诊断", "Quota Diagnosis");
         Add("Ui_Nav_Group_Eval", "评估与核验", "Evaluation & Verification");
         Add("Ui_Nav_Assessment", "模型服务能力评估", "Capability Assessment");
         Add("Ui_Nav_Compare", "服务能力对比", "Capability Comparison");
@@ -23,8 +23,6 @@ public static partial class Loc
         Add("Ui_Compare_SelectTitle", "选择对比任务", "Select Tasks to Compare");
         Add("Ui_Assessment_SubTabRun", "单次评估", "Single Assessment");
         Add("Ui_Assessment_SubTabCompare", "服务能力对比", "Capability Comparison");
-        Add("Ui_Assessment_SubTabQuota", "配额诊断", "Quota Diagnosis");
-        Add("Ui_Assessment_SubTabRegression", "回归与缓存", "Regression & Cache");
         Add("Ui_Compare_SelectSubtitle", "仅列出「模型服务能力评估」历史任务；可修改渠道名称，最多选择 5 个", "Lists only Model Service Capability Assessment history tasks; channel names are editable, select up to 5");
         Add("Ui_Compare_ColSelect", "选择", "Select");
         Add("Ui_Compare_ColChannel", "渠道名称", "Channel Name");
@@ -230,7 +228,7 @@ public static partial class Loc
         Add("Ui_Auth_EmptyBody", "选择模型后点击「开始检测」，这里会显示官方行为校验结果。", "Select a model and click “Start Check”; official behavior validation results will appear here.");
         Add("Ui_Auth_RawTooltip", "原始响应（最近一项检测），用于复核结论", "Raw response (most recent check) for verifying the conclusion");
         Add("Ui_Quota_Breadcrumb", "综合压测 / 配额边界", "Load & Capacity / Quota Limits");
-        Add("Ui_Quota_Subtitle", "阶梯加压探测 RPM / TPM / 输入输出 TPM / 并发上限与 429 行为；主动制造 429，开始前需确认。", "Step-up probing of RPM / TPM / input & output TPM / concurrency limits and 429 behavior; actively triggers 429s, confirmation required before starting.");
+        Add("Ui_Quota_Subtitle", "默认探测 RPM / TPM / 并发流数，输入 / 输出 TPM 收进进阶选项；阶梯加压探测 429 行为，开始前需确认。", "Probes RPM / TPM / concurrent streams by default, with input / output TPM under advanced options; steps up to observe 429 behavior, confirmation required before starting.");
         Add("Ui_Quota_SettingsTitle", "探测设置", "Probe Settings");
         Add("Ui_Quota_SettingsSubtitle", "同一账号、同一端点，逐维度阶梯加压到首个 429", "Same account and endpoint; step up pressure per dimension until the first 429");
         Add("Ui_Quota_InputTokens", "输入 tokens", "Input tokens");
@@ -321,6 +319,8 @@ public static partial class Loc
         Add("Ui_Assessment_QuotaProbe", "配额探测", "Quota Probe");
         Add("Ui_Assessment_QuotaProbeCheck", "同时探测 RPM / TPM / 并发配额", "Also probe RPM / TPM / concurrency quotas");
         Add("Ui_Assessment_QuotaProbeTooltip", "会主动制造 429，可能触发账号风控；配额探测结果自动并入报告", "Actively triggers 429s and may trip account risk controls; quota probe results are merged into the report automatically");
+        Add("Ui_Assessment_GoQuota", "需要单独诊断配额维度？前往配额诊断", "Need focused quota diagnosis? Go to Quota Diagnosis");
+        Add("Ui_Assessment_GoQuotaTooltip", "跳转到独立的配额诊断页面，只测限流维度与上限区间", "Jump to the standalone Quota Diagnosis page to probe rate-limit dimensions and ranges only");
         Add("Ui_Assessment_HiddenWorkload", "测试负载", "Test Workload");
         Add("Ui_Assessment_Start", "开始评估", "Start Assessment");
         Add("Ui_Assessment_SummaryPlaceholder", "评估完成后，这里显示可服务人数、目标缺口与主要瓶颈。", "After the assessment completes, servable users, target gap, and main bottlenecks are shown here.");

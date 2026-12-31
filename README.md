@@ -36,7 +36,7 @@
 Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。用来测试大模型 API 的连通性、速度、并发、配额和容量，再把实测指标按七类业务场景折算成可服务注册人数、忙时活跃人数、首要瓶颈与目标缺口，并导出为 HTML、PDF 或 JSON 报告。
 
 - **绿色单文件**：只有一个 `TokenLens.exe`，双击即可运行；不需要安装 .NET 运行时，也不写注册表。
-- **覆盖完整链路**：从对话体验、快速摸底、负载压测，到模型服务能力评估（含配额诊断、多端点服务能力对比、回归与缓存）与 Claude / Anthropic 中转掺水检测。
+- **覆盖完整链路**：从对话体验、快速摸底、负载压测，到模型服务能力评估、配额诊断、回归与缓存、多端点服务能力对比与 Claude / Anthropic 中转掺水检测。
 - **只给数据，不编评分**：报告只呈现实测指标、风险与建议，不合成综合总分；同类参考阈值只作参考分级，不作为合同验收结论。
 - **中英双语**：界面与所有导出报告支持简体中文 / English；首次启动跟随系统语言（系统不是中文时默认 English），可在顶栏地球菜单随时切换。
 
@@ -48,10 +48,10 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 多模态测试 | 文生图 / 文生视频，设置尺寸与数量，自动保存结果并导出对比报告 |
 | 快速摸底 | 多选模型并行测试连通性、首 Token 时延（TTFT）、生成速率、TPOT、错误与截断 |
 | 负载压测 | 针对单个模型施加并发 / 速率压力，按业务意图分三种模式：稳态并发（可勾选「按时长持续」，用于持续容量与长时间稳定性）、自动阶梯、固定速率（可勾选「包含爬升/突发」）；自动停止有最小样本与持续失败门槛，结果标注置信度 |
-| 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测（默认关闭）；缓存口径可选冷缓存基线或热缓存（按场景内置命中率构造稳定前缀并预热实测），按输入档与并发展示体验与资源、对照宣称与实测 RPM/TPM，折算业务场景可服务人数与首要瓶颈；支持断点续测与阶段进度条 / 冷却倒计时动效。页头分四个页签：单次评估 / 服务能力对比 / 配额诊断 / 回归与缓存 |
+| 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测（默认关闭）；缓存口径可选冷缓存基线或热缓存（按场景内置命中率构造稳定前缀并预热实测），按输入档与并发展示体验与资源、对照宣称与实测 RPM/TPM，折算业务场景可服务人数与首要瓶颈；支持断点续测与阶段进度条 / 冷却倒计时动效。页头分两个页签：单次评估 / 服务能力对比 |
 | 服务能力对比（评估页内页签） | 从历史任务选择 2–5 个同类型任务，横向对比可服务用户区间、最紧场景、极限 / 体验最佳 RPM、TPM、目标覆盖与使用建议；渠道名称可编辑并记住，支持导出 HTML / PDF 对比表 |
-| 配额诊断（评估页内页签） | 默认只探测 RPM / TPM（合计）/ 并发流数（输入 TPM、输出 TPM 收进进阶选项，默认收起）；五维阶梯加压到首个 429，单次 429 冷却复测确认，限流后等待窗口冷却，给出上限区间、置信度与保守安全值下限，并解析 `Retry-After`；可由 RPM 阶梯推断突发桶 |
-| 回归与缓存（评估页内页签） | 默认「综合对话流回归」（流式 + 多轮）与「业务长文本模板回归」，可选「缓存命中验证」（相同前缀重复 / 带历史多轮 / 冷前缀对照），支持自基线与官方基准对照；持续容量请用负载压测「稳态并发 + 按时长持续」 |
+| 配额诊断 | 独立页面（位于「评估与核验」分组，评估页下方、模型掺水检测上方）。默认只探测 RPM / TPM（合计）/ 并发流数（输入 TPM、输出 TPM 收进进阶选项，默认收起）；五维阶梯加压到首个 429，单次 429 冷却复测确认，限流后等待窗口冷却，给出上限区间、置信度与保守安全值下限，并解析 `Retry-After`；可由 RPM 阶梯推断突发桶 |
+| 回归与缓存 | 独立页面（位于「评估与核验」分组，配额诊断下方、模型掺水检测上方）。默认「综合对话流回归」（流式 + 多轮）与「业务长文本模板回归」，可选「缓存命中验证」（相同前缀重复 / 带历史多轮 / 冷前缀对照），支持自基线与官方基准对照；持续容量请用负载压测「稳态并发 + 按时长持续」 |
 | 模型掺水检测 | 检查响应结构、缓存读写、思考签名等行为，验证 Claude / Anthropic 中转是否遵循官方行为 |
 | 历史任务 | 自动保存 HTML 报告与原始数据，支持打开报告、导出 HTML / PDF / Markdown / JSON、删除记录 |
 
@@ -73,8 +73,8 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
-   - 找吞吐拐点、限流位置与持续容量 → **负载压测**（分配额归因用评估页「配额诊断」）
-   - 做功能回归、缓存命中验证与基线对比 → **模型服务能力评估**（「回归与缓存」页签）
+   - 找吞吐拐点、限流位置与持续容量 → **负载压测**（配额归因用 **配额诊断**）
+   - 做功能回归、缓存命中验证与基线对比 → **回归与缓存**
    - 把实测能力折算成业务容量、对比多个端点 / 渠道 → **模型服务能力评估**（「单次评估 / 服务能力对比」页签）
 4. 结果区「导出 ▾」可导出 HTML / PDF / Markdown / 原始 JSON；报告与原始数据会自动存入「历史任务」。
 
@@ -162,7 +162,7 @@ dotnet run --project tests\TokenLens.Tests
 Token Lens is a local Windows desktop tool for testing LLM APIs. It measures connectivity, latency, throughput, concurrency, quota and capacity, then converts the measured limits into registered users served, peak active users, primary bottlenecks and capacity gaps across seven built-in business scenarios — with HTML, PDF, Markdown and JSON report export.
 
 - **Portable single file**: just one `TokenLens.exe`. Double-click to run — no .NET runtime installation, no registry writes.
-- **End-to-end coverage**: chat and multimodal tests, quick multi-model probing, load testing, service capability assessment (with quota diagnosis, multi-endpoint capability comparison, and regression & cache tabs), and Claude/Anthropic reseller authenticity checks.
+- **End-to-end coverage**: chat and multimodal tests, quick multi-model probing, load testing, service capability assessment, quota diagnosis, regression & cache, multi-endpoint capability comparison, and Claude/Anthropic reseller authenticity checks.
 - **Data, not scores**: reports present measured metrics, risks and recommendations without a composite score; peer SLO grading is a reference only, not a contractual acceptance result.
 - **Bilingual UI and reports**: the interface and all exported reports support Simplified Chinese and English; the app follows the Windows display language on first launch (English by default for non-Chinese systems) and can be switched anytime from the globe menu in the top bar.
 
@@ -174,10 +174,10 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 | Multimodal test | Text-to-image and text-to-video generation, auto-save results, export comparison reports |
 | Quick probe | Test multiple models in parallel: connectivity, TTFT, generation speed, TPOT, errors and truncation |
 | Load test | Apply concurrency/rate pressure to a single model in three business-intent modes: Steady concurrency (optionally “Run for a duration” for sustained capacity and long-run stability), Auto ramp, and Fixed rate (optionally “Include ramp/burst”); auto-stop has minimum-sample and sustained-failure gates, and results show confidence |
-| Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing (off by default); choose a cold-cache baseline or warm cache (a stable prefix built at each scenario's built-in hit rate and warmed before measuring); present experience, scenario capacity with required RPM/TPM/decode targets, and raw per-tier data; compare claimed vs measured RPM/TPM and translate measured limits into users served per scenario and the primary bottleneck; supports checkpoint resume and phase progress bars / cooldown countdown animations. Header tabs: Single Assessment / Capability Comparison / Quota Diagnosis / Regression & Cache |
+| Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing (off by default); choose a cold-cache baseline or warm cache (a stable prefix built at each scenario's built-in hit rate and warmed before measuring); present experience, scenario capacity with required RPM/TPM/decode targets, and raw per-tier data; compare claimed vs measured RPM/TPM and translate measured limits into users served per scenario and the primary bottleneck; supports checkpoint resume and phase progress bars / cooldown countdown animations. Header tabs: Single Assessment / Capability Comparison |
 | Capability comparison (assessment tab) | Pick 2–5 service capability assessment history tasks of the same type and compare serviceable-user ranges, tightest scenario, peak / best experience-qualified RPM and TPM, target coverage and usage suggestions in a compact table; channel names are editable and remembered; export to HTML / PDF |
-| Quota diagnosis (assessment tab) | By default probes only RPM / TPM (total) / concurrent streams (input TPM and output TPM live under the collapsed advanced option); five-dimension step-up probing to the first 429 with cooldown retry confirmation for a single 429, rate-window cooldown after a trip, upper-bound ranges, confidence, conservative lower-bound safe values, `Retry-After` parsing, and burst-bucket inference from the RPM ladder |
-| Regression & Cache (assessment tab) | Defaults to Combined Streaming & Multi-Turn Regression and Business Long-Text Template Regression, with an optional Cache-Hit Verification scenario (identical prefix repeat / same history multi-turn / cold-prefix baseline); supports self-baseline and official benchmark comparison. Use Load Test steady concurrency + duration for sustained capacity |
+| Quota diagnosis | Standalone page under Evaluation & Verification, below Capability Assessment and above Authenticity Check. By default probes only RPM / TPM (total) / concurrent streams (input TPM and output TPM live under the collapsed advanced option); five-dimension step-up probing to the first 429 with cooldown retry confirmation for a single 429, rate-window cooldown after a trip, upper-bound ranges, confidence, conservative lower-bound safe values, `Retry-After` parsing, and burst-bucket inference from the RPM ladder |
+| Regression & Cache | Standalone page under Evaluation & Verification, below Quota Diagnosis and above Authenticity Check. Defaults to Combined Streaming & Multi-Turn Regression and Business Long-Text Template Regression, with an optional Cache-Hit Verification scenario (identical prefix repeat / same history multi-turn / cold-prefix baseline); supports self-baseline and official benchmark comparison. Use Load Test steady concurrency + duration for sustained capacity |
 | Reseller authenticity check | Verify response structure, cache read/write and thinking signatures to check whether a Claude/Anthropic relay follows official behavior |
 | History | Automatic HTML reports and raw data; open, export to HTML / PDF / Markdown / JSON, delete |
 
@@ -199,8 +199,8 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
-   - Find the throughput knee, rate-limit point and sustained capacity → **Load test** (use the assessment page's Quota Diagnosis tab for rate-limit attribution)
-   - Run functional regression, cache-hit validation and baseline comparison → **Service capability assessment** (Regression & Cache tab)
+   - Find the throughput knee, rate-limit point and sustained capacity → **Load test** (use **Quota Diagnosis** for rate-limit attribution)
+   - Run functional regression, cache-hit validation and baseline comparison → **Regression & Cache**
    - Translate measured capacity into business capacity or compare endpoints / channels → **Service capability assessment** (Single Assessment / Capability Comparison tabs)
 4. Use **Export ▾** in the result area for HTML / PDF / Markdown / raw JSON. Reports and raw data are also archived automatically under **History**.
 

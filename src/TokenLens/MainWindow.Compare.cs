@@ -66,30 +66,15 @@ public partial class MainWindow
 
     private void AssessmentSubView_Changed(object sender, RoutedEventArgs e)
     {
-        var view = AssessmentViewCompareButton?.IsChecked == true ? 1
-            : AssessmentViewQuotaButton?.IsChecked == true ? 2
-            : AssessmentViewRegressionButton?.IsChecked == true ? 3
-            : 0;
+        var view = AssessmentViewCompareButton?.IsChecked == true ? 1 : 0;
         ApplyAssessmentSubView(view);
     }
 
     private void SetAssessmentSubView(string? viewName)
     {
-        var view = (viewName ?? "").Trim().ToLowerInvariant() switch
-        {
-            "compare" => 1,
-            "quota" => 2,
-            "regression" => 3,
-            _ => 0,
-        };
+        var view = string.Equals((viewName ?? "").Trim(), "compare", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         if (AssessmentViewRunButton is null) return;
-        var target = view switch
-        {
-            1 => AssessmentViewCompareButton,
-            2 => AssessmentViewQuotaButton,
-            3 => AssessmentViewRegressionButton,
-            _ => AssessmentViewRunButton,
-        };
+        var target = view == 1 ? AssessmentViewCompareButton : AssessmentViewRunButton;
         if (target is not null && target.IsChecked != true) target.IsChecked = true;
         else ApplyAssessmentSubView(view);
     }
@@ -99,26 +84,14 @@ public partial class MainWindow
         if (AssessmentRunView is null || AssessmentCompareView is null) return;
         AssessmentRunView.Visibility = view == 0 ? Visibility.Visible : Visibility.Collapsed;
         AssessmentCompareView.Visibility = view == 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (AssessmentQuotaView is not null)
-            AssessmentQuotaView.Visibility = view == 2 ? Visibility.Visible : Visibility.Collapsed;
-        if (AssessmentRegressionView is not null)
-            AssessmentRegressionView.Visibility = view == 3 ? Visibility.Visible : Visibility.Collapsed;
         if (AssessmentHeaderRunActions is not null)
             AssessmentHeaderRunActions.Visibility = view == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (AssessmentHeaderCompareActions is not null)
             AssessmentHeaderCompareActions.Visibility = view == 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (AssessmentHeaderQuotaActions is not null)
-            AssessmentHeaderQuotaActions.Visibility = view == 2 ? Visibility.Visible : Visibility.Collapsed;
-        if (AssessmentHeaderRegressionActions is not null)
-            AssessmentHeaderRegressionActions.Visibility = view == 3 ? Visibility.Visible : Visibility.Collapsed;
         if (AssessmentRunSubtitle is not null)
             AssessmentRunSubtitle.Visibility = view == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (AssessmentCompareSubtitle is not null)
             AssessmentCompareSubtitle.Visibility = view == 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (AssessmentQuotaSubtitle is not null)
-            AssessmentQuotaSubtitle.Visibility = view == 2 ? Visibility.Visible : Visibility.Collapsed;
-        if (AssessmentRegressionSubtitle is not null)
-            AssessmentRegressionSubtitle.Visibility = view == 3 ? Visibility.Visible : Visibility.Collapsed;
         if (AssessmentCheckpointCard is not null)
         {
             if (view == 0) RefreshAssessmentCheckpointCard();

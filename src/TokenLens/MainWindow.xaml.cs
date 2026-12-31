@@ -973,8 +973,8 @@ public partial class MainWindow : Window
                     else BenchViewBasicButton.IsChecked = true;
                 }
                 SelectNavForTab(index);
-                if (index == 4 && subView.Length > 0) SetAssessmentSubView(subView);
-                if (index == 5) LoadHistory();
+                if (index == 3 && subView.Length > 0) SetAssessmentSubView(subView);
+                if (index == 7) LoadHistory();
             }
         }
 
@@ -1311,7 +1311,13 @@ public partial class MainWindow : Window
             if (loadView) BenchViewLoadButton.IsChecked = true;
             else BenchViewBasicButton.IsChecked = true;
         }
-        if (index == 5) LoadHistory();
+        if (index == 7) LoadHistory();
+    }
+
+    private void GoQuotaDiagnosis_Click(object sender, RoutedEventArgs e)
+    {
+        MainTabs.SelectedIndex = 4;
+        SelectNavForTab(4);
     }
 
     private void ToggleBenchAdvanced_Click(object sender, RoutedEventArgs e)
@@ -3036,8 +3042,8 @@ public partial class MainWindow : Window
     public void ShowHistoryTab()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(ShowHistoryTab); return; }
-        MainTabs.SelectedIndex = 5;
-        SelectNavForTab(5);
+        MainTabs.SelectedIndex = 7;
+        SelectNavForTab(7);
         LoadHistory();
     }
 

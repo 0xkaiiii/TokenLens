@@ -278,7 +278,7 @@ public static class StressService
             Key = "cache_hit_verify", Name = Loc.T("缓存命中验证", "Cache-Hit Verification"), Group = "缓存命中",
             Kind = ScenarioKind.Cache, CacheMode = CacheMode.Identical, CachePrefixTokens = WorkloadSpecs.CachePrefixInput,
             Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            Description = Loc.T("在压测页选择缓存验证模式：同前缀同问句 / 同历史换尾问 / 冷启动对照，串行发送并间隔 >1s，用理论命中率与实际 cached_tokens 对照。", "Select the cache verification mode on the stress page: same prefix + same question / same history + varying tail / cold-prefix control; requests are sent serially with >1s spacing and actual cached_tokens are compared against the theoretical hit rate."),
+            Description = Loc.T("在页面中选择缓存验证模式：同前缀同问句 / 同历史换尾问 / 冷启动对照，串行发送并间隔 >1s，用理论命中率与实际 cached_tokens 对照。", "Select the cache verification mode on the page: same prefix + same question / same history + varying tail / cold-prefix control; requests are sent serially with >1s spacing and actual cached_tokens are compared against the theoretical hit rate."),
         },
     };
 

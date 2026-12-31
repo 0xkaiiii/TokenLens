@@ -105,13 +105,25 @@
 
               <TextBlock Text="{loc:T Ui_Nav_Group_Eval}" Style="{StaticResource Caption}" Margin="14,10,0,4"/>
               <ListBox x:Name="NavEval" Style="{StaticResource NavList}" SelectionChanged="Nav_SelectionChanged">
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="4">
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="3">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE9D9;"/>
                     <TextBlock Text="{loc:T Ui_Nav_Assessment}" VerticalAlignment="Center"/>
                   </StackPanel>
                 </ListBoxItem>
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="3">
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="4">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE9D9;"/>
+                    <TextBlock Text="{loc:T Ui_Nav_Quota}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="5">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE945;"/>
+                    <TextBlock Text="{loc:T Ui_Nav_Scenarios}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </ListBoxItem>
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="6">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE930;"/>
                     <TextBlock Text="{loc:T Ui_Nav_Authenticity}" VerticalAlignment="Center"/>
@@ -121,7 +133,7 @@
 
               <TextBlock Text="{loc:T Ui_Nav_Group_Records}" Style="{StaticResource Caption}" Margin="14,10,0,4"/>
               <ListBox x:Name="NavHistory" Style="{StaticResource NavList}" SelectionChanged="Nav_SelectionChanged">
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="5">
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="7">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE81C;"/>
                     <TextBlock Text="{loc:T Ui_Nav_History}" VerticalAlignment="Center"/>
@@ -1051,155 +1063,6 @@
               </Grid>
             </TabItem>
 
-            <TabItem Header="{loc:T Ui_Nav_Authenticity}">
-              <Grid>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <!-- 页头 -->
-                <StackPanel Grid.Row="0" Margin="0,0,0,14">
-                  <TextBlock Margin="2,0,0,0">
-                    <Run Text="{loc:T Ui_Breadcrumb_Workbench}" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                    <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                    <Run Text="{loc:T Ui_Nav_Authenticity}" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                  </TextBlock>
-                  <TextBlock Text="{loc:T Ui_Nav_Authenticity}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
-                  <TextBlock Text="{loc:T Ui_Auth_Subtitle}"
-                             Style="{StaticResource PageSubtitle}" Margin="0,4,0,0"/>
-                </StackPanel>
-
-                <!-- 检测对象：卡片标题行 → 纵向参数区 → 运行 footer（与卡片同宽） -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
-                  <StackPanel>
-                    <StackPanel Margin="16,13,16,0">
-                      <TextBlock Text="{loc:T Ui_Auth_TargetTitle}" Style="{StaticResource CardTitle}"/>
-                      <TextBlock Text="{loc:T Ui_Auth_TargetSubtitle}"
-                                 Style="{StaticResource CardSub}"/>
-                    </StackPanel>
-
-                    <!-- 参数区：标签在上、控件在下 -->
-                    <StackPanel Margin="16,12,16,14">
-                      <TextBlock Text="{loc:T Ui_Field_Model}" Style="{StaticResource FieldLabelTop}"/>
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ComboBox Grid.Column="0" x:Name="AuthModelBox" IsEditable="True"
-                                  ToolTip="{loc:T Ui_Auth_ModelTooltip}"/>
-                        <Button Grid.Column="1" Content="{loc:T Ui_Action_FetchModels}" Click="RefreshModels_Click"
-                                ToolTip="{loc:T Ui_Action_RefreshModelsTooltip}" Margin="8,0,0,0"/>
-                      </Grid>
-                      <TextBlock Style="{StaticResource FieldHint}"
-                                 Text="{loc:T Ui_Auth_ConnectionNote}"/>
-                      <TextBlock Style="{StaticResource FieldHint}"
-                                 Text="{loc:T Ui_Auth_BillingNote}"/>
-                    </StackPanel>
-
-                    <!-- 运行 footer：状态在左，停止 + 主操作在右 -->
-                    <Border Style="{StaticResource RunBar}" Margin="0">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                          <TextBlock x:Name="AuthStatusText" Style="{StaticResource StatusText}" Text="{loc:T Ui_Status_Ready}"/>
-                          <TextBlock x:Name="AuthEtaText" Style="{StaticResource Caption}" Margin="2,2,0,0"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                          <Button x:Name="AuthStopButton" Content="{loc:T Ui_Action_Stop}" Click="StopAuth_Click"
-                                  IsEnabled="False" Margin="0,0,8,0"/>
-                          <Button x:Name="AuthStartButton" Content="{loc:T Ui_Auth_Start}"
-                                  Style="{StaticResource AccentButton}" Click="StartAuth_Click"/>
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </StackPanel>
-                </Border>
-
-                <!-- 结果 -->
-                <Grid Grid.Row="2">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-                  <Grid Grid.Row="0" Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*"/>
-                      <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="{loc:T Ui_Auth_ResultsTitle}" Style="{StaticResource SectionLabel}"
-                               Margin="0" VerticalAlignment="Center"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                      <Button x:Name="AuthExportButton" Content="{loc:T Ui_Action_ExportMenu}" IsEnabled="False"
-                              Click="OpenExportMenu_Click" Margin="0,0,8,0">
-                        <Button.ContextMenu>
-                          <ContextMenu>
-                            <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportAuth_Click"/>
-                            <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportAuthPdf_Click"/>
-                          </ContextMenu>
-                        </Button.ContextMenu>
-                      </Button>
-                      <Button x:Name="AuthHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" IsEnabled="False"
-                              Click="ExportAuth_Click" Visibility="Collapsed"/>
-                      <Button x:Name="AuthPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
-                              Click="ExportAuthPdf_Click" Visibility="Collapsed"/>
-                      <Button Content="{loc:T Ui_Action_Clear}" Style="{StaticResource SubtleButton}" Click="ClearAuth_Click"/>
-                    </StackPanel>
-                  </Grid>
-                  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <Grid>
-                    <ItemsControl x:Name="AuthCheckList">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                          <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
-                            <StackPanel>
-                              <Grid Margin="0,0,0,6">
-                                <Grid.ColumnDefinitions>
-                                  <ColumnDefinition Width="Auto"/>
-                                  <ColumnDefinition Width="*"/>
-                                  <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{Binding StatusGlyph}" FontWeight="Bold"
-                                           Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="{Binding StatusText}"
-                                           Style="{StaticResource Caption}" VerticalAlignment="Center"/>
-                              </Grid>
-                              <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                              <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}"
-                                         TextWrapping="Wrap"/>
-                            </StackPanel>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Border x:Name="AuthEmptyState" Background="Transparent">
-                      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE930;" FontFamily="{StaticResource IconFont}" FontSize="26"
-                                   Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="{loc:T Ui_Auth_EmptyTitle}" Style="{StaticResource EmptyTitle}"/>
-                        <TextBlock Text="{loc:T Ui_Auth_EmptyBody}"
-                                   Style="{StaticResource EmptyBody}"/>
-                        <local:EmptyRecentPanel x:Name="AuthRecentPanel" HorizontalAlignment="Center" MaxWidth="560"/>
-                      </StackPanel>
-                    </Border>
-                    </Grid>
-                  </ScrollViewer>
-                  <TextBox Grid.Row="2" x:Name="AuthRawBox" IsReadOnly="True" Height="120" Visibility="Collapsed"
-                           Margin="0,12,0,0" TextWrapping="Wrap" AcceptsReturn="True"
-                           VerticalScrollBarVisibility="Auto"
-                           ToolTip="{loc:T Ui_Auth_RawTooltip}"/>
-                </Grid>
-              </Grid>
-            </TabItem>
-
             <!-- ============ 模型服务能力评估 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Assessment}">
               <Grid>
@@ -1209,7 +1072,7 @@
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- 页头（固定）：面包屑 + 标题 + 副标题；右侧只放导出，不放主操作 -->
+<!-- 页头（固定）：面包屑 + 标题 + 副标题；右侧只放导出，不放主操作 -->
                 <Grid Grid.Row="0" Margin="0,0,0,14">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -1226,10 +1089,6 @@
                                Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap"/>
                     <TextBlock x:Name="AssessmentCompareSubtitle" Text="{loc:T Ui_Compare_Subtitle}"
                                Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap" Visibility="Collapsed"/>
-                    <TextBlock x:Name="AssessmentQuotaSubtitle" Text="{loc:T Ui_Quota_Subtitle}"
-                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap" Visibility="Collapsed"/>
-                    <TextBlock x:Name="AssessmentRegressionSubtitle" Text="{loc:T Ui_Stress_Subtitle}"
-                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,2,2">
                     <Border Style="{StaticResource SegGroup}" VerticalAlignment="Bottom" Margin="0,0,10,0">
@@ -1239,12 +1098,6 @@
                                      Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
                         <RadioButton x:Name="AssessmentViewCompareButton" GroupName="AssessmentView"
                                      Content="{loc:T Ui_Assessment_SubTabCompare}"
-                                     Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
-                        <RadioButton x:Name="AssessmentViewQuotaButton" GroupName="AssessmentView"
-                                     Content="{loc:T Ui_Assessment_SubTabQuota}"
-                                     Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
-                        <RadioButton x:Name="AssessmentViewRegressionButton" GroupName="AssessmentView"
-                                     Content="{loc:T Ui_Assessment_SubTabRegression}"
                                      Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
                       </StackPanel>
                     </Border>
@@ -1280,61 +1133,9 @@
                         </Button.ContextMenu>
                       </Button>
                     </StackPanel>
-                    <StackPanel x:Name="AssessmentHeaderQuotaActions" Orientation="Horizontal" Visibility="Collapsed">
-
-                    <Button x:Name="QuotaExportButton" Content="{loc:T Ui_Action_ExportMenu}"
-                            IsEnabled="{Binding IsEnabled, ElementName=QuotaHtmlButton}"
-                            Click="OpenExportMenu_Click">
-                      <Button.ContextMenu>
-                        <ContextMenu>
-                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="QuotaExportHtml_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="QuotaExportPdf_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="QuotaExportMd_Click"/>
-                        </ContextMenu>
-                      </Button.ContextMenu>
-                    </Button>
-                    <Button x:Name="QuotaHtmlButton" Content="{loc:T Ui_Export_Html}" IsEnabled="False"
-                            Click="QuotaExportHtml_Click" Visibility="Collapsed"/>
-                    <Button x:Name="QuotaPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
-                            Click="QuotaExportPdf_Click" Visibility="Collapsed"/>
-                    <Button x:Name="QuotaMdButton" Content="{loc:T Ui_Export_Markdown}" IsEnabled="False"
-                            Click="QuotaExportMd_Click" Visibility="Collapsed"/>
-                  
-                    </StackPanel>
-                    <StackPanel x:Name="AssessmentHeaderRegressionActions" Orientation="Horizontal" Visibility="Collapsed">
-
-                    <Button Content="{loc:T Ui_Bench_MetricGuide}" Style="{StaticResource SubtleButton}" Margin="0,0,6,0"
-                            Click="ShowStressMetricHelp_Click"
-                            ToolTip="{loc:T Ui_Stress_MetricGuideTooltip}"/>
-                    <Button x:Name="StressBaselineButton" Content="{loc:T Ui_Stress_SetBaseline}" Click="CaptureStressBaseline_Click"
-                            IsEnabled="False" Margin="0,0,6,0"
-                            ToolTip="{loc:T Ui_Stress_SetBaselineTooltip}"/>
-                    <Button x:Name="StressExportButton" Content="{loc:T Ui_Action_ExportMenu}" Click="OpenExportMenu_Click"
-                            IsEnabled="{Binding IsEnabled, ElementName=StressHtmlButton}">
-                      <Button.ContextMenu>
-                        <ContextMenu>
-                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportStressHtml_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportStressPdf_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="ExportStressMd_Click"/>
-                          <Separator/>
-                          <MenuItem Header="{loc:T Ui_Export_RawJson}" Click="ExportStressRaw_Click"/>
-                        </ContextMenu>
-                      </Button.ContextMenu>
-                    </Button>
-                    <Button x:Name="StressHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" Click="ExportStressHtml_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="StressPdfButton" Content="{loc:T Ui_Export_Pdf}" Click="ExportStressPdf_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="StressMdButton" Content="{loc:T Ui_Export_Markdown}" Click="ExportStressMd_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="StressRawButton" Content="{loc:T Ui_Export_RawJsonAction}" Click="ExportStressRaw_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                  
-                    </StackPanel>
                   </StackPanel>
                 </Grid>
-
-                <!-- 断点续测卡片：存在未完成评估时显示 -->
+<!-- 断点续测卡片：存在未完成评估时显示 -->
                 <Border x:Name="AssessmentCheckpointCard" Grid.Row="1" Style="{StaticResource Card}"
                         Padding="14,10" Margin="0,0,0,10" Visibility="Collapsed">
                   <Grid>
@@ -1355,8 +1156,7 @@
                     </StackPanel>
                   </Grid>
                 </Border>
-
-                <ScrollViewer x:Name="AssessmentRunView" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+<ScrollViewer x:Name="AssessmentRunView" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -1582,6 +1382,10 @@
                           <CheckBox x:Name="AssessmentQuotaCheck" Content="{loc:T Ui_Assessment_QuotaProbeCheck}" IsChecked="False"
                                     VerticalAlignment="Center"
                                     ToolTip="{loc:T Ui_Assessment_QuotaProbeTooltip}"/>
+                          <Button x:Name="AssessmentGoQuotaButton" Style="{StaticResource LinkButton}"
+                                  Content="{loc:T Ui_Assessment_GoQuota}" Click="GoQuotaDiagnosis_Click"
+                                  HorizontalAlignment="Left" Margin="0,4,0,0"
+                                  ToolTip="{loc:T Ui_Assessment_GoQuotaTooltip}"/>
                         </StackPanel>
                       </WrapPanel>
 
@@ -1735,8 +1539,7 @@
                 </Border>
                 </Grid>
                 </ScrollViewer>
-
-                <ScrollViewer x:Name="AssessmentCompareView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+<ScrollViewer x:Name="AssessmentCompareView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                   <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
                     <StackPanel>
                       <!-- 卡片标题行：左侧标题 + 右侧目标人数与刷新 -->
@@ -1824,8 +1627,57 @@
                     </StackPanel>
                   </Border>
                 </ScrollViewer>
+              </Grid>
+            </TabItem>
 
-                <ScrollViewer x:Name="AssessmentQuotaView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <!-- ============ 配额诊断 ============ -->
+            <TabItem Header="{loc:T Ui_Nav_Quota}">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 页头（固定）：左面包屑/标题/副标题，右结果类动作 -->
+                <Grid Grid.Row="0" Margin="0,0,0,14">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Margin="2,0,0,0">
+                      <Run Text="{loc:T Ui_Nav_Group_Eval}" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                      <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                      <Run Text="{loc:T Ui_Nav_Quota}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </TextBlock>
+                    <TextBlock Text="{loc:T Ui_Nav_Quota}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
+                    <TextBlock Text="{loc:T Ui_Quota_Subtitle}"
+                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <StackPanel x:Name="QuotaHeaderActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,2,2">
+
+                    <Button x:Name="QuotaExportButton" Content="{loc:T Ui_Action_ExportMenu}"
+                            IsEnabled="{Binding IsEnabled, ElementName=QuotaHtmlButton}"
+                            Click="OpenExportMenu_Click">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="QuotaExportHtml_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="QuotaExportPdf_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="QuotaExportMd_Click"/>
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="QuotaHtmlButton" Content="{loc:T Ui_Export_Html}" IsEnabled="False"
+                            Click="QuotaExportHtml_Click" Visibility="Collapsed"/>
+                    <Button x:Name="QuotaPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
+                            Click="QuotaExportPdf_Click" Visibility="Collapsed"/>
+                    <Button x:Name="QuotaMdButton" Content="{loc:T Ui_Export_Markdown}" IsEnabled="False"
+                            Click="QuotaExportMd_Click" Visibility="Collapsed"/>
+                  
+                  </StackPanel>
+                </Grid>
+
+                <ScrollViewer x:Name="QuotaView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -2034,9 +1886,68 @@
                   </Grid>
                 </Border>
                 </Grid>
+                
                 </ScrollViewer>
+              </Grid>
+            </TabItem>
 
-                <ScrollViewer x:Name="AssessmentRegressionView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <!-- ============ 回归与缓存 ============ -->
+            <TabItem Header="{loc:T Ui_Nav_Scenarios}">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 页头（固定）：左面包屑/标题/副标题，右结果类动作 -->
+                <Grid Grid.Row="0" Margin="0,0,0,14">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Margin="2,0,0,0">
+                      <Run Text="{loc:T Ui_Nav_Group_Eval}" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                      <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                      <Run Text="{loc:T Ui_Nav_Scenarios}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </TextBlock>
+                    <TextBlock Text="{loc:T Ui_Nav_Scenarios}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
+                    <TextBlock Text="{loc:T Ui_Stress_Subtitle}"
+                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <StackPanel x:Name="RegressionHeaderActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,2,2">
+
+                    <Button Content="{loc:T Ui_Bench_MetricGuide}" Style="{StaticResource SubtleButton}" Margin="0,0,6,0"
+                            Click="ShowStressMetricHelp_Click"
+                            ToolTip="{loc:T Ui_Stress_MetricGuideTooltip}"/>
+                    <Button x:Name="StressBaselineButton" Content="{loc:T Ui_Stress_SetBaseline}" Click="CaptureStressBaseline_Click"
+                            IsEnabled="False" Margin="0,0,6,0"
+                            ToolTip="{loc:T Ui_Stress_SetBaselineTooltip}"/>
+                    <Button x:Name="StressExportButton" Content="{loc:T Ui_Action_ExportMenu}" Click="OpenExportMenu_Click"
+                            IsEnabled="{Binding IsEnabled, ElementName=StressHtmlButton}">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportStressHtml_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportStressPdf_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="ExportStressMd_Click"/>
+                          <Separator/>
+                          <MenuItem Header="{loc:T Ui_Export_RawJson}" Click="ExportStressRaw_Click"/>
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="StressHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" Click="ExportStressHtml_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="StressPdfButton" Content="{loc:T Ui_Export_Pdf}" Click="ExportStressPdf_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="StressMdButton" Content="{loc:T Ui_Export_Markdown}" Click="ExportStressMd_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="StressRawButton" Content="{loc:T Ui_Export_RawJsonAction}" Click="ExportStressRaw_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                  
+                  </StackPanel>
+                </Grid>
+
+                <ScrollViewer x:Name="RegressionView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -2228,7 +2139,158 @@
                   </Border>
                 </Grid>
                 </Grid>
+                
                 </ScrollViewer>
+              </Grid>
+            </TabItem>
+
+            <!-- ============ 模型掺水检测 ============ -->
+            <TabItem Header="{loc:T Ui_Nav_Authenticity}">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 页头 -->
+                <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                  <TextBlock Margin="2,0,0,0">
+                    <Run Text="{loc:T Ui_Breadcrumb_Workbench}" Foreground="{DynamicResource TextTertiaryBrush}"/>
+                    <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
+                    <Run Text="{loc:T Ui_Nav_Authenticity}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                  </TextBlock>
+                  <TextBlock Text="{loc:T Ui_Nav_Authenticity}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
+                  <TextBlock Text="{loc:T Ui_Auth_Subtitle}"
+                             Style="{StaticResource PageSubtitle}" Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <!-- 检测对象：卡片标题行 → 纵向参数区 → 运行 footer（与卡片同宽） -->
+                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
+                  <StackPanel>
+                    <StackPanel Margin="16,13,16,0">
+                      <TextBlock Text="{loc:T Ui_Auth_TargetTitle}" Style="{StaticResource CardTitle}"/>
+                      <TextBlock Text="{loc:T Ui_Auth_TargetSubtitle}"
+                                 Style="{StaticResource CardSub}"/>
+                    </StackPanel>
+
+                    <!-- 参数区：标签在上、控件在下 -->
+                    <StackPanel Margin="16,12,16,14">
+                      <TextBlock Text="{loc:T Ui_Field_Model}" Style="{StaticResource FieldLabelTop}"/>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <ComboBox Grid.Column="0" x:Name="AuthModelBox" IsEditable="True"
+                                  ToolTip="{loc:T Ui_Auth_ModelTooltip}"/>
+                        <Button Grid.Column="1" Content="{loc:T Ui_Action_FetchModels}" Click="RefreshModels_Click"
+                                ToolTip="{loc:T Ui_Action_RefreshModelsTooltip}" Margin="8,0,0,0"/>
+                      </Grid>
+                      <TextBlock Style="{StaticResource FieldHint}"
+                                 Text="{loc:T Ui_Auth_ConnectionNote}"/>
+                      <TextBlock Style="{StaticResource FieldHint}"
+                                 Text="{loc:T Ui_Auth_BillingNote}"/>
+                    </StackPanel>
+
+                    <!-- 运行 footer：状态在左，停止 + 主操作在右 -->
+                    <Border Style="{StaticResource RunBar}" Margin="0">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                          <TextBlock x:Name="AuthStatusText" Style="{StaticResource StatusText}" Text="{loc:T Ui_Status_Ready}"/>
+                          <TextBlock x:Name="AuthEtaText" Style="{StaticResource Caption}" Margin="2,2,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button x:Name="AuthStopButton" Content="{loc:T Ui_Action_Stop}" Click="StopAuth_Click"
+                                  IsEnabled="False" Margin="0,0,8,0"/>
+                          <Button x:Name="AuthStartButton" Content="{loc:T Ui_Auth_Start}"
+                                  Style="{StaticResource AccentButton}" Click="StartAuth_Click"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                </Border>
+
+                <!-- 结果 -->
+                <Grid Grid.Row="2">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{loc:T Ui_Auth_ResultsTitle}" Style="{StaticResource SectionLabel}"
+                               Margin="0" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button x:Name="AuthExportButton" Content="{loc:T Ui_Action_ExportMenu}" IsEnabled="False"
+                              Click="OpenExportMenu_Click" Margin="0,0,8,0">
+                        <Button.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportAuth_Click"/>
+                            <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportAuthPdf_Click"/>
+                          </ContextMenu>
+                        </Button.ContextMenu>
+                      </Button>
+                      <Button x:Name="AuthHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" IsEnabled="False"
+                              Click="ExportAuth_Click" Visibility="Collapsed"/>
+                      <Button x:Name="AuthPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
+                              Click="ExportAuthPdf_Click" Visibility="Collapsed"/>
+                      <Button Content="{loc:T Ui_Action_Clear}" Style="{StaticResource SubtleButton}" Click="ClearAuth_Click"/>
+                    </StackPanel>
+                  </Grid>
+                  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <Grid>
+                    <ItemsControl x:Name="AuthCheckList">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,0,10">
+                            <StackPanel>
+                              <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="Auto"/>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding StatusGlyph}" FontWeight="Bold"
+                                           Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding StatusText}"
+                                           Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                              </Grid>
+                              <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                              <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}"
+                                         TextWrapping="Wrap"/>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border x:Name="AuthEmptyState" Background="Transparent">
+                      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE930;" FontFamily="{StaticResource IconFont}" FontSize="26"
+                                   Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="{loc:T Ui_Auth_EmptyTitle}" Style="{StaticResource EmptyTitle}"/>
+                        <TextBlock Text="{loc:T Ui_Auth_EmptyBody}"
+                                   Style="{StaticResource EmptyBody}"/>
+                        <local:EmptyRecentPanel x:Name="AuthRecentPanel" HorizontalAlignment="Center" MaxWidth="560"/>
+                      </StackPanel>
+                    </Border>
+                    </Grid>
+                  </ScrollViewer>
+                  <TextBox Grid.Row="2" x:Name="AuthRawBox" IsReadOnly="True" Height="120" Visibility="Collapsed"
+                           Margin="0,12,0,0" TextWrapping="Wrap" AcceptsReturn="True"
+                           VerticalScrollBarVisibility="Auto"
+                           ToolTip="{loc:T Ui_Auth_RawTooltip}"/>
+                </Grid>
               </Grid>
             </TabItem>
 
