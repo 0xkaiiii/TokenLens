@@ -995,8 +995,9 @@ public partial class MainWindow : Window
         if (tabArg is not null)
         {
             var raw = tabArg[6..];
+            var compareView = raw.EndsWith(":compare", StringComparison.OrdinalIgnoreCase);
             var loadView = raw.EndsWith(":load", StringComparison.OrdinalIgnoreCase);
-            var indexText = loadView ? raw[..raw.IndexOf(':')] : raw;
+            var indexText = loadView || compareView ? raw[..raw.IndexOf(':')] : raw;
             if (int.TryParse(indexText, out var index) && index >= 0 && index < MainTabs.Items.Count)
             {
                 MainTabs.SelectedIndex = index;
@@ -1006,8 +1007,8 @@ public partial class MainWindow : Window
                     else BenchViewBasicButton.IsChecked = true;
                 }
                 SelectNavForTab(index);
+                if (index == 7 && compareView) SetAssessmentSubView(true);
                 if (index == 8) LoadHistory();
-                if (index == 9) LoadComparePage();
             }
         }
 
@@ -1346,7 +1347,6 @@ public partial class MainWindow : Window
             else BenchViewBasicButton.IsChecked = true;
         }
         if (index == 8) LoadHistory();
-        if (index == 9) LoadComparePage();
     }
 
     private void ToggleBenchAdvanced_Click(object sender, RoutedEventArgs e)

@@ -51,7 +51,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 场景与容量 | 10 个固定场景反复回归，评估持续容量与缓存收益，支持自基线与官方基准对照 |
 | 配额边界 | 阶梯加压到第一个 429，区分 RPM / TPM / 并发流数 / 突发增速哪个先触顶，解析 `Retry-After`，仅对实际触发限流的维度给出建议安全值 |
 | 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测；缓存口径可选冷缓存基线或热缓存（按场景内置命中率构造稳定前缀并预热实测），按输入档与并发展示体验与资源、对照宣称与实测 RPM/TPM，并折算业务场景可服务人数与首要瓶颈 |
-| 服务能力对比 | 从服务能力评估历史任务中选择 2–5 个同类型任务，横向对比可服务用户区间、最紧场景、极限 / 体验最佳 RPM、TPM、目标覆盖与使用建议；渠道名称可编辑并记住，支持导出 HTML / PDF 对比表 |
+| 服务能力对比 | 在模型服务能力评估页的「服务能力对比」页签中，从历史任务选择 2–5 个同类型任务，横向对比可服务用户区间、最紧场景、极限 / 体验最佳 RPM、TPM、目标覆盖与使用建议；渠道名称可编辑并记住，支持导出 HTML / PDF 对比表 |
 | 模型掺水检测 | 检查响应结构、缓存读写、思考签名等行为，验证 Claude / Anthropic 中转是否遵循官方行为 |
 | 历史任务 | 自动保存 HTML 报告与原始数据，支持打开报告、导出 HTML / PDF / Markdown / JSON、删除记录 |
 
@@ -74,8 +74,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
    - 找吞吐拐点与限流位置 → **负载压测**、**配额边界**
-   - 把实测能力折算成业务容量 → **模型服务能力评估**
-   - 对比多个端点 / 渠道的服务能力 → **服务能力对比**
+   - 把实测能力折算成业务容量、对比多个端点 / 渠道 → **模型服务能力评估**（「单次评估 / 服务能力对比」页签）
 4. 结果区「导出 ▾」可导出 HTML / PDF / Markdown / 原始 JSON；报告与原始数据会自动存入「历史任务」。
 
 #### 连接与网络
@@ -175,7 +174,7 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 | Scenarios & capacity | Repeat 10 fixed scenarios to evaluate sustained capacity and cache benefit, with self-baseline and official benchmark comparison |
 | Quota boundary | Step up pressure until the first 429, identify whether RPM, TPM, concurrent streams or burst rate hits first, parse `Retry-After` for a suggested safe value |
 | Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing; choose a cold-cache baseline or warm cache (a stable prefix built at each scenario's built-in hit rate and warmed before measuring); present experience, scenario capacity with required RPM/TPM/decode targets, and raw per-tier data; compare claimed vs measured RPM/TPM and translate measured limits into users served per scenario and the primary bottleneck |
-| Capability comparison | Pick 2–5 service capability assessment history tasks of the same type and compare serviceable-user ranges, tightest scenario, peak / best experience-qualified RPM and TPM, target coverage and usage suggestions in a compact table; channel names are editable and remembered; export to HTML / PDF |
+| Capability comparison | On the Capability Comparison tab inside Capability Assessment, pick 2–5 service capability assessment history tasks of the same type and compare serviceable-user ranges, tightest scenario, peak / best experience-qualified RPM and TPM, target coverage and usage suggestions in a compact table; channel names are editable and remembered; export to HTML / PDF |
 | Reseller authenticity check | Verify response structure, cache read/write and thinking signatures to check whether a Claude/Anthropic relay follows official behavior |
 | History | Automatic HTML reports and raw data; open, export to HTML / PDF / Markdown / JSON, delete |
 
@@ -198,8 +197,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
    - Find the throughput knee and rate-limit point → **Load test**, **Quota boundary**
-   - Translate measured capacity into business capacity → **Service capability assessment**
-   - Compare capability across endpoints / channels → **Capability comparison**
+   - Translate measured capacity into business capacity or compare endpoints / channels → **Service capability assessment** (Single Assessment / Capability Comparison tabs)
 4. Use **Export ▾** in the result area for HTML / PDF / Markdown / raw JSON. Reports and raw data are also archived automatically under **History**.
 
 #### Connection & network

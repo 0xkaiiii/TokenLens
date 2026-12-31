@@ -64,6 +64,33 @@ public partial class MainWindow
     private int _compareLastCount;
     private DateTime _compareLastAt;
 
+    private void AssessmentSubView_Changed(object sender, RoutedEventArgs e)
+        => ApplyAssessmentSubView(AssessmentViewCompareButton?.IsChecked == true);
+
+    private void SetAssessmentSubView(bool compare)
+    {
+        if (AssessmentViewCompareButton is null || AssessmentViewRunButton is null) return;
+        var target = compare ? AssessmentViewCompareButton : AssessmentViewRunButton;
+        if (target.IsChecked != true) target.IsChecked = true;
+        else ApplyAssessmentSubView(compare);
+    }
+
+    private void ApplyAssessmentSubView(bool compare)
+    {
+        if (AssessmentRunView is null || AssessmentCompareView is null) return;
+        AssessmentRunView.Visibility = compare ? Visibility.Collapsed : Visibility.Visible;
+        AssessmentCompareView.Visibility = compare ? Visibility.Visible : Visibility.Collapsed;
+        if (AssessmentHeaderRunActions is not null)
+            AssessmentHeaderRunActions.Visibility = compare ? Visibility.Collapsed : Visibility.Visible;
+        if (AssessmentHeaderCompareActions is not null)
+            AssessmentHeaderCompareActions.Visibility = compare ? Visibility.Visible : Visibility.Collapsed;
+        if (AssessmentRunSubtitle is not null)
+            AssessmentRunSubtitle.Visibility = compare ? Visibility.Collapsed : Visibility.Visible;
+        if (AssessmentCompareSubtitle is not null)
+            AssessmentCompareSubtitle.Visibility = compare ? Visibility.Visible : Visibility.Collapsed;
+        if (compare) LoadComparePage(preserveSelection: true);
+    }
+
     private void LoadComparePage(bool preserveSelection = true)
     {
         if (CompareGrid is null || CompareEmptyState is null || CompareStatusText is null) return;
