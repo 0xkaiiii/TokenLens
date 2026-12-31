@@ -56,6 +56,8 @@ public sealed class ApiConfig
     public List<ConnectionHistoryEntry> ConnectionHistory { get; set; } = new();
     /// <summary>按「端点|模型|协议」缓存的实测能力（是否强制思考、关闭参数等），测试开始时刷新。</summary>
     public Dictionary<string, CapabilityCacheEntry> ModelCapabilityCache { get; set; } = new();
+    /// <summary>服务能力对比页为历史评估任务填写过的渠道名称（历史任务 id → 渠道名）。</summary>
+    public Dictionary<string, string> CompareLabels { get; set; } = new();
     /// <summary>连接选路：auto（默认，实测直连/系统代理/本地代理）/ direct / proxy。</summary>
     public string RouteMode { get; set; } = "auto";
     /// <summary>旧字段，仅在 route_mode 缺省时用于兼容（false 等价于 proxy）。</summary>

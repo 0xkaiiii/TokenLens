@@ -13,6 +13,9 @@ internal static class ReportBrand
 
     private static readonly Lazy<string> LogoDataUri = new(LoadLogo, LazyThreadSafetyMode.ExecutionAndPublication);
 
+    /// <summary>内嵌 Logo 的 data URI（报告自定义页头使用）。</summary>
+    public static string LogoUri => LogoDataUri.Value;
+
     public static string Version
     {
         get

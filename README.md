@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/平台-Windows%2010%2F11%20x64-0078D4?style=flat-square&logo=windows&logoColor=white" alt="平台：Windows 10/11 x64">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/UI-WPF-4F46E5?style=flat-square" alt="WPF">
-  <img src="https://img.shields.io/badge/版本-v1.3.0-111827?style=flat-square" alt="版本 v1.3.0">
+  <img src="https://img.shields.io/badge/版本-v1.4.0-111827?style=flat-square" alt="版本 v1.4.0">
   <img src="https://img.shields.io/badge/大小-约%2085%20MB-6B7280?style=flat-square" alt="大小约 85 MB">
   <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="License: MIT">
 </p>
@@ -36,7 +36,7 @@
 Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。用来测试大模型 API 的连通性、速度、并发、配额和容量，再把实测指标按七类业务场景折算成可服务注册人数、忙时活跃人数、首要瓶颈与目标缺口，并导出为 HTML、PDF 或 JSON 报告。
 
 - **绿色单文件**：只有一个 `TokenLens.exe`，双击即可运行；不需要安装 .NET 运行时，也不写注册表。
-- **覆盖完整链路**：从对话体验、快速摸底、负载压测、配额边界，到模型服务能力评估与 Claude / Anthropic 中转掺水检测。
+- **覆盖完整链路**：从对话体验、快速摸底、负载压测、配额边界，到模型服务能力评估、多端点服务能力对比与 Claude / Anthropic 中转掺水检测。
 - **只给数据，不编评分**：报告只呈现实测指标、风险与建议，不合成综合总分；同类参考阈值只作参考分级，不作为合同验收结论。
 - **中英双语**：界面与所有导出报告支持简体中文 / English；首次启动跟随系统语言（系统不是中文时默认 English），可在顶栏地球菜单随时切换。
 
@@ -51,6 +51,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 场景与容量 | 10 个固定场景反复回归，评估持续容量与缓存收益，支持自基线与官方基准对照 |
 | 配额边界 | 阶梯加压到第一个 429，区分 RPM / TPM / 并发流数 / 突发增速哪个先触顶，解析 `Retry-After`，仅对实际触发限流的维度给出建议安全值 |
 | 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测；缓存口径可选冷缓存基线或热缓存（按场景内置命中率构造稳定前缀并预热实测），按输入档与并发展示体验与资源、对照宣称与实测 RPM/TPM，并折算业务场景可服务人数与首要瓶颈 |
+| 服务能力对比 | 从服务能力评估历史任务中选择 2–5 个同类型任务，横向对比可服务用户区间、最紧场景、极限 / 体验最佳 RPM、TPM、目标覆盖与使用建议；渠道名称可编辑并记住，支持导出 HTML / PDF 对比表 |
 | 模型掺水检测 | 检查响应结构、缓存读写、思考签名等行为，验证 Claude / Anthropic 中转是否遵循官方行为 |
 | 历史任务 | 自动保存 HTML 报告与原始数据，支持打开报告、导出 HTML / PDF / Markdown / JSON、删除记录 |
 
@@ -58,20 +59,23 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 ### 界面截图
 
-| 模型服务能力评估 | 对话测试 |
+| 模型服务能力评估 | 服务能力对比 |
 | --- | --- |
-| ![模型服务能力评估](docs/screenshots/ui-assessment.png) | ![对话测试](docs/screenshots/ui-chat.png) |
-| **场景与容量** | **快速摸底** |
-| ![场景与容量](docs/screenshots/ui-scenario.png) | ![快速摸底](docs/screenshots/ui-quick.png) |
+| ![模型服务能力评估](docs/screenshots/ui-assessment.png) | ![服务能力对比](docs/screenshots/ui-compare.png) |
+| **对话测试** | **场景与容量** |
+| ![对话测试](docs/screenshots/ui-chat.png) | ![场景与容量](docs/screenshots/ui-scenario.png) |
+| **快速摸底** | |
+| ![快速摸底](docs/screenshots/ui-quick.png) | |
 
 ### 快速开始
 
-1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.3.0.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
+1. 从 [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest) 下载 `TokenLens-v1.4.0.exe`（约 85 MB，适用于 Windows 10 / 11 x64）。
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
    - 找吞吐拐点与限流位置 → **负载压测**、**配额边界**
    - 把实测能力折算成业务容量 → **模型服务能力评估**
+   - 对比多个端点 / 渠道的服务能力 → **服务能力对比**
 4. 结果区「导出 ▾」可导出 HTML / PDF / Markdown / 原始 JSON；报告与原始数据会自动存入「历史任务」。
 
 #### 连接与网络
@@ -86,6 +90,7 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 
 - 报告按「结论 → 主结果 → 证据 → 口径与附录」组织：同一事实只出现一次，不同场景/模型/并发档分别统计，原始明细、提示词与长口径收纳在折叠附录中。
 - 模型服务能力评估采用场景级“首字等待 + 出字速度（统一 60 tok/s 基本门槛）”体验要求达标档 × 0.7 安全系数；报告按「一页结论 → 实测体验 → 场景容量 → 逐档原始数据 → 附录」组织：场景容量表直接列出达到目标人数所需提升的 RPM / TPM / decode / 并发数值，原始数据表过长内容省略并可悬停查看完整内容；宣称 RPM / TPM 只作对照（手工填写优先，留空从 429 报错查找，不参与容量折算）；附录默认折叠给出口径、概念解释、场景体验要求与行业参考数据来源。人数结果是偏保守的规划容量，不是纯吞吐极限。
+- 服务能力对比表把 2–5 份评估报告横向排成对比列，列按综合性能由高到低排列（依次比较目标人数达标场景数、最紧场景可服务人数、体验最佳 RPM、体验最佳 TPM），行内最高值绿色标注；使用建议由目标覆盖自动给出，仅供选型参考。
 - 报告页头与页脚带 Token Lens Logo、产品名与版本号。
 - PDF 由本机 Edge / Chrome 无头模式生成 A4 版式，自动展开折叠区。
 - 分位样本不足时显示为 `—`：P95 需 ≥ 20、P99 需 ≥ 100、P99.9 需 ≥ 1000 个成功样本。
@@ -155,7 +160,7 @@ dotnet run --project tests\TokenLens.Tests
 Token Lens is a local Windows desktop tool for testing LLM APIs. It measures connectivity, latency, throughput, concurrency, quota and capacity, then converts the measured limits into registered users served, peak active users, primary bottlenecks and capacity gaps across seven built-in business scenarios — with HTML, PDF, Markdown and JSON report export.
 
 - **Portable single file**: just one `TokenLens.exe`. Double-click to run — no .NET runtime installation, no registry writes.
-- **End-to-end coverage**: chat and multimodal tests, quick multi-model probing, load testing, quota boundary probing, service capability assessment, and Claude/Anthropic reseller authenticity checks.
+- **End-to-end coverage**: chat and multimodal tests, quick multi-model probing, load testing, quota boundary probing, service capability assessment, multi-endpoint capability comparison, and Claude/Anthropic reseller authenticity checks.
 - **Data, not scores**: reports present measured metrics, risks and recommendations without a composite score; peer SLO grading is a reference only, not a contractual acceptance result.
 - **Bilingual UI and reports**: the interface and all exported reports support Simplified Chinese and English; the app follows the Windows display language on first launch (English by default for non-Chinese systems) and can be switched anytime from the globe menu in the top bar.
 
@@ -170,6 +175,7 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 | Scenarios & capacity | Repeat 10 fixed scenarios to evaluate sustained capacity and cache benefit, with self-baseline and official benchmark comparison |
 | Quota boundary | Step up pressure until the first 429, identify whether RPM, TPM, concurrent streams or burst rate hits first, parse `Retry-After` for a suggested safe value |
 | Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing; choose a cold-cache baseline or warm cache (a stable prefix built at each scenario's built-in hit rate and warmed before measuring); present experience, scenario capacity with required RPM/TPM/decode targets, and raw per-tier data; compare claimed vs measured RPM/TPM and translate measured limits into users served per scenario and the primary bottleneck |
+| Capability comparison | Pick 2–5 service capability assessment history tasks of the same type and compare serviceable-user ranges, tightest scenario, peak / best experience-qualified RPM and TPM, target coverage and usage suggestions in a compact table; channel names are editable and remembered; export to HTML / PDF |
 | Reseller authenticity check | Verify response structure, cache read/write and thinking signatures to check whether a Claude/Anthropic relay follows official behavior |
 | History | Automatic HTML reports and raw data; open, export to HTML / PDF / Markdown / JSON, delete |
 
@@ -177,20 +183,23 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 ### Screenshots
 
-| Service capability assessment | Chat test |
+| Service capability assessment | Capability comparison |
 | --- | --- |
-| ![Service capability assessment](docs/screenshots/ui-assessment.png) | ![Chat test](docs/screenshots/ui-chat.png) |
-| **Scenarios & capacity** | **Quick probe** |
-| ![Scenarios & capacity](docs/screenshots/ui-scenario.png) | ![Quick probe](docs/screenshots/ui-quick.png) |
+| ![Service capability assessment](docs/screenshots/ui-assessment.png) | ![Capability comparison](docs/screenshots/ui-compare.png) |
+| **Chat test** | **Scenarios & capacity** |
+| ![Chat test](docs/screenshots/ui-chat.png) | ![Scenarios & capacity](docs/screenshots/ui-scenario.png) |
+| **Quick probe** | |
+| ![Quick probe](docs/screenshots/ui-quick.png) | |
 
 ### Quick start
 
-1. Download `TokenLens-v1.3.0.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
+1. Download `TokenLens-v1.4.0.exe` (~85 MB, Windows 10 / 11 x64) from [Releases](https://github.com/0xkaiiii/TokenLens/releases/latest).
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
    - Find the throughput knee and rate-limit point → **Load test**, **Quota boundary**
    - Translate measured capacity into business capacity → **Service capability assessment**
+   - Compare capability across endpoints / channels → **Capability comparison**
 4. Use **Export ▾** in the result area for HTML / PDF / Markdown / raw JSON. Reports and raw data are also archived automatically under **History**.
 
 #### Connection & network
@@ -205,6 +214,7 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 
 - Reports follow **Conclusion → Main results → Evidence → Definitions & Appendix**: each fact appears once, scopes such as scenario / model / load level are reported separately, and raw details, prompts and long definitions stay in folded appendices.
 - Service capability assessment uses scenario-level first-token wait and streaming-speed requirements (a uniform 60 tok/s basic threshold) with a 0.7 safety factor. The report follows “Summary → Measured Experience → Scenario Capacity → Raw Per-Tier Data → Appendix”: scenario capacity lists required RPM / TPM / decode / concurrency values to reach each target, raw tables truncate long content with full hover text, claimed RPM / TPM are shown for comparison only (manual entry first; otherwise looked up in 429 errors; never used in capacity calculations), and the folded appendix provides methodology, concept definitions, scenario experience requirements and industry reference data with sources. Reported user counts are a conservative planning capacity, not a raw throughput ceiling.
+- The capability comparison sheet lines up 2–5 assessment reports as columns ranked by composite performance (in order: scenarios meeting the target, tightest serviceable users, best experience-qualified RPM, best experience-qualified TPM), highlighting the row's highest value in green; usage suggestions are derived automatically from target coverage and are for selection reference only.
 - Report header and footer carry the Token Lens logo, product name and version.
 - PDF export uses local Edge / Chrome headless mode for A4 layout and expands collapsed sections automatically.
 - Percentiles show `—` when samples are insufficient: P95 needs ≥ 20, P99 needs ≥ 100, P99.9 needs ≥ 1000 successful samples.

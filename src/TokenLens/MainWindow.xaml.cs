@@ -337,6 +337,7 @@ public partial class MainWindow : Window
         ApiKeyBox.Password = config.ApiKey;
         _apiKey = config.ApiKey;
         _connectionHistory = config.ConnectionHistory ?? new();
+        _compareLabels = config.CompareLabels ?? new Dictionary<string, string>();
         ProtocolBox.SelectedIndex = config.Protocol == "anthropic" ? 1 : config.Protocol == "auto" ? 2 : 0;
         UpdateConnectionSummary();
         if (string.IsNullOrWhiteSpace(config.Gateway) || string.IsNullOrWhiteSpace(config.ApiKey))
@@ -1006,6 +1007,7 @@ public partial class MainWindow : Window
                 }
                 SelectNavForTab(index);
                 if (index == 8) LoadHistory();
+                if (index == 9) LoadComparePage();
             }
         }
 
@@ -1203,6 +1205,7 @@ public partial class MainWindow : Window
         RefreshQuotaLanguage();
         RefreshCalculatorLanguage();
         RefreshHistoryLanguage();
+        RefreshCompareLanguage();
         RefreshStressGridLanguage();
         var busy = _chatBusy
                    || !BenchStartButton.IsEnabled || !BenchLoadStartButton.IsEnabled
@@ -1343,6 +1346,7 @@ public partial class MainWindow : Window
             else BenchViewBasicButton.IsChecked = true;
         }
         if (index == 8) LoadHistory();
+        if (index == 9) LoadComparePage();
     }
 
     private void ToggleBenchAdvanced_Click(object sender, RoutedEventArgs e)
@@ -1617,6 +1621,7 @@ public partial class MainWindow : Window
         ApiKeyHistory = connections.Select(e => e.ApiKey)
             .Distinct(StringComparer.Ordinal).Take(ConnectionHistoryHelper.MaxItems).ToList(),
         ModelCapabilityCache = _capabilityCache,
+        CompareLabels = _compareLabels,
         RouteMode = ApiClient.RouteMode,
         IntranetDirect = true,
         };

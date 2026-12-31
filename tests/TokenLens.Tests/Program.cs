@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using MultimodalTool.Core;
 
 namespace TokenLens.Tests;
@@ -50,6 +51,9 @@ internal static class Program
         Run("连接历史：API 与 Key 成对合并去重并限制 10 条", ConnectionHistoryPairsMergeAndLimit);
         Run("连接历史：旧版分开的 API/Key 历史迁移为成对连接", ConnectionHistoryLegacyMigration);
         Run("连接历史：展示文案对 Key 脱敏", ConnectionHistoryDisplayMasksKey);
+        Run("服务能力对比：渠道名、端点与输入档规范化", CompareHelpers);
+        Run("服务能力对比：排名、使用建议与行内最优标注", CompareRankingAndSuggestions);
+        Run("服务能力对比：评估结果 JSON 往返可还原用于对比", CompareJsonRoundTrip);
 
         Console.WriteLine();
         Console.WriteLine($"PASS {_pass}  FAIL {Failed.Count}");
@@ -806,6 +810,122 @@ internal static class Program
 
     private static CustomerScenario Scenario(string key, double inputTokens, double ttftSlo)
         => new(key, key, inputTokens, 500, 10, 2.0, 0.9, 1.5, 12, 0.30, ttftSlo);
+
+    // ------------------------------------------------------------------ 服务能力对比
+
+    private static void CompareHelpers()
+    {
+        Check(ServiceAssessmentCompare.DefaultChannelName("https://tp-api.chinadatapay.com:8000/v1") == "tp-api.chinadatapay.com",
+            "渠道缺省名应取端点主机名");
+        Check(ServiceAssessmentCompare.DefaultChannelName("https://gclrouter.com/v1/") == "gclrouter.com",
+            "渠道缺省名不应带路径与末尾斜杠");
+        Check(ServiceAssessmentCompare.StripEndpointScheme("https://gclrouter.com/v1") == "gclrouter.com/v1",
+            "端点展示应去掉协议");
+        Check(ServiceAssessmentCompare.TierKeyForInputTokens(1000) == "1k", "1000 token 应匹配 1K 档");
+        Check(ServiceAssessmentCompare.TierKeyForInputTokens(64000) == "32k", "64000 token 应匹配 32K 档");
+        Check(ServiceAssessmentCompare.TierKeyForInputTokens(128000) == "128k", "128000 token 应匹配 128K 档");
+        Check(ServiceAssessmentCompare.ScenarioDisplayName("chat", "Lightweight Support") == "轻量客服",
+            "场景名应按 key 取当前语言内置名");
+    }
+
+    private static ServiceAssessment CompareAssessment(string model, double baseRpm,
+        double chat, double office, double rag, double coding, double agent, double longdoc)
+    {
+        var baseline = Build(Array.Empty<LevelResult>());
+        LevelResult MakeLevel(int inputTokens)
+            => Level(10, planned: (int)baseRpm, success: (int)baseRpm, wallMs: 60000,
+                ttftP95: 500, inputPerRequest: inputTokens, outputPerRequest: 500, tpsP50: 100);
+        var buckets = new[]
+        {
+            Bucket("1K", 1024, MakeLevel(1024)),
+            Bucket("8K", 8192, MakeLevel(8192)),
+            Bucket("16K", 16384, MakeLevel(16384)),
+            Bucket("32K", 32768, MakeLevel(32768)),
+        };
+        var users = new Dictionary<string, double>
+        {
+            ["chat"] = chat, ["office"] = office, ["rag"] = rag,
+            ["coding"] = coding, ["agent"] = agent, ["longdoc"] = longdoc,
+        };
+        var caps = baseline.Scenarios.Select(c =>
+        {
+            var key = c.Scenario.Key;
+            var matched = key != "repo";
+            return c with
+            {
+                MaxRegisteredUsers = users.TryGetValue(key, out var u) ? u : 0,
+                MaxActiveUsers = users.TryGetValue(key, out var ua) ? ua * 0.9 : 0,
+                BucketMatched = matched,
+                TtftSloMet = matched,
+                LowConfidence = false,
+                BucketName = key switch { "chat" => "1K 档", "office" => "8K 档", "rag" => "16K 档", "repo" => "", _ => "32K 档" },
+                BucketInputTokens = key switch { "chat" => 1024, "office" => 8192, "rag" => 16384, "repo" => 0, _ => 32768 },
+                SloLevelConcurrency = matched ? 10 : null,
+            };
+        }).ToList();
+        return baseline with
+        {
+            Model = model,
+            Endpoint = "https://api.example.com/v1",
+            Scenarios = caps,
+            ScenarioBands = new[] { new ScenarioBand("日常 1.0×", 1.0, caps) },
+            Buckets = buckets,
+        };
+    }
+
+    private static void CompareRankingAndSuggestions()
+    {
+        var at = new DateTime(2026, 12, 30, 10, 0, 0);
+        CompareInput Input(string id, string channel, ServiceAssessment a)
+            => new(id, channel, a.Model, a.Endpoint, at, "", a);
+        var inputs = new[]
+        {
+            Input("a", "渠道甲", CompareAssessment("model-a", 300, 378, 224, 336, 112, 168, 1260)),
+            Input("b", "渠道乙", CompareAssessment("model-b", 200, 378, 224, 336, 112, 168, 840)),
+            Input("c", "渠道丙", CompareAssessment("model-c", 150, 378, 224, 336, 56, 49, 200)),
+            Input("d", "渠道丁", CompareAssessment("model-d", 100, 30, 30, 30, 30, 30, 120)),
+            Input("e", "渠道戊", CompareAssessment("model-e", 50, 10, 10, 10, 10, 10, 10)),
+        };
+
+        var metrics = ServiceAssessmentCompare.Analyze(inputs, 100);
+        Check(metrics.Select(m => m.Input.Channel).SequenceEqual(new[] { "渠道甲", "渠道乙", "渠道丙", "渠道丁", "渠道戊" }),
+            "应按综合性能排成 甲 > 乙 > 丙 > 丁 > 戊");
+        Check(metrics.Select(m => m.Rank).SequenceEqual(new[] { 1, 2, 3, 4, 5 }), "排名应为 1..5");
+        Check(metrics[0].CoveragePass == 6 && metrics[1].CoveragePass == 6
+              && metrics[2].CoveragePass == 4 && metrics[3].CoveragePass == 1 && metrics[4].CoveragePass == 0,
+            "达标场景数应为 6/6/4/1/0");
+        Check(metrics[0].Suggestion == "主力", $"第 1 名且全部达标应为主力，实际「{metrics[0].Suggestion}」");
+        Check(metrics[1].Suggestion == "主力 · 备选", $"第 2 名且全部达标应为主力 · 备选，实际「{metrics[1].Suggestion}」");
+        Check(metrics[2].Suggestion == "小规模使用", $"4/6 应为小规模使用，实际「{metrics[2].Suggestion}」");
+        Check(metrics[3].Suggestion == "小规模使用（观察）", $"1/6 应为小规模使用（观察），实际「{metrics[3].Suggestion}」");
+        Check(metrics[4].Suggestion == "内部测试", $"0/6 应为内部测试，实际「{metrics[4].Suggestion}」");
+        Near(metrics[0].ExperienceRpm?.Rpm ?? -1, 300, "体验最佳 RPM 应取体验达标档的最大成功 RPM");
+        Near(metrics[0].ExtremeRpm?.SuccessRpm ?? -1, 300, "极限 RPM 应取全部已测档位最大值");
+
+        var html = ServiceAssessmentCompareReport.Html(inputs, 100, new DateTime(2026, 12, 30));
+        Check(html.Contains("综合排名 1", StringComparison.Ordinal), "报告应包含综合排名列头");
+        Check(html.Contains("渠道甲", StringComparison.Ordinal), "报告应包含渠道名称");
+        Check(html.Contains("主力", StringComparison.Ordinal) && html.Contains("小规模使用", StringComparison.Ordinal),
+            "报告应包含使用建议标签");
+        Check(html.Contains("6 / 6", StringComparison.Ordinal) && html.Contains("仅 长文档审阅 达标", StringComparison.Ordinal),
+            "报告应包含达标场景计数与说明");
+        Check(html.Contains("c best", StringComparison.Ordinal), "报告应标注行内最高值");
+        Check(html.Contains("128K 输入档", StringComparison.Ordinal), "附表应提示仓库级编码缺少 128K 输入档");
+    }
+
+    private static void CompareJsonRoundTrip()
+    {
+        var a = CompareAssessment("model-a", 300, 378, 224, 336, 112, 168, 1260);
+        var json = JsonSerializer.Serialize(a);
+        var back = JsonSerializer.Deserialize<ServiceAssessment>(json,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        Check(back is not null, "评估 raw JSON 应可反序列化");
+        Check(back!.Scenarios.Count == a.Scenarios.Count, "反序列化后场景数量应一致");
+        Check(back.Buckets.Count == a.Buckets.Count, "反序列化后输入档数量应一致");
+        var levels = back.Buckets.First(b => b.Key == "1K").Levels;
+        Near(levels[0].SuccessRpm, 300, "反序列化后档位成功 RPM 应保留");
+        Check(ServiceAssessmentCompare.TryLoadAssessment(null) is null, "空历史项不应抛异常");
+    }
 
     // ------------------------------------------------------------------ 断言
 
