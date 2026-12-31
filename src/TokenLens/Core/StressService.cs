@@ -150,12 +150,16 @@ public static class StressService
 
     private const string TaskGeneral = "请先通读上面的背景材料，然后总结其中的三个关键风险点，并给出可执行的处置建议。";
 
-    private const string TaskMath =
-        "一家供应商连续三个月的交付准时率分别为 92%、87% 和 95%，采购成本分别为 120 万元、" +
-        "135 万元和 128 万元。请分步计算：① 三个月平均准时率；② 采购成本合计与月度均值；" +
-        "③ 若要求准时率不低于 93%，还需要提升多少个百分点。请写出计算过程，最后给出结论。";
-
-    private const string TaskChat = "请用 5 句话说明流式 SSE 返回与一次性返回的差异，以及在网关侧可能出现的攒包问题。";
+    private const string TaskBusinessTemplate =
+        "请通读上面的背景材料，并按以下要求输出一份结构化风险清单：\n" +
+        "1) 只输出一个 JSON 对象，不要输出 JSON 以外的任何文字，不要使用 Markdown 代码块；\n" +
+        "2) JSON 必须且只能包含以下字段：\n" +
+        "   \"delivery_risk\"：字符串，交付风险等级，取值只能是 \"高\" / \"中\" / \"低\"；\n" +
+        "   \"quality_risk\"：字符串，质量风险等级，取值只能是 \"高\" / \"中\" / \"低\"；\n" +
+        "   \"compliance_risk\"：字符串，合规风险等级，取值只能是 \"高\" / \"中\" / \"低\"；\n" +
+        "   \"conclusion\"：字符串，不超过 60 字的处置结论；\n" +
+        "   \"evidence\"：字符串数组，列出支撑上述判断的 2–4 条原文依据（每条不超过 30 字）。\n" +
+        "3) 判断必须基于背景材料中出现的事实，不要编造材料中没有的信息。";
 
     public static string BuildInputPrompt(int targetTokens, string? task = null)
     {
@@ -254,102 +258,50 @@ public static class StressService
 
     public static List<StressScenario> DefaultScenarios() => new()
     {
-        new() { Key = "case_sse", Name = Loc.T("L7 SSE 流式输出", "L7 SSE Streaming Output"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Prompt = TaskChat, Description = Loc.T("验证流式增量返回、首包与 TTFT 是否正常。", "Verifies incremental streaming, first chunk, and TTFT.") },
-        new() { Key = "case_multi_turn", Name = Loc.T("L7 多轮对话", "L7 Multi-Turn Chat"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Messages = MultiTurnMessages(), Description = Loc.T("3 轮对话（含 system 与历史消息），验证上下文拼接。", "3-turn conversation (with system and history messages); verifies context assembly.") },
-        new() { Key = "case_long_8k", Name = Loc.T("L7 长上下文 8K", "L7 Long Context 8K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.LongInput, MaxTokens = WorkloadSpecs.LongOutput, Prompt = "请从上面的背景材料中提炼出交付、质量、合规三个维度的要点，各一句话。", Description = Loc.T("约 8K 输入 token，验证 prefill 能力与长文理解。", "~8K input tokens; verifies prefill capability and long-document comprehension.") },
-        new() { Key = "case_long_32k", Name = Loc.T("L7 长上下文 32K", "L7 Long Context 32K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.ExtraLongInput, MaxTokens = WorkloadSpecs.ExtraLongOutput, Prompt = "请从上面的背景材料中找出重复出现的主题，并给出三点改进建议。", Description = Loc.T("约 32K 输入 token，验证上下文上限与长文时延。", "~32K input tokens; verifies context limit and long-context latency.") },
-        new() { Key = "case_math", Name = Loc.T("L7 数学与推理", "L7 Math & Reasoning"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.MathOutput, Prompt = TaskMath, Description = Loc.T("多步计算题，验证推理链输出与思考 token 统计。", "Multi-step calculation task; verifies reasoning-chain output and thinking token accounting.") },
-        new() { Key = "case_code", Name = Loc.T("L7 编码任务 · 4K", "L7 Coding Task · 4K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.CodingInput, MaxTokens = WorkloadSpecs.CodingOutput, Prompt = BenchmarkService.CodingTask, Description = Loc.T("约 4K 上下文 + 代码与测试生成，验证长输出吞吐与结构完整性。", "~4K context + code and test generation; verifies long-output throughput and structural integrity.") },
-
-
-        // D 组：缓存命中专项（串行 + 间隔 >1s）
+        // 核心回归：综合对话流（流式增量 + 3 轮多轮上下文/记忆）
         new()
         {
-            Key = "d1_cache_same", Name = Loc.T("D1 缓存 · 同前缀同问句", "D1 Cache · Same Prefix & Question"), Group = "缓存命中",
+            Key = "case_dialog", Name = Loc.T("综合对话流回归", "Combined Streaming & Multi-Turn Regression"), Group = "核心回归",
+            Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Messages = MultiTurnMessages(), EnabledByDefault = true,
+            Description = Loc.T("同一条流程同时验证流式增量返回与 3 轮多轮对话（含 system 与历史消息）的上下文拼接和记忆遵循。", "One flow verifies both incremental streaming and 3-turn multi-turn context assembly and memory adherence (with system and history messages)."),
+        },
+        // 核心回归：业务长文本模板（约 8K 输入 + 结构化 JSON 长输出）
+        new()
+        {
+            Key = "case_business_template", Name = Loc.T("业务长文本模板回归", "Business Long-Text Template Regression"), Group = "核心回归",
+            Concurrency = 1, InputTokens = WorkloadSpecs.LongInput, MaxTokens = 512, Prompt = TaskBusinessTemplate, EnabledByDefault = true,
+            Description = Loc.T("约 8K 长输入 + 结构化 JSON 输出，验证长上下文理解、格式遵循与长输出吞吐。", "~8K long input + structured JSON output; verifies long-context comprehension, format adherence, and long-output throughput."),
+        },
+        // 缓存命中专项（串行 + 间隔 >1s）：单个条目，具体模式在压测页选择
+        new()
+        {
+            Key = "cache_hit_verify", Name = Loc.T("缓存命中验证", "Cache-Hit Verification"), Group = "缓存命中",
             Kind = ScenarioKind.Cache, CacheMode = CacheMode.Identical, CachePrefixTokens = WorkloadSpecs.CachePrefixInput,
             Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            Description = Loc.T("相同 system 前缀 + 相同问句，串行发送；第 2 条起应接近理论命中率（可复用前缀 ÷ prompt）。", "Same system prefix + same question, sent serially; from the 2nd request onward, should approach theoretical hit rate (reusable prefix ÷ prompt)."),
+            Description = Loc.T("在压测页选择缓存验证模式：同前缀同问句 / 同历史换尾问 / 冷启动对照，串行发送并间隔 >1s，用理论命中率与实际 cached_tokens 对照。", "Select the cache verification mode on the stress page: same prefix + same question / same history + varying tail / cold-prefix control; requests are sent serially with >1s spacing and actual cached_tokens are compared against the theoretical hit rate."),
         },
-        new()
-        {
-            Key = "d2_cache_history", Name = Loc.T("D2 缓存 · 同历史换尾问", "D2 Cache · Same History, Varying Tail"), Group = "缓存命中",
-            Kind = ScenarioKind.Cache, CacheMode = CacheMode.SameHistory, CachePrefixTokens = WorkloadSpecs.CachePrefixInput,
-            Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            Description = Loc.T("相同多轮历史 + 变化的尾问，命中可复用的历史部分；用于验证多轮场景的前缀缓存。", "Same multi-turn history + varying tail question; hits the reusable history portion; verifies prefix caching in multi-turn scenarios."),
-        },
-        new()
-        {
-            Key = "d3_cache_cold", Name = Loc.T("D3 缓存 · 冷启动对照", "D3 Cache · Cold-Start Control"), Group = "缓存命中",
-            Kind = ScenarioKind.Cache, CacheMode = CacheMode.ColdPrefix, CachePrefixTokens = WorkloadSpecs.CachePrefixInput,
-            Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            Description = Loc.T("每条请求换独立前缀，命中率应接近 0，用于证明缓存确实生效而非接口恒定返回。", "Each request uses a unique prefix; hit rate should be near 0, proving caching is actually working rather than the API returning constant responses."),
-        },
-        new()
-        {
-            Key = "d4_cache_long16k", Name = Loc.T("D4 缓存 · 长前缀 16K", "D4 Cache · Long Prefix 16K"), Group = "缓存命中",
-            Kind = ScenarioKind.Cache, CacheMode = CacheMode.Identical,
-            CachePrefixTokens = WorkloadSpecs.CacheLongPrefixInput,
-            Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            CacheSpacingMs = 5000,
-            Description = Loc.T("约 16K 共享前缀 + 相同问句，间隔 5 秒串行发送；观察大前缀下的缓存命中与更长 TTL。默认不勾选。", "~16K shared prefix + same question, sent serially at 5-second intervals; observes cache hits and longer TTL with large prefixes. Unchecked by default."),
-        },
-        new()
-        {
-            Key = "d5_cache_long64k", Name = Loc.T("D5 缓存 · 长前缀 64K", "D5 Cache · Long Prefix 64K"), Group = "缓存命中",
-            Kind = ScenarioKind.Cache, CacheMode = CacheMode.Identical,
-            CachePrefixTokens = WorkloadSpecs.CacheExtraLongPrefixInput,
-            Concurrency = 1, MaxTokens = WorkloadSpecs.CacheOutput, EnabledByDefault = false,
-            CacheSpacingMs = 5000,
-            Description = Loc.T("约 64K 共享前缀 + 相同问句，间隔 5 秒串行发送；验证大前缀缓存的可复用性与跨 TTL 表现。默认不勾选。", "~64K shared prefix + same question, sent serially at 5-second intervals; verifies reusability and cross-TTL behavior of large-prefix caches. Unchecked by default."),
-        },
+    };
+
+    /// <summary>切换缓存场景的验证模式（同前缀 / 同历史换尾问 / 冷启动对照），供压测页复用同一条目。</summary>
+    public static StressScenario WithCacheMode(StressScenario scenario, CacheMode mode) => new()
+    {
+        Key = scenario.Key, Name = scenario.Name, Group = scenario.Group, Description = scenario.Description,
+        Kind = scenario.Kind, EnabledByDefault = scenario.EnabledByDefault, Concurrency = scenario.Concurrency,
+        InputTokens = scenario.InputTokens, MaxTokens = scenario.MaxTokens, Prompt = scenario.Prompt,
+        Messages = scenario.Messages, Selected = scenario.Selected, MediaFiles = scenario.MediaFiles,
+        RepeatOverride = scenario.RepeatOverride, ConcurrencyOverride = scenario.ConcurrencyOverride,
+        MaxTokensOverride = scenario.MaxTokensOverride, DurationSeconds = scenario.DurationSeconds,
+        CacheMode = mode, CachePrefixTokens = scenario.CachePrefixTokens, CacheSpacingMs = scenario.CacheSpacingMs,
     };
 
     private const string ImageRecognitionPrompt =
         "请观察这张图片并用简体中文回答：1) 画面主体是什么；2) 列出 3–5 个可见对象或文字；" +
         "3) 描述场景、颜色与构图；4) 如果图中有图表或表格，读出关键数值或趋势。控制在 150 字以内。";
 
-    private const string VideoRecognitionPrompt =
-        "请观察这段视频并用简体中文回答：1) 视频主体与场景；2) 主体的动作或镜头运动；" +
-        "3) 画面中是否出现文字；4) 用一句话概括视频内容。控制在 150 字以内。";
-
-    /// <summary>
-    /// 多模态识别场景：把 exe 同目录 samples 中的图片/视频作为输入，测模型的首字延迟、
-    /// 解码速度与识别成功率（不是文生图/文生视频）。默认不勾选。
-    /// </summary>
-    public static List<StressScenario> BuildMultimodalScenarios(string sampleDir)
-    {
-        var list = new List<StressScenario>();
-        if (!Directory.Exists(sampleDir)) return list;
-
-        var images = Directory.EnumerateFiles(sampleDir)
-            .Where(f => MultimodalPayload.KindOf(f) == "image")
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-        var videos = Directory.EnumerateFiles(sampleDir)
-            .Where(f => MultimodalPayload.KindOf(f) == "video")
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-
-        if (images.Count > 0)
-            list.Add(new StressScenario
-            {
-                Key = "mm_image", Name = Loc.F("L8 图片识别 · {0} 张", "L8 Image Recognition · {0} image(s)", images.Count), Group = "多模态识别",
-                Kind = ScenarioKind.MultimodalImage, Concurrency = 1, MaxTokens = WorkloadSpecs.MultimodalOutput,
-                Prompt = ImageRecognitionPrompt, MediaFiles = images,
-                Description = Loc.T("逐张发送内置图片，要求模型描述内容、识别文字与图表，测视觉编码后的首字延迟与输出速度；默认不勾选。", "Sends built-in images one by one, asking the model to describe content and recognize text and charts; measures TTFA latency after visual encoding and output speed. Unchecked by default."),
-            });
-        if (videos.Count > 0)
-            list.Add(new StressScenario
-            {
-                Key = "mm_video", Name = Loc.F("L8 视频识别 · {0} 段", "L8 Video Recognition · {0} clip(s)", videos.Count), Group = "多模态识别",
-                Kind = ScenarioKind.MultimodalVideo, Concurrency = 1, MaxTokens = WorkloadSpecs.MultimodalOutput,
-                Prompt = VideoRecognitionPrompt, MediaFiles = videos,
-                Description = Loc.T("逐段发送内置短视频，要求模型描述主体、动作与镜头变化；视频上传与视觉编码较慢，首字延迟会明显高于纯文本；默认不勾选。", "Sends built-in short videos one by one, asking the model to describe subjects, actions, and camera movement; video upload and visual encoding are slower, so TTFA is noticeably higher than for plain text. Unchecked by default."),
-            });
-        return list;
-    }
-
     /// <summary>场景分组的展示文案；Group 本身保留为稳定键，供逻辑判断（如“并发”）使用。</summary>
     public static string GroupLabel(string group) => group switch
     {
+        "核心回归" => Loc.T("核心回归", "Core Regression"),
         "并发与容量" => Loc.T("并发与容量", "Concurrency & Capacity"),
         "代表性用例" => Loc.T("代表性用例", "Representative Cases"),
         "容量与 TPM" => Loc.T("容量与 TPM", "Capacity & TPM"),
@@ -670,7 +622,7 @@ public static class StressService
         return output;
     }
 
-    /// <summary>缓存场景判定：D1/D2 应达到理论值−2 个百分点，D3 冷前缀应≈0。</summary>
+    /// <summary>缓存场景判定：同前缀 / 同历史换尾问应达到理论值−2 个百分点，冷启动对照应≈0。</summary>
     public static string CacheVerdict(StressScenarioResult r)
     {
         if (r.CacheHitRate is not double actual) return Loc.T("无数据（未返回 usage）", "No data (usage not returned)");

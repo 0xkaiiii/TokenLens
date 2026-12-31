@@ -709,8 +709,13 @@ internal static class Program
         Check(keys.All(k => !k.StartsWith("l2_", StringComparison.Ordinal)
                             && k != "b1_sustained" && k != "b2_peak"),
             $"场景回归不应再包含 L2 或定时容量 B1/B2，实际 {string.Join(",", keys)}");
-        Check(keys.Contains("case_sse") && keys.Contains("d1_cache_same"),
-            "场景回归应保留 L7 功能回归与 D 缓存命中验证");
+        Check(keys.SequenceEqual(new[] { "case_dialog", "case_business_template", "cache_hit_verify" }),
+            $"场景回归默认只应保留综合对话流、业务长文本模板与缓存命中验证，实际 {string.Join(",", keys)}");
+        var baseScenario = StressService.DefaultScenarios().Single(s => s.Key == "cache_hit_verify");
+        var history = StressService.WithCacheMode(baseScenario, CacheMode.SameHistory);
+        Check(history.CacheMode == CacheMode.SameHistory && StressService.BuildCacheMessages(history, 0).Count >= 4,
+            "缓存命中验证切换到「带历史多轮」后应带多轮消息");
+        Check(baseScenario.CacheMode == CacheMode.Identical, "WithCacheMode 不应修改原场景对象");
     }
 
     private static void QuotaNoBurstAndResumeSeed()

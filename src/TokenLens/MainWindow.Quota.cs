@@ -85,13 +85,13 @@ public partial class MainWindow
                 dimensions = QuotaDimension.Rpm | QuotaDimension.Concurrency;
                 break;
             case 1:
-                dimensions = QuotaDimension.Tpm | QuotaDimension.InputTpm | QuotaDimension.Concurrency;
+                dimensions = QuotaDimension.Tpm | QuotaDimension.Concurrency;
                 break;
             case 2:
-                dimensions = QuotaDimension.Tpm | QuotaDimension.OutputTpm | QuotaDimension.Concurrency;
+                dimensions = QuotaDimension.Tpm | QuotaDimension.Concurrency;
                 break;
             case 3:
-                dimensions = QuotaDimension.Rpm | QuotaDimension.InputTpm | QuotaDimension.OutputTpm | QuotaDimension.Concurrency;
+                dimensions = QuotaDimension.Rpm | QuotaDimension.Tpm | QuotaDimension.Concurrency;
                 break;
             case 4:
                 dimensions = QuotaDimension.All;
@@ -108,6 +108,8 @@ public partial class MainWindow
             if (QuotaInputTpmCheck is not null) QuotaInputTpmCheck.IsChecked = (dimensions & QuotaDimension.InputTpm) != 0;
             if (QuotaOutputTpmCheck is not null) QuotaOutputTpmCheck.IsChecked = (dimensions & QuotaDimension.OutputTpm) != 0;
             if (QuotaConcurrencyCheck is not null) QuotaConcurrencyCheck.IsChecked = (dimensions & QuotaDimension.Concurrency) != 0;
+            if (QuotaAdvancedExpander is not null && (dimensions & (QuotaDimension.InputTpm | QuotaDimension.OutputTpm)) != 0)
+                QuotaAdvancedExpander.IsExpanded = true;
         }
         finally
         {

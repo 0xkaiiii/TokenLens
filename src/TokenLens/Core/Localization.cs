@@ -91,7 +91,6 @@ public static partial class Loc
         RegisterReports();
         RegisterAssessment();
         RegisterQuota();
-        RegisterCalculator();
         RegisterGlossary();
         RegisterServices();
         RegisterCore();
@@ -102,7 +101,6 @@ public static partial class Loc
     static partial void RegisterReports();
     static partial void RegisterAssessment();
     static partial void RegisterQuota();
-    static partial void RegisterCalculator();
     static partial void RegisterGlossary();
     static partial void RegisterServices();
     static partial void RegisterCore();

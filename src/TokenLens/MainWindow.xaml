@@ -101,29 +101,17 @@
                     <TextBlock Text="{loc:T Ui_Nav_LoadTest}" VerticalAlignment="Center"/>
                   </StackPanel>
                 </ListBoxItem>
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="3">
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE945;"/>
-                    <TextBlock Text="{loc:T Ui_Nav_Scenarios}" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </ListBoxItem>
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="5">
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE9D9;"/>
-                    <TextBlock Text="{loc:T Ui_Nav_Quota}" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </ListBoxItem>
               </ListBox>
 
               <TextBlock Text="{loc:T Ui_Nav_Group_Eval}" Style="{StaticResource Caption}" Margin="14,10,0,4"/>
               <ListBox x:Name="NavEval" Style="{StaticResource NavList}" SelectionChanged="Nav_SelectionChanged">
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="7">
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="4">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE9D9;"/>
                     <TextBlock Text="{loc:T Ui_Nav_Assessment}" VerticalAlignment="Center"/>
                   </StackPanel>
                 </ListBoxItem>
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="4">
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="3">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE930;"/>
                     <TextBlock Text="{loc:T Ui_Nav_Authenticity}" VerticalAlignment="Center"/>
@@ -133,7 +121,7 @@
 
               <TextBlock Text="{loc:T Ui_Nav_Group_Records}" Style="{StaticResource Caption}" Margin="14,10,0,4"/>
               <ListBox x:Name="NavHistory" Style="{StaticResource NavList}" SelectionChanged="Nav_SelectionChanged">
-                <ListBoxItem Style="{StaticResource NavItem}" Tag="8">
+                <ListBoxItem Style="{StaticResource NavItem}" Tag="5">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource NavGlyph}" Text="&#xE81C;"/>
                     <TextBlock Text="{loc:T Ui_Nav_History}" VerticalAlignment="Center"/>
@@ -838,12 +826,9 @@
                             <ComboBox x:Name="BenchLoadModeBox" Width="140"
                                       SelectedIndex="0" SelectionChanged="BenchLoadMode_Changed"
                                       ToolTip="{loc:T Ui_Bench_LoadModeTooltip}">
-                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeFixedConcurrency}"/>
-                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeFixedRate}"/>
+                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeSteady}"/>
                               <ComboBoxItem Content="{loc:T Ui_Bench_ModeAutoRamp}"/>
-                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeBurst}"/>
-                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeMixed}"/>
-                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeDuration}"/>
+                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeFixedRate}"/>
                             </ComboBox>
                             <!-- 模式说明角标：悬停查看三种模式各自的使用场景 -->
                             <Border Width="16" Height="16" CornerRadius="8" Margin="6,0,0,0"
@@ -854,12 +839,9 @@
                               <Border.ToolTip>
                                 <ToolTip MaxWidth="340">
                                   <TextBlock TextWrapping="Wrap" LineHeight="20">
-                                    <Run Text="{loc:T Ui_Bench_Help_FixedConcurrencyPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_FixedConcurrencyBody}"/><LineBreak/>
-                                    <Run Text="{loc:T Ui_Bench_Help_FixedRatePrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_FixedRateBody}"/><LineBreak/>
+                                    <Run Text="{loc:T Ui_Bench_Help_SteadyPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_SteadyBody}"/><LineBreak/>
                                     <Run Text="{loc:T Ui_Bench_Help_AutoRampPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_AutoRampBody}"/><LineBreak/>
-                                    <Run Text="{loc:T Ui_Bench_Help_BurstPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_BurstBody}"/><LineBreak/>
-                                    <Run Text="{loc:T Ui_Bench_Help_MixedPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_MixedBody}"/><LineBreak/>
-                                    <Run Text="{loc:T Ui_Bench_Help_DurationPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_DurationBody}"/>
+                                    <Run Text="{loc:T Ui_Bench_Help_FixedRatePrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_FixedRateBody}"/>
                                   </TextBlock>
                                 </ToolTip>
                               </Border.ToolTip>
@@ -970,8 +952,16 @@
                         <CheckBox x:Name="BenchLoadNonceBox" Content="{loc:T Ui_Bench_Nonce}"
                                   IsChecked="True" VerticalAlignment="Center"
                                   ToolTip="{loc:T Ui_Bench_NonceTooltip}"/>
-                        <CheckBox x:Name="BenchLoadAutoStopCheck" Content="{loc:T Ui_Bench_AutoStop}" IsChecked="True"
+                        <CheckBox x:Name="BenchLoadTimedCheck" Content="{loc:T Ui_Bench_TimedMode}"
                                   VerticalAlignment="Center" Margin="16,0,0,0"
+                                  Checked="BenchLoadSubMode_Changed" Unchecked="BenchLoadSubMode_Changed"
+                                  ToolTip="{loc:T Ui_Bench_TimedModeTooltip}"/>
+                        <CheckBox x:Name="BenchLoadBurstCheck" Content="{loc:T Ui_Bench_BurstOption}"
+                                  VerticalAlignment="Center" Margin="16,0,0,0" Visibility="Collapsed"
+                                  Checked="BenchLoadSubMode_Changed" Unchecked="BenchLoadSubMode_Changed"
+                                  ToolTip="{loc:T Ui_Bench_BurstOptionTooltip}"/>
+                        <CheckBox x:Name="BenchLoadAutoStopCheck" Content="{loc:T Ui_Bench_AutoStop}" IsChecked="True"
+                                  VerticalAlignment="Center" Margin="16,0,0,0" Visibility="Collapsed"
                                   ToolTip="{loc:T Ui_Bench_AutoStopTooltip}"/>
                         <TextBlock Text="{loc:T Ui_Bench_SampleHint}" Style="{StaticResource Caption}"
                                    Margin="16,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
@@ -1054,252 +1044,6 @@
                         </StackPanel>
                       </Border>
                     </Grid>
-                  </Border>
-                </Grid>
-                </Grid>
-                </ScrollViewer>
-              </Grid>
-            </TabItem>
-
-            <!-- ============ 场景与容量 ============ -->
-            <TabItem Header="{loc:T Ui_Nav_Scenarios}">
-              <Grid>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <!-- 页头（固定）：左面包屑/标题/副标题，右结果类动作 -->
-                <Grid Grid.Row="0" Margin="0,0,0,16">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Grid.Column="0">
-                    <TextBlock Margin="2,0,0,0">
-                      <Run Text="{loc:T Ui_Breadcrumb_Workbench}" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                      <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                      <Run Text="{loc:T Ui_Nav_Scenarios}" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </TextBlock>
-                    <TextBlock Text="{loc:T Ui_Nav_Scenarios}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
-                    <TextBlock Text="{loc:T Ui_Stress_Subtitle}"
-                               Style="{StaticResource PageSubtitle}" Margin="0,4,0,0"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="16,0,0,0">
-                    <Button Content="{loc:T Ui_Bench_MetricGuide}" Style="{StaticResource SubtleButton}" Margin="0,0,6,0"
-                            Click="ShowStressMetricHelp_Click"
-                            ToolTip="{loc:T Ui_Stress_MetricGuideTooltip}"/>
-                    <Button x:Name="StressBaselineButton" Content="{loc:T Ui_Stress_SetBaseline}" Click="CaptureStressBaseline_Click"
-                            IsEnabled="False" Margin="0,0,6,0"
-                            ToolTip="{loc:T Ui_Stress_SetBaselineTooltip}"/>
-                    <Button x:Name="StressExportButton" Content="{loc:T Ui_Action_ExportMenu}" Click="OpenExportMenu_Click"
-                            IsEnabled="{Binding IsEnabled, ElementName=StressHtmlButton}">
-                      <Button.ContextMenu>
-                        <ContextMenu>
-                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportStressHtml_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportStressPdf_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="ExportStressMd_Click"/>
-                          <Separator/>
-                          <MenuItem Header="{loc:T Ui_Export_RawJson}" Click="ExportStressRaw_Click"/>
-                        </ContextMenu>
-                      </Button.ContextMenu>
-                    </Button>
-                    <Button x:Name="StressHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" Click="ExportStressHtml_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="StressPdfButton" Content="{loc:T Ui_Export_Pdf}" Click="ExportStressPdf_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="StressMdButton" Content="{loc:T Ui_Export_Markdown}" Click="ExportStressMd_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                    <Button x:Name="StressRawButton" Content="{loc:T Ui_Export_RawJsonAction}" Click="ExportStressRaw_Click"
-                            IsEnabled="False" Visibility="Collapsed"/>
-                  </StackPanel>
-                </Grid>
-
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-
-                <!-- 配置卡：标题行 → 纵向参数区 → 分隔线 → 运行 footer -->
-                <Border Grid.Row="0" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
-                  <StackPanel>
-                    <!-- 卡片标题行 -->
-                    <StackPanel Margin="16,14,16,0">
-                      <TextBlock Text="{loc:T Ui_RunParams}" Style="{StaticResource CardTitle}"/>
-                      <TextBlock Text="{loc:T Ui_Stress_SettingsSubtitle}"
-                                 Style="{StaticResource CardSub}"/>
-                    </StackPanel>
-
-                    <!-- 参数区：3 列等宽网格（列间距 16、行间距 14），控件填满列宽 -->
-                    <Grid Margin="16,14,16,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-
-                      <StackPanel Grid.Column="0" Grid.ColumnSpan="3">
-                        <TextBlock Text="{loc:T Ui_Field_Model}" Style="{StaticResource FieldLabelTop}"/>
-                        <Grid>
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                          </Grid.ColumnDefinitions>
-                          <ComboBox Grid.Column="0" x:Name="StressModelBox" IsEditable="True"
-                                    SelectionChanged="StressModel_Changed" LostFocus="StressModel_Changed"
-                                    HorizontalAlignment="Stretch" VerticalContentAlignment="Center"/>
-                          <Button Grid.Column="1" Content="{loc:T Ui_Action_FetchModels}" Click="RefreshModels_Click"
-                                  ToolTip="{loc:T Ui_Action_RefreshModelsTooltip}" Margin="8,0,0,0"/>
-                        </Grid>
-                      </StackPanel>
-
-                    </Grid>
-
-                    <Grid Margin="16,14,16,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-
-                      <StackPanel Grid.Column="0">
-                        <TextBlock Text="{loc:T Ui_Stress_ModelTier}" Style="{StaticResource FieldLabelTop}"
-                                   ToolTip="{loc:T Ui_Stress_ModelTierTooltip}"/>
-                        <ComboBox x:Name="StressTierBox" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-
-                      <StackPanel Grid.Column="2">
-                        <TextBlock Text="{loc:T Ui_Bench_Reasoning}" Style="{StaticResource FieldLabelTop}"/>
-                        <ComboBox x:Name="StressReasoningBox" HorizontalAlignment="Stretch"
-                                  ToolTip="{loc:T Ui_Stress_ReasoningTooltip}"/>
-                      </StackPanel>
-
-                      <StackPanel Grid.Column="4">
-                        <TextBlock Text="{loc:T Ui_Stress_TestItems}" Style="{StaticResource FieldLabelTop}"/>
-                        <Button x:Name="StressScenariosButton" Content="{loc:T Ui_Stress_SelectTestItems}"
-                                Click="OpenScenarioPicker_Click" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-                    </Grid>
-
-                    <Grid Margin="16,14,16,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-
-                      <StackPanel Grid.Column="0">
-                        <TextBlock Text="{loc:T Ui_Stress_Repeats}" Style="{StaticResource FieldLabelTop}"
-                                   ToolTip="{loc:T Ui_Stress_RepeatsTooltip}"/>
-                        <TextBox x:Name="StressRepeatBox" Style="{StaticResource NumericBox}" Text="2"
-                                 Width="Auto" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-
-                      <StackPanel Grid.Column="2">
-                        <TextBlock Text="{loc:T Ui_Bench_Rounds}" Style="{StaticResource FieldLabelTop}"
-                                   ToolTip="{loc:T Ui_Stress_RoundsTooltip}"/>
-                        <TextBox x:Name="StressRoundsBox" Style="{StaticResource NumericBox}" Text="3"
-                                 Width="Auto" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-
-                      <StackPanel Grid.Column="4">
-                        <TextBlock Text="{loc:T Ui_Field_MaxOutput}" Style="{StaticResource FieldLabelTop}"
-                                   ToolTip="{loc:T Ui_Stress_MaxTokensTooltip}"/>
-                        <TextBox x:Name="StressMaxTokensBox" Style="{StaticResource NumericBox}" Text="0"
-                                 Width="Auto" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-                    </Grid>
-
-                    <!-- 场景补充与基线信息：一条 1px 分隔线 + 一行说明 + 一行基线信息 -->
-                    <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0"
-                            Margin="16,12,16,0" Padding="0,12,0,0">
-                      <StackPanel>
-                        <WrapPanel>
-                          <CheckBox x:Name="StressMultimodalCheck" Content="{loc:T Ui_Stress_Multimodal}" VerticalAlignment="Center"
-                                    ToolTip="{loc:T Ui_Stress_MultimodalTooltip}"/>
-                          <TextBlock Text="{loc:T Ui_Stress_AssetsNote}"
-                                     Style="{StaticResource Caption}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                          <Button Content="{loc:T Ui_Stress_OpenAssetsFolder}" Style="{StaticResource SubtleButton}"
-                                  Click="OpenSampleDir_Click" Margin="4,0,0,0"/>
-                        </WrapPanel>
-                        <WrapPanel Margin="0,4,0,0">
-                          <TextBlock x:Name="StressBaselineText" Style="{StaticResource Caption}"
-                                     VerticalAlignment="Center" Text="{loc:T Ui_Stress_BaselineAuto}"/>
-                          <TextBlock x:Name="StressOfficialText" Style="{StaticResource Caption}"
-                                     Margin="24,0,0,0" VerticalAlignment="Center" Text="{loc:T Ui_Stress_OfficialNotListed}"/>
-                        </WrapPanel>
-                      </StackPanel>
-                    </Border>
-
-                    <!-- 运行 footer：左侧状态/进度/预计耗时，右侧停止 + 主操作 -->
-                    <Border Style="{StaticResource RunBar}">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                          <TextBlock x:Name="StressProgressText" Style="{StaticResource MutedText}"
-                                     Margin="0,0,0,6"/>
-                          <ProgressBar x:Name="StressProgressBar" Height="6" Minimum="0" Maximum="100"
-                                       Value="0" MaxWidth="320" HorizontalAlignment="Left" Margin="0,0,12,0"/>
-                          <Grid Margin="0,6,0,0">
-                            <TextBlock x:Name="StressStatus" Style="{StaticResource Caption}"
-                                       Text="{loc:T Ui_Status_Ready}" TextWrapping="Wrap" HorizontalAlignment="Left"/>
-                            <TextBlock x:Name="StressEtaText" Style="{StaticResource Caption}"
-                                       HorizontalAlignment="Right" VerticalAlignment="Top" Text=""/>
-                          </Grid>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
-                                    Margin="16,0,0,0">
-                          <Button x:Name="StressStopButton" Content="{loc:T Ui_Action_Stop}"
-                                  Click="StopStress_Click" IsEnabled="False" Margin="0,0,6,0"/>
-                          <Button x:Name="StressStartButton" Content="{loc:T Ui_Stress_Start}"
-                                  Style="{StaticResource AccentButton}" Click="StartStress_Click"/>
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </StackPanel>
-                </Border>
-
-                <!-- 结果标题行 -->
-                <Grid Grid.Row="1" Margin="0,0,0,12">
-                  <TextBlock Text="{loc:T Ui_Stress_ResultsTitle}" Style="{StaticResource SectionLabel}" Margin="2,0,0,0"/>
-                </Grid>
-
-                <!-- 结果 -->
-                <Grid Grid.Row="2">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-                  <Border Grid.Row="0" Style="{StaticResource Card}" Padding="6">
-                    <Grid>
-                      <DataGrid x:Name="StressGrid" MinHeight="200" MaxHeight="460" VerticalScrollBarVisibility="Auto"/>
-                      <Border x:Name="StressEmptyState" Background="{DynamicResource CardBrush}">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                          <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="30"
-                                     Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
-                          <TextBlock Text="{loc:T Ui_Stress_EmptyTitle}" Style="{StaticResource EmptyTitle}"/>
-                          <TextBlock Text="{loc:T Ui_Stress_EmptyBody}" Style="{StaticResource EmptyBody}"/>
-                          <local:EmptyRecentPanel x:Name="StressRecentPanel" HorizontalAlignment="Center" MaxWidth="560"/>
-                        </StackPanel>
-                      </Border>
-                    </Grid>
-                  </Border>
-                  <Border Grid.Row="1" x:Name="StressSummaryCard" Style="{StaticResource Tile}" Margin="0,12,0,0"
-                          Visibility="Collapsed">
-                    <TextBlock x:Name="StressSummaryText" Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                               Text="{loc:T Ui_Stress_NotStarted}"/>
                   </Border>
                 </Grid>
                 </Grid>
@@ -1456,457 +1200,6 @@
               </Grid>
             </TabItem>
 
-            <!-- ============ 配额边界 ============ -->
-            <TabItem Header="{loc:T Ui_Nav_Quota}">
-              <Grid>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <!-- 页头（固定）：左标题，右结果类动作 -->
-                <Grid Grid.Row="0" Margin="0,0,0,16">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Grid.Column="0">
-                    <TextBlock Margin="2,0,0,0">
-                      <Run Text="{loc:T Ui_Breadcrumb_Workbench}" Foreground="{DynamicResource TextTertiaryBrush}"/>
-                      <Run Text=" / " Foreground="{DynamicResource TextTertiaryBrush}"/>
-                      <Run Text="{loc:T Ui_Quota_Breadcrumb}" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </TextBlock>
-                    <TextBlock Text="{loc:T Ui_Nav_Quota}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
-                    <TextBlock Text="{loc:T Ui_Quota_Subtitle}"
-                               Style="{StaticResource PageSubtitle}" Margin="0,4,0,0"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom"
-                              HorizontalAlignment="Right" Margin="16,0,2,2">
-                    <Button x:Name="QuotaExportButton" Content="{loc:T Ui_Action_ExportMenu}"
-                            IsEnabled="{Binding IsEnabled, ElementName=QuotaHtmlButton}"
-                            Click="OpenExportMenu_Click">
-                      <Button.ContextMenu>
-                        <ContextMenu>
-                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="QuotaExportHtml_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="QuotaExportPdf_Click"/>
-                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="QuotaExportMd_Click"/>
-                        </ContextMenu>
-                      </Button.ContextMenu>
-                    </Button>
-                    <Button x:Name="QuotaHtmlButton" Content="{loc:T Ui_Export_Html}" IsEnabled="False"
-                            Click="QuotaExportHtml_Click" Visibility="Collapsed"/>
-                    <Button x:Name="QuotaPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
-                            Click="QuotaExportPdf_Click" Visibility="Collapsed"/>
-                    <Button x:Name="QuotaMdButton" Content="{loc:T Ui_Export_Markdown}" IsEnabled="False"
-                            Click="QuotaExportMd_Click" Visibility="Collapsed"/>
-                  </StackPanel>
-                </Grid>
-
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                  </Grid.RowDefinitions>
-
-                <!-- 配置卡：卡片标题 → 纵向参数区 → 探测维度 → 遇 429 停止 → 运行 footer -->
-                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,16">
-                  <StackPanel>
-                    <StackPanel Margin="0,0,0,12">
-                      <TextBlock Text="{loc:T Ui_Quota_SettingsTitle}" Style="{StaticResource CardTitle}"/>
-                      <TextBlock Text="{loc:T Ui_Quota_SettingsSubtitle}" Style="{StaticResource CardSub}"/>
-                    </StackPanel>
-
-                    <!-- 参数区：3 列等宽网格（列间距 16、行间距 14），控件填满列宽 -->
-                    <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-
-                      <StackPanel Grid.Column="0" Grid.ColumnSpan="3">
-                        <TextBlock Text="{loc:T Ui_Field_Model}" Style="{StaticResource FieldLabelTop}"/>
-                        <Grid>
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                          </Grid.ColumnDefinitions>
-                          <ComboBox Grid.Column="0" x:Name="QuotaModelBox" IsEditable="True"/>
-                          <Button Grid.Column="1" Content="{loc:T Ui_Action_FetchModels}" Click="RefreshModels_Click"
-                                  Margin="8,0,0,0"/>
-                        </Grid>
-                      </StackPanel>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-
-                      <StackPanel Grid.Column="0">
-                        <TextBlock Text="{loc:T Ui_Quota_InputTokens}" Style="{StaticResource FieldLabelTop}"/>
-                        <TextBox x:Name="QuotaInputTokensBox" Style="{StaticResource NumericBox}" Text="800"
-                                 Width="Auto" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-
-                      <StackPanel Grid.Column="2">
-                        <TextBlock Text="{loc:T Ui_Quota_OutputTokens}" Style="{StaticResource FieldLabelTop}"/>
-                        <TextBox x:Name="QuotaOutputTokensBox" Style="{StaticResource NumericBox}" Text="16"
-                                 Width="Auto" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-
-                      <StackPanel Grid.Column="4">
-                        <TextBlock Text="{loc:T Ui_Quota_StartRate}" Style="{StaticResource FieldLabelTop}"/>
-                        <Grid>
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                          </Grid.ColumnDefinitions>
-                          <TextBox Grid.Column="0" x:Name="QuotaStartRateBox" Style="{StaticResource NumericBox}" Text="2"
-                                   Width="Auto" HorizontalAlignment="Stretch"/>
-                          <TextBlock Grid.Column="1" Text="req/s" Style="{StaticResource UnitSuffix}"/>
-                        </Grid>
-                      </StackPanel>
-                    </Grid>
-
-                    <Grid Margin="0,14,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-
-                      <StackPanel Grid.Column="0">
-                        <TextBlock Text="{loc:T Ui_Quota_MaxRequests}" Style="{StaticResource FieldLabelTop}"/>
-                        <TextBox x:Name="QuotaMaxRequestsBox" Style="{StaticResource NumericBox}" Text="60"
-                                 Width="Auto" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-
-                      <StackPanel Grid.Column="2">
-                        <TextBlock Text="{loc:T Ui_Quota_MaxConcurrency}" Style="{StaticResource FieldLabelTop}"/>
-                        <TextBox x:Name="QuotaMaxConcurrentBox" Style="{StaticResource NumericBox}" Text="8"
-                                 Width="Auto" HorizontalAlignment="Stretch"/>
-                      </StackPanel>
-
-<StackPanel Grid.Column="4">
-                        <TextBlock Text="{loc:T Ui_Quota_Scenario}" Style="{StaticResource FieldLabelTop}"
-                                   ToolTip="{loc:T Ui_Quota_ScenarioTooltip}"/>
-                        <ComboBox x:Name="QuotaScenarioBox" SelectionChanged="QuotaScenario_Changed"
-                                  HorizontalAlignment="Stretch"
-                                  ToolTip="{loc:T Ui_Quota_ScenarioList}"
-                                  ToolTipService.InitialShowDelay="200">
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioSupport}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioSupportTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioKnowledgeBase}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioKnowledgeBaseTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioWriting}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioWritingTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCodingAgent}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioCodingAgentTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioFull}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioFullTooltip}"/>
-                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCustom}"
-                                      ToolTip="{loc:T Ui_Quota_ScenarioCustomTooltip}"/>
-                      </ComboBox>
-                      </StackPanel>
-                    </Grid>
-
-                    <!-- 探测维度：保持 CheckBox 类型与 x:Name，只换成 Chip 多选外观 -->
-                    <StackPanel Margin="0,12,0,0">
-                      <TextBlock Text="{loc:T Ui_Quota_Dimensions}" Style="{StaticResource FieldLabelTop}"/>
-                      <WrapPanel>
-                        <CheckBox x:Name="QuotaRpmCheck" Content="RPM" IsChecked="True" Style="{StaticResource ChipCheck}"
-                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
-                                  ToolTip="{loc:T Ui_Quota_DimRpmTooltip}"
-                                  ToolTipService.InitialShowDelay="200"/>
-                        <CheckBox x:Name="QuotaTpmCheck" Content="{loc:T Ui_Quota_DimTpmTotal}" IsChecked="True" Style="{StaticResource ChipCheck}"
-                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
-                                  ToolTip="{loc:T Ui_Quota_DimTpmTotalTooltip}"
-                                  ToolTipService.InitialShowDelay="200"/>
-                        <CheckBox x:Name="QuotaInputTpmCheck" Content="{loc:T Ui_Quota_DimInputTpm}" Style="{StaticResource ChipCheck}"
-                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
-                                  ToolTip="{loc:T Ui_Quota_DimInputTpmTooltip}"
-                                  ToolTipService.InitialShowDelay="200"/>
-                        <CheckBox x:Name="QuotaOutputTpmCheck" Content="{loc:T Ui_Quota_DimOutputTpm}" Style="{StaticResource ChipCheck}"
-                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
-                                  ToolTip="{loc:T Ui_Quota_DimOutputTpmTooltip}"
-                                  ToolTipService.InitialShowDelay="200"/>
-                        <CheckBox x:Name="QuotaConcurrencyCheck" Content="{loc:T Ui_Quota_DimConcurrency}" IsChecked="True" Style="{StaticResource ChipCheck}"
-                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
-                                  ToolTip="{loc:T Ui_Quota_DimConcurrencyTooltip}"
-                                  ToolTipService.InitialShowDelay="200"/>
-                      </WrapPanel>
-                    </StackPanel>
-
-                    <!-- 遇 429 停止 -->
-                    <StackPanel Margin="0,12,0,0">
-                      <CheckBox x:Name="QuotaStop429Check" Content="{loc:T Ui_Quota_StopOn429}" IsChecked="True"
-                                HorizontalAlignment="Left"
-                                ToolTip="{loc:T Ui_Quota_StopOn429Tooltip}"/>
-                      <TextBlock Text="{loc:T Ui_Quota_Warning}"
-                                 Style="{StaticResource FieldHint}"/>
-                    </StackPanel>
-
-                    <!-- 运行 footer：状态在左，停止 + 主操作在右 -->
-                    <Border Style="{StaticResource RunBar}">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                          <TextBlock x:Name="QuotaStatusText" Style="{StaticResource Caption}" Text="{loc:T Ui_Status_Ready}"/>
-                          <ProgressBar x:Name="QuotaProgressBar" Height="6" Minimum="0" Maximum="100" Value="0"
-                                       Margin="0,6,12,0" MaxWidth="320" HorizontalAlignment="Left"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                          <Button x:Name="QuotaStopButton" Content="{loc:T Ui_Action_Stop}" IsEnabled="False"
-                                  Click="QuotaStop_Click" Margin="0,0,8,0"/>
-                          <Button x:Name="QuotaStartButton" Content="{loc:T Ui_Quota_Start}"
-                                  Style="{StaticResource AccentButton}" Click="QuotaStart_Click"/>
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </StackPanel>
-                </Border>
-
-                <!-- 结果区标题行 -->
-                <Grid Grid.Row="1" Margin="0,0,0,10">
-                  <TextBlock Text="{loc:T Ui_Quota_ResultsTitle}" Style="{StaticResource SectionLabel}" Margin="2,0,0,0"/>
-                </Grid>
-
-                <TextBlock Grid.Row="2" x:Name="QuotaSummaryText" Style="{StaticResource MutedText}"
-                           TextWrapping="Wrap" Margin="2,0,0,8"
-                           Text="{loc:T Ui_Quota_NotProbedSummary}"/>
-
-                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="6">
-                  <Grid>
-                    <DataGrid x:Name="QuotaGrid" MinHeight="180" MaxHeight="380" VerticalScrollBarVisibility="Auto"/>
-                    <Border x:Name="QuotaEmptyState" Background="{DynamicResource CardBrush}">
-                      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="30"
-                                   Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="{loc:T Ui_Quota_EmptyTitle}" Style="{StaticResource EmptyTitle}"/>
-                        <TextBlock Text="{loc:T Ui_Quota_EmptyBody}"
-                                   Style="{StaticResource EmptyBody}"/>
-                        <local:EmptyRecentPanel x:Name="QuotaRecentPanel" HorizontalAlignment="Center" MaxWidth="560"/>
-                      </StackPanel>
-                    </Border>
-                  </Grid>
-                </Border>
-                </Grid>
-                </ScrollViewer>
-              </Grid>
-            </TabItem>
-
-            <!-- ============ 成本与容量测算 ============ -->
-            <TabItem Header="{loc:T Ui_Calc_Title}" Visibility="Collapsed">
-              <Grid>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <Grid Grid.Row="0" Margin="0,0,0,14">
-                  <StackPanel>
-                    <TextBlock Text="{loc:T Ui_Calc_Title}" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="{loc:T Ui_Calc_Subtitle}"
-                               Style="{StaticResource PageSubtitle}"/>
-                  </StackPanel>
-                </Grid>
-
-                <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
-                  <Button x:Name="CalcHtmlButton" Content="{loc:T Ui_Export_Html}" Click="CalcExportHtml_Click"/>
-                  <Button x:Name="CalcMdButton" Content="{loc:T Ui_Export_Markdown}" Click="CalcExportMd_Click" Margin="8,0,0,0"/>
-                </StackPanel>
-
-                <StackPanel Grid.Row="2">
-                  <Border Background="{DynamicResource ControlFillBrush}" BorderBrush="{DynamicResource StrokeBrush}"
-                          BorderThickness="1" CornerRadius="8" Padding="2" HorizontalAlignment="Left" Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal">
-                      <RadioButton x:Name="CalcTabCostButton" GroupName="CalcTab" Content="{loc:T Ui_Calc_TabCost}" IsChecked="True"
-                                   Checked="CalcTab_Changed" Style="{StaticResource SegButton}" Height="30" Padding="16,0"/>
-                      <RadioButton x:Name="CalcTabOversellButton" GroupName="CalcTab" Content="{loc:T Ui_Calc_TabOversell}"
-                                   Checked="CalcTab_Changed" Style="{StaticResource SegButton}" Height="30" Padding="16,0"/>
-                      <RadioButton x:Name="CalcTabCapacityButton" GroupName="CalcTab" Content="{loc:T Ui_Calc_TabCapacity}"
-                                   Checked="CalcTab_Changed" Style="{StaticResource SegButton}" Height="30" Padding="16,0"/>
-                    </StackPanel>
-                  </Border>
-
-                  <Grid x:Name="CalcTabCost">
-                    <Grid Margin="0,12,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="560"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <Border Grid.Column="0" Style="{StaticResource Card}" Padding="16" Margin="0,0,12,0">
-                        <StackPanel>
-                          <TextBlock Text="{loc:T Ui_Calc_InputHeader}" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_Mode}" Style="{StaticResource FieldLabel}"/>
-                            <ComboBox x:Name="CostModeBox" Width="150" SelectedIndex="0">
-                              <ComboBoxItem Content="{loc:T Ui_Calc_ModeApiRelay}"/>
-                              <ComboBoxItem Content="{loc:T Ui_Calc_ModeSelfHosted}"/>
-                            </ComboBox>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_UpstreamInputPrice}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostUpInBox" Style="{StaticResource NumericBox}" Text="2" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_UpstreamOutputPrice}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostUpOutBox" Style="{StaticResource NumericBox}" Text="8" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_UpstreamCachePrice}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostUpCacheBox" Style="{StaticResource NumericBox}" Text="0.2"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_SellingInputPrice}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostSellInBox" Style="{StaticResource NumericBox}" Text="3" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_SellingOutputPrice}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostSellOutBox" Style="{StaticResource NumericBox}" Text="12" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_SellingCachePrice}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostSellCacheBox" Style="{StaticResource NumericBox}" Text="0.3"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_InputTokensPerRequest}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostInputTokensBox" Style="{StaticResource NumericBox}" Text="1000" Width="84" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_OutputTokensPerRequest}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostOutputTokensBox" Style="{StaticResource NumericBox}" Text="500" Width="84"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_CacheHitRate}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostCacheHitBox" Style="{StaticResource NumericBox}" Text="0" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_MonthlyRequests}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostRequestsBox" Style="{StaticResource NumericBox}" Text="1000000" Width="110"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_MonthlyFixedCost}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostFixedBox" Style="{StaticResource NumericBox}" Text="0" Width="110" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_Utilization}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostUtilBox" Style="{StaticResource NumericBox}" Text="50" Width="70"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_SelfHostedAggTps}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostAggTpsBox" Style="{StaticResource NumericBox}" Text="2000" Width="90" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_SelfHostedAvgPrice}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CostSelfSellBox" Style="{StaticResource NumericBox}" Text="10" Width="70"/>
-                          </WrapPanel>
-                          <Button Content="{loc:T Ui_Action_Calculate}" Style="{StaticResource AccentButton}" Width="120"
-                                  HorizontalAlignment="Left" Margin="0,10,0,0" Click="CostCalc_Click"/>
-                        </StackPanel>
-                      </Border>
-                      <Border Grid.Column="1" Style="{StaticResource Card}" Padding="16">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                          <TextBlock x:Name="CostResultText" TextWrapping="Wrap"
-                                     Text="{loc:T Ui_Calc_CostPlaceholder}"/>
-                        </ScrollViewer>
-                      </Border>
-                    </Grid>
-                  </Grid>
-                  <Grid x:Name="CalcTabOversell" Visibility="Collapsed">
-                    <Grid Margin="0,12,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="420"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <Border Grid.Column="0" Style="{StaticResource Card}" Padding="16" Margin="0,0,12,0">
-                        <StackPanel>
-                          <TextBlock Text="{loc:T Ui_Calc_PoolQuota}" Style="{StaticResource SectionLabel}" Margin="0,0,0,10"/>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="TPM" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverPoolTpmBox" Style="{StaticResource NumericBox}" Text="30000000" Width="120" Margin="0,0,14,0"/>
-                            <TextBlock Text="RPM" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverPoolRpmBox" Style="{StaticResource NumericBox}" Text="10000" Width="100"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_ConcurrentStreams}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverPoolConcBox" Style="{StaticResource NumericBox}" Text="500" Width="100"/>
-                          </WrapPanel>
-                          <TextBlock Text="{loc:T Ui_Calc_SingleCustomerPeak}" Style="{StaticResource SectionLabel}" Margin="0,8,0,10"/>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="TPM" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverCustTpmBox" Style="{StaticResource NumericBox}" Text="20000000" Width="120" Margin="0,0,14,0"/>
-                            <TextBlock Text="RPM" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverCustRpmBox" Style="{StaticResource NumericBox}" Text="250" Width="100"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_ConcurrentStreams}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverCustConcBox" Style="{StaticResource NumericBox}" Text="25" Width="100" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_Customers}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverCustomerCountBox" Style="{StaticResource NumericBox}" Text="1" Width="70"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_PeakOverlap}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="OverCoincidenceBox" Style="{StaticResource NumericBox}" Text="0.7" Width="70"/>
-                          </WrapPanel>
-                          <Button Content="{loc:T Ui_Action_Calculate}" Style="{StaticResource AccentButton}" Width="120"
-                                  HorizontalAlignment="Left" Margin="0,10,0,0" Click="OversellCalc_Click"/>
-                        </StackPanel>
-                      </Border>
-                      <Border Grid.Column="1" Style="{StaticResource Card}" Padding="16">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                          <TextBlock x:Name="OversellResultText" TextWrapping="Wrap"
-                                     Text="{loc:T Ui_Calc_ResultPlaceholder}"/>
-                        </ScrollViewer>
-                      </Border>
-                    </Grid>
-                  </Grid>
-                  <Grid x:Name="CalcTabCapacity" Visibility="Collapsed">
-                    <Grid Margin="0,12,0,0">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="420"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <Border Grid.Column="0" Style="{StaticResource Card}" Padding="16" Margin="0,0,12,0">
-                        <StackPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_TargetUsers}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CapUsersBox" Style="{StaticResource NumericBox}" Text="3000" Width="90" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_StreamsPerUser}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CapStreamsBox" Style="{StaticResource NumericBox}" Text="2" Width="60"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_InputTokensPerRequest}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CapInputTokensBox" Style="{StaticResource NumericBox}" Text="160000" Width="100" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_OutputTokensPerRequest}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CapOutputTokensBox" Style="{StaticResource NumericBox}" Text="4000" Width="90"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_SingleStreamTps}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CapSingleTpsBox" Style="{StaticResource NumericBox}" Text="70" Width="70" Margin="0,0,14,0"/>
-                            <TextBlock Text="{loc:T Ui_Calc_AvgRequestDuration}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CapRequestSecondsBox" Style="{StaticResource NumericBox}" Text="300" Width="80"/>
-                          </WrapPanel>
-                          <WrapPanel Margin="0,0,0,8">
-                            <TextBlock Text="{loc:T Ui_Calc_InstanceAggTps}" Style="{StaticResource FieldLabel}"/>
-                            <TextBox x:Name="CapAggTpsBox" Style="{StaticResource NumericBox}" Text="2000" Width="90"/>
-                          </WrapPanel>
-                          <Button Content="{loc:T Ui_Action_Calculate}" Style="{StaticResource AccentButton}" Width="120"
-                                  HorizontalAlignment="Left" Margin="0,10,0,0" Click="CapacityCalc_Click"/>
-                        </StackPanel>
-                      </Border>
-                      <Border Grid.Column="1" Style="{StaticResource Card}" Padding="16">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                          <TextBlock x:Name="CapacityResultText" TextWrapping="Wrap"
-                                     Text="{loc:T Ui_Calc_ResultPlaceholder}"/>
-                        </ScrollViewer>
-                      </Border>
-                    </Grid>
-                  </Grid>
-                </StackPanel>
-              </Grid>
-            </TabItem>
-
             <!-- ============ 模型服务能力评估 ============ -->
             <TabItem Header="{loc:T Ui_Nav_Assessment}">
               <Grid>
@@ -1930,9 +1223,13 @@
                     </TextBlock>
                     <TextBlock Text="{loc:T Ui_Assessment_PageTitle}" Style="{StaticResource PageTitle}" Margin="0,4,0,0"/>
                     <TextBlock x:Name="AssessmentRunSubtitle" Text="{loc:T Ui_Assessment_Subtitle}"
-                               Style="{StaticResource PageSubtitle}" Margin="0,4,0,0"/>
+                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap"/>
                     <TextBlock x:Name="AssessmentCompareSubtitle" Text="{loc:T Ui_Compare_Subtitle}"
-                               Style="{StaticResource PageSubtitle}" Margin="0,4,0,0" Visibility="Collapsed"/>
+                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <TextBlock x:Name="AssessmentQuotaSubtitle" Text="{loc:T Ui_Quota_Subtitle}"
+                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <TextBlock x:Name="AssessmentRegressionSubtitle" Text="{loc:T Ui_Stress_Subtitle}"
+                               Style="{StaticResource PageSubtitle}" Margin="0,4,18,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,2,2">
                     <Border Style="{StaticResource SegGroup}" VerticalAlignment="Bottom" Margin="0,0,10,0">
@@ -1942,6 +1239,12 @@
                                      Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
                         <RadioButton x:Name="AssessmentViewCompareButton" GroupName="AssessmentView"
                                      Content="{loc:T Ui_Assessment_SubTabCompare}"
+                                     Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
+                        <RadioButton x:Name="AssessmentViewQuotaButton" GroupName="AssessmentView"
+                                     Content="{loc:T Ui_Assessment_SubTabQuota}"
+                                     Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
+                        <RadioButton x:Name="AssessmentViewRegressionButton" GroupName="AssessmentView"
+                                     Content="{loc:T Ui_Assessment_SubTabRegression}"
                                      Checked="AssessmentSubView_Changed" Style="{StaticResource SegItem}"/>
                       </StackPanel>
                     </Border>
@@ -1976,6 +1279,57 @@
                           </ContextMenu>
                         </Button.ContextMenu>
                       </Button>
+                    </StackPanel>
+                    <StackPanel x:Name="AssessmentHeaderQuotaActions" Orientation="Horizontal" Visibility="Collapsed">
+
+                    <Button x:Name="QuotaExportButton" Content="{loc:T Ui_Action_ExportMenu}"
+                            IsEnabled="{Binding IsEnabled, ElementName=QuotaHtmlButton}"
+                            Click="OpenExportMenu_Click">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="QuotaExportHtml_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="QuotaExportPdf_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="QuotaExportMd_Click"/>
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="QuotaHtmlButton" Content="{loc:T Ui_Export_Html}" IsEnabled="False"
+                            Click="QuotaExportHtml_Click" Visibility="Collapsed"/>
+                    <Button x:Name="QuotaPdfButton" Content="{loc:T Ui_Export_Pdf}" IsEnabled="False"
+                            Click="QuotaExportPdf_Click" Visibility="Collapsed"/>
+                    <Button x:Name="QuotaMdButton" Content="{loc:T Ui_Export_Markdown}" IsEnabled="False"
+                            Click="QuotaExportMd_Click" Visibility="Collapsed"/>
+                  
+                    </StackPanel>
+                    <StackPanel x:Name="AssessmentHeaderRegressionActions" Orientation="Horizontal" Visibility="Collapsed">
+
+                    <Button Content="{loc:T Ui_Bench_MetricGuide}" Style="{StaticResource SubtleButton}" Margin="0,0,6,0"
+                            Click="ShowStressMetricHelp_Click"
+                            ToolTip="{loc:T Ui_Stress_MetricGuideTooltip}"/>
+                    <Button x:Name="StressBaselineButton" Content="{loc:T Ui_Stress_SetBaseline}" Click="CaptureStressBaseline_Click"
+                            IsEnabled="False" Margin="0,0,6,0"
+                            ToolTip="{loc:T Ui_Stress_SetBaselineTooltip}"/>
+                    <Button x:Name="StressExportButton" Content="{loc:T Ui_Action_ExportMenu}" Click="OpenExportMenu_Click"
+                            IsEnabled="{Binding IsEnabled, ElementName=StressHtmlButton}">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="{loc:T Ui_Export_HtmlReport}" Click="ExportStressHtml_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_PdfReport}" Click="ExportStressPdf_Click"/>
+                          <MenuItem Header="{loc:T Ui_Export_MdReport}" Click="ExportStressMd_Click"/>
+                          <Separator/>
+                          <MenuItem Header="{loc:T Ui_Export_RawJson}" Click="ExportStressRaw_Click"/>
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="StressHtmlButton" Content="{loc:T Ui_Export_HtmlReportAction}" Click="ExportStressHtml_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="StressPdfButton" Content="{loc:T Ui_Export_Pdf}" Click="ExportStressPdf_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="StressMdButton" Content="{loc:T Ui_Export_Markdown}" Click="ExportStressMd_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                    <Button x:Name="StressRawButton" Content="{loc:T Ui_Export_RawJsonAction}" Click="ExportStressRaw_Click"
+                            IsEnabled="False" Visibility="Collapsed"/>
+                  
                     </StackPanel>
                   </StackPanel>
                 </Grid>
@@ -2225,7 +1579,7 @@
                         </StackPanel>
                         <StackPanel Margin="0,0,16,0" MinWidth="220">
                           <TextBlock Text="{loc:T Ui_Assessment_QuotaProbe}" Style="{StaticResource FieldLabelTop}"/>
-                          <CheckBox x:Name="AssessmentQuotaCheck" Content="{loc:T Ui_Assessment_QuotaProbeCheck}" IsChecked="True"
+                          <CheckBox x:Name="AssessmentQuotaCheck" Content="{loc:T Ui_Assessment_QuotaProbeCheck}" IsChecked="False"
                                     VerticalAlignment="Center"
                                     ToolTip="{loc:T Ui_Assessment_QuotaProbeTooltip}"/>
                         </StackPanel>
@@ -2469,6 +1823,411 @@
                       </Border>
                     </StackPanel>
                   </Border>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="AssessmentQuotaView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+
+                <!-- 配置卡：卡片标题 → 纵向参数区 → 探测维度 → 遇 429 停止 → 运行 footer -->
+                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,16">
+                  <StackPanel>
+                    <StackPanel Margin="0,0,0,12">
+                      <TextBlock Text="{loc:T Ui_Quota_SettingsTitle}" Style="{StaticResource CardTitle}"/>
+                      <TextBlock Text="{loc:T Ui_Quota_SettingsSubtitle}" Style="{StaticResource CardSub}"/>
+                    </StackPanel>
+
+                    <!-- 参数区：3 列等宽网格（列间距 16、行间距 14），控件填满列宽 -->
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0" Grid.ColumnSpan="3">
+                        <TextBlock Text="{loc:T Ui_Field_Model}" Style="{StaticResource FieldLabelTop}"/>
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <ComboBox Grid.Column="0" x:Name="QuotaModelBox" IsEditable="True"/>
+                          <Button Grid.Column="1" Content="{loc:T Ui_Action_FetchModels}" Click="RefreshModels_Click"
+                                  Margin="8,0,0,0"/>
+                        </Grid>
+                      </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:T Ui_Quota_InputTokens}" Style="{StaticResource FieldLabelTop}"/>
+                        <TextBox x:Name="QuotaInputTokensBox" Style="{StaticResource NumericBox}" Text="800"
+                                 Width="Auto" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:T Ui_Quota_OutputTokens}" Style="{StaticResource FieldLabelTop}"/>
+                        <TextBox x:Name="QuotaOutputTokensBox" Style="{StaticResource NumericBox}" Text="16"
+                                 Width="Auto" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:T Ui_Quota_StartRate}" Style="{StaticResource FieldLabelTop}"/>
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <TextBox Grid.Column="0" x:Name="QuotaStartRateBox" Style="{StaticResource NumericBox}" Text="2"
+                                   Width="Auto" HorizontalAlignment="Stretch"/>
+                          <TextBlock Grid.Column="1" Text="req/s" Style="{StaticResource UnitSuffix}"/>
+                        </Grid>
+                      </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,14,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:T Ui_Quota_MaxRequests}" Style="{StaticResource FieldLabelTop}"/>
+                        <TextBox x:Name="QuotaMaxRequestsBox" Style="{StaticResource NumericBox}" Text="60"
+                                 Width="Auto" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:T Ui_Quota_MaxConcurrency}" Style="{StaticResource FieldLabelTop}"/>
+                        <TextBox x:Name="QuotaMaxConcurrentBox" Style="{StaticResource NumericBox}" Text="8"
+                                 Width="Auto" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+
+<StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:T Ui_Quota_Scenario}" Style="{StaticResource FieldLabelTop}"
+                                   ToolTip="{loc:T Ui_Quota_ScenarioTooltip}"/>
+                        <ComboBox x:Name="QuotaScenarioBox" SelectionChanged="QuotaScenario_Changed"
+                                  HorizontalAlignment="Stretch"
+                                  ToolTip="{loc:T Ui_Quota_ScenarioList}"
+                                  ToolTipService.InitialShowDelay="200">
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioSupport}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioSupportTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioKnowledgeBase}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioKnowledgeBaseTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioWriting}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioWritingTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCodingAgent}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioCodingAgentTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioFull}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioFullTooltip}"/>
+                        <ComboBoxItem Content="{loc:T Ui_Quota_ScenarioCustom}"
+                                      ToolTip="{loc:T Ui_Quota_ScenarioCustomTooltip}"/>
+                      </ComboBox>
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- 探测维度：保持 CheckBox 类型与 x:Name，只换成 Chip 多选外观 -->
+                    <StackPanel Margin="0,12,0,0">
+                      <TextBlock Text="{loc:T Ui_Quota_Dimensions}" Style="{StaticResource FieldLabelTop}"/>
+                      <WrapPanel>
+                        <CheckBox x:Name="QuotaRpmCheck" Content="RPM" IsChecked="True" Style="{StaticResource ChipCheck}"
+                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
+                                  ToolTip="{loc:T Ui_Quota_DimRpmTooltip}"
+                                  ToolTipService.InitialShowDelay="200"/>
+                        <CheckBox x:Name="QuotaTpmCheck" Content="{loc:T Ui_Quota_DimTpmTotal}" IsChecked="True" Style="{StaticResource ChipCheck}"
+                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
+                                  ToolTip="{loc:T Ui_Quota_DimTpmTotalTooltip}"
+                                  ToolTipService.InitialShowDelay="200"/>
+                        <CheckBox x:Name="QuotaConcurrencyCheck" Content="{loc:T Ui_Quota_DimConcurrency}" IsChecked="True" Style="{StaticResource ChipCheck}"
+                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
+                                  ToolTip="{loc:T Ui_Quota_DimConcurrencyTooltip}"
+                                  ToolTipService.InitialShowDelay="200"/>
+                      </WrapPanel>
+                      <Expander x:Name="QuotaAdvancedExpander" Header="{loc:T Ui_Quota_AdvancedDims}"
+                                IsExpanded="False" Margin="0,8,0,0" Foreground="{DynamicResource TextSecondaryBrush}">
+                        <WrapPanel Margin="0,6,0,0">
+                          <CheckBox x:Name="QuotaInputTpmCheck" Content="{loc:T Ui_Quota_DimInputTpm}" Style="{StaticResource ChipCheck}"
+                                    Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
+                                    ToolTip="{loc:T Ui_Quota_DimInputTpmTooltip}"
+                                    ToolTipService.InitialShowDelay="200"/>
+                          <CheckBox x:Name="QuotaOutputTpmCheck" Content="{loc:T Ui_Quota_DimOutputTpm}" Style="{StaticResource ChipCheck}"
+                                    Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
+                                    ToolTip="{loc:T Ui_Quota_DimOutputTpmTooltip}"
+                                    ToolTipService.InitialShowDelay="200"/>
+                        </WrapPanel>
+                      </Expander>
+                    </StackPanel>
+
+                    <!-- 遇 429 停止 -->
+                    <StackPanel Margin="0,12,0,0">
+                      <CheckBox x:Name="QuotaStop429Check" Content="{loc:T Ui_Quota_StopOn429}" IsChecked="True"
+                                HorizontalAlignment="Left"
+                                ToolTip="{loc:T Ui_Quota_StopOn429Tooltip}"/>
+                      <TextBlock Text="{loc:T Ui_Quota_Warning}"
+                                 Style="{StaticResource FieldHint}"/>
+                    </StackPanel>
+
+                    <!-- 运行 footer：状态在左，停止 + 主操作在右 -->
+                    <Border Style="{StaticResource RunBar}">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                          <TextBlock x:Name="QuotaStatusText" Style="{StaticResource Caption}" Text="{loc:T Ui_Status_Ready}"/>
+                          <ProgressBar x:Name="QuotaProgressBar" Height="6" Minimum="0" Maximum="100" Value="0"
+                                       Margin="0,6,12,0" MaxWidth="320" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button x:Name="QuotaStopButton" Content="{loc:T Ui_Action_Stop}" IsEnabled="False"
+                                  Click="QuotaStop_Click" Margin="0,0,8,0"/>
+                          <Button x:Name="QuotaStartButton" Content="{loc:T Ui_Quota_Start}"
+                                  Style="{StaticResource AccentButton}" Click="QuotaStart_Click"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                </Border>
+
+                <!-- 结果区标题行 -->
+                <Grid Grid.Row="1" Margin="0,0,0,10">
+                  <TextBlock Text="{loc:T Ui_Quota_ResultsTitle}" Style="{StaticResource SectionLabel}" Margin="2,0,0,0"/>
+                </Grid>
+
+                <TextBlock Grid.Row="2" x:Name="QuotaSummaryText" Style="{StaticResource MutedText}"
+                           TextWrapping="Wrap" Margin="2,0,0,8"
+                           Text="{loc:T Ui_Quota_NotProbedSummary}"/>
+
+                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="6">
+                  <Grid>
+                    <DataGrid x:Name="QuotaGrid" MinHeight="180" MaxHeight="380" VerticalScrollBarVisibility="Auto"/>
+                    <Border x:Name="QuotaEmptyState" Background="{DynamicResource CardBrush}">
+                      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE9D9;" FontFamily="{StaticResource IconFont}" FontSize="30"
+                                   Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="{loc:T Ui_Quota_EmptyTitle}" Style="{StaticResource EmptyTitle}"/>
+                        <TextBlock Text="{loc:T Ui_Quota_EmptyBody}"
+                                   Style="{StaticResource EmptyBody}"/>
+                        <local:EmptyRecentPanel x:Name="QuotaRecentPanel" HorizontalAlignment="Center" MaxWidth="560"/>
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+                </Border>
+                </Grid>
+                </ScrollViewer>
+
+                <ScrollViewer x:Name="AssessmentRegressionView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+
+                <!-- 配置卡：标题行 → 纵向参数区 → 分隔线 → 运行 footer -->
+                <Border Grid.Row="0" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,16">
+                  <StackPanel>
+                    <!-- 卡片标题行 -->
+                    <StackPanel Margin="16,14,16,0">
+                      <TextBlock Text="{loc:T Ui_RunParams}" Style="{StaticResource CardTitle}"/>
+                      <TextBlock Text="{loc:T Ui_Stress_SettingsSubtitle}"
+                                 Style="{StaticResource CardSub}"/>
+                    </StackPanel>
+
+                    <!-- 参数区：3 列等宽网格（列间距 16、行间距 14），控件填满列宽 -->
+                    <Grid Margin="16,14,16,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0" Grid.ColumnSpan="3">
+                        <TextBlock Text="{loc:T Ui_Field_Model}" Style="{StaticResource FieldLabelTop}"/>
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                          </Grid.ColumnDefinitions>
+                          <ComboBox Grid.Column="0" x:Name="StressModelBox" IsEditable="True"
+                                    SelectionChanged="StressModel_Changed" LostFocus="StressModel_Changed"
+                                    HorizontalAlignment="Stretch" VerticalContentAlignment="Center"/>
+                          <Button Grid.Column="1" Content="{loc:T Ui_Action_FetchModels}" Click="RefreshModels_Click"
+                                  ToolTip="{loc:T Ui_Action_RefreshModelsTooltip}" Margin="8,0,0,0"/>
+                        </Grid>
+                      </StackPanel>
+
+                    </Grid>
+
+                    <Grid Margin="16,14,16,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:T Ui_Stress_ModelTier}" Style="{StaticResource FieldLabelTop}"
+                                   ToolTip="{loc:T Ui_Stress_ModelTierTooltip}"/>
+                        <ComboBox x:Name="StressTierBox" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:T Ui_Bench_Reasoning}" Style="{StaticResource FieldLabelTop}"/>
+                        <ComboBox x:Name="StressReasoningBox" HorizontalAlignment="Stretch"
+                                  ToolTip="{loc:T Ui_Stress_ReasoningTooltip}"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:T Ui_Stress_TestItems}" Style="{StaticResource FieldLabelTop}"/>
+                        <Button x:Name="StressScenariosButton" Content="{loc:T Ui_Stress_SelectTestItems}"
+                                Click="OpenScenarioPicker_Click" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="16,14,16,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:T Ui_Stress_Repeats}" Style="{StaticResource FieldLabelTop}"
+                                   ToolTip="{loc:T Ui_Stress_RepeatsTooltip}"/>
+                        <TextBox x:Name="StressRepeatBox" Style="{StaticResource NumericBox}" Text="2"
+                                 Width="Auto" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:T Ui_Bench_Rounds}" Style="{StaticResource FieldLabelTop}"
+                                   ToolTip="{loc:T Ui_Stress_RoundsTooltip}"/>
+                        <TextBox x:Name="StressRoundsBox" Style="{StaticResource NumericBox}" Text="3"
+                                 Width="Auto" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:T Ui_Field_MaxOutput}" Style="{StaticResource FieldLabelTop}"
+                                   ToolTip="{loc:T Ui_Stress_MaxTokensTooltip}"/>
+                        <TextBox x:Name="StressMaxTokensBox" Style="{StaticResource NumericBox}" Text="0"
+                                 Width="Auto" HorizontalAlignment="Stretch"/>
+                      </StackPanel>
+                    </Grid>
+
+                    <!-- 场景补充与基线信息：一条 1px 分隔线 + 一行说明 + 一行基线信息 -->
+                    <Border BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0"
+                            Margin="16,12,16,0" Padding="0,12,0,0">
+                      <StackPanel>
+                        <WrapPanel>
+                          <TextBlock Text="{loc:T Ui_Stress_CacheMode}" Style="{StaticResource RowLabel}"
+                                     Margin="0,0,8,0" VerticalAlignment="Center"/>
+                          <ComboBox x:Name="StressCacheModeBox" Width="230" SelectedIndex="0"
+                                    ToolTip="{loc:T Ui_Stress_CacheModeTooltip}">
+                            <ComboBoxItem Content="{loc:T Ui_Stress_CacheModeSame}"/>
+                            <ComboBoxItem Content="{loc:T Ui_Stress_CacheModeHistory}"/>
+                            <ComboBoxItem Content="{loc:T Ui_Stress_CacheModeCold}"/>
+                          </ComboBox>
+                          <TextBlock Text="{loc:T Ui_Stress_CacheModeHint}" Style="{StaticResource Caption}"
+                                     Margin="10,0,0,0" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,4,0,0">
+                          <TextBlock x:Name="StressBaselineText" Style="{StaticResource Caption}"
+                                     VerticalAlignment="Center" Text="{loc:T Ui_Stress_BaselineAuto}"/>
+                          <TextBlock x:Name="StressOfficialText" Style="{StaticResource Caption}"
+                                     Margin="24,0,0,0" VerticalAlignment="Center" Text="{loc:T Ui_Stress_OfficialNotListed}"/>
+                        </WrapPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 运行 footer：左侧状态/进度/预计耗时，右侧停止 + 主操作 -->
+                    <Border Style="{StaticResource RunBar}">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                          <TextBlock x:Name="StressProgressText" Style="{StaticResource MutedText}"
+                                     Margin="0,0,0,6"/>
+                          <ProgressBar x:Name="StressProgressBar" Height="6" Minimum="0" Maximum="100"
+                                       Value="0" MaxWidth="320" HorizontalAlignment="Left" Margin="0,0,12,0"/>
+                          <Grid Margin="0,6,0,0">
+                            <TextBlock x:Name="StressStatus" Style="{StaticResource Caption}"
+                                       Text="{loc:T Ui_Status_Ready}" TextWrapping="Wrap" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="StressEtaText" Style="{StaticResource Caption}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Top" Text=""/>
+                          </Grid>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Margin="16,0,0,0">
+                          <Button x:Name="StressStopButton" Content="{loc:T Ui_Action_Stop}"
+                                  Click="StopStress_Click" IsEnabled="False" Margin="0,0,6,0"/>
+                          <Button x:Name="StressStartButton" Content="{loc:T Ui_Stress_Start}"
+                                  Style="{StaticResource AccentButton}" Click="StartStress_Click"/>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                </Border>
+
+                <!-- 结果标题行 -->
+                <Grid Grid.Row="1" Margin="0,0,0,12">
+                  <TextBlock Text="{loc:T Ui_Stress_ResultsTitle}" Style="{StaticResource SectionLabel}" Margin="2,0,0,0"/>
+                </Grid>
+
+                <!-- 结果 -->
+                <Grid Grid.Row="2">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <Border Grid.Row="0" Style="{StaticResource Card}" Padding="6">
+                    <Grid>
+                      <DataGrid x:Name="StressGrid" MinHeight="200" MaxHeight="460" VerticalScrollBarVisibility="Auto"/>
+                      <Border x:Name="StressEmptyState" Background="{DynamicResource CardBrush}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="30"
+                                     Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
+                          <TextBlock Text="{loc:T Ui_Stress_EmptyTitle}" Style="{StaticResource EmptyTitle}"/>
+                          <TextBlock Text="{loc:T Ui_Stress_EmptyBody}" Style="{StaticResource EmptyBody}"/>
+                          <local:EmptyRecentPanel x:Name="StressRecentPanel" HorizontalAlignment="Center" MaxWidth="560"/>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </Border>
+                  <Border Grid.Row="1" x:Name="StressSummaryCard" Style="{StaticResource Tile}" Margin="0,12,0,0"
+                          Visibility="Collapsed">
+                    <TextBlock x:Name="StressSummaryText" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                               Text="{loc:T Ui_Stress_NotStarted}"/>
+                  </Border>
+                </Grid>
+                </Grid>
                 </ScrollViewer>
               </Grid>
             </TabItem>

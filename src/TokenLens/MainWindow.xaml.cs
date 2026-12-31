@@ -354,8 +354,10 @@ public partial class MainWindow : Window
         BenchLoadRoundsBox.Text = Math.Clamp(config.BenchLoadRounds, 1, 10).ToString();
         BenchLoadModeBox.SelectedIndex = config.BenchLoadMode switch
         {
-            "rate" => 1, "ladder" => 2, "burst" => 3, "mixed" => 4, "duration" => 5, _ => 0,
+            "ladder" => 1, "rate" or "burst" or "mixed" => 2, _ => 0,
         };
+        BenchLoadTimedCheck.IsChecked = string.Equals(config.BenchLoadMode, "duration", StringComparison.OrdinalIgnoreCase);
+        BenchLoadBurstCheck.IsChecked = string.Equals(config.BenchLoadMode, "burst", StringComparison.OrdinalIgnoreCase);
         BenchLoadRateBox.Text = Math.Clamp(config.BenchLoadRate, 0.1, 1000).ToString("0.#");
         BenchLoadDurationBox.Text = Math.Clamp(config.BenchLoadDuration > 0 ? config.BenchLoadDuration : 600, 1, 86400).ToString("0.#");
         BenchBurstRampBox.Text = Math.Clamp(config.BenchBurstRamp, 0.1, 3600).ToString("0.#");
@@ -658,8 +660,7 @@ public partial class MainWindow : Window
                 try
                 {
                     var scenarios = StressService.DefaultScenarios()
-                        .Where(s => s.Group.Contains("并发") ||
-                                    s.Key is "case_sse" or "case_long_8k" or "case_math" or "case_code" or "b1_sustained")
+                        .Where(s => s.Key is "case_dialog" or "case_business_template" or "cache_hit_verify")
                         .ToList();
                     const int repeat = 5, rounds = 3;
                     var all = new List<StressScenarioResult>();
@@ -880,49 +881,6 @@ public partial class MainWindow : Window
             };
         }
 
-        // 自检：--selftest-calc=<out.html> 生成成本与容量测算样例
-        var calcArg = Environment.GetCommandLineArgs()
-            .FirstOrDefault(a => a.StartsWith("--selftest-calc="));
-        if (calcArg is not null)
-        {
-            var calcOut = calcArg["--selftest-calc=".Length..].Trim('"');
-            Loaded += async (_, _) =>
-            {
-                try
-                {
-                    var costInputs = new CostInputs
-                    {
-                        InputPricePerM = 2, OutputPricePerM = 8, CachePricePerM = 0.2m,
-                        SellInputPerM = 3, SellOutputPerM = 12, SellCachePerM = 0.3m,
-                        InputTokensPerRequest = 160_000, OutputTokensPerRequest = 4_000,
-                        CacheHitRate = 0.6, RequestsPerMonth = 1_000_000,
-                    };
-                    var oversellInputs = new OversellInputs
-                    {
-                        PoolTpm = 30_000_000, PoolRpm = 10_000, PoolConcurrency = 500,
-                        CustomerPeakTpm = 20_000_000, CustomerPeakRpm = 250, CustomerPeakConcurrency = 25,
-                        CustomerCount = 1, CoincidenceFactor = 0.7,
-                    };
-                    var capacityInputs = new CapacityInputs
-                    {
-                        Users = 3000, StreamsPerUser = 2, InputTokens = 160_000, OutputTokens = 4000,
-                        SingleStreamTps = 70, AvgRequestSeconds = 300, MeasuredAggregateTpsPerInstance = 2000,
-                    };
-                    File.WriteAllText(calcOut, CalculatorReport.Html(
-                        costInputs, CalculatorService.EstimateCost(costInputs),
-                        null, null,
-                        oversellInputs, CalculatorService.EstimateOversell(oversellInputs),
-                        capacityInputs, CalculatorService.EstimateCapacity(capacityInputs)));
-                }
-                catch (Exception ex)
-                {
-                    File.WriteAllText(calcOut, "ERROR " + ex);
-                }
-                await Task.Delay(120);
-                Close();
-            };
-        }
-
         // 自检：--selftest-route=<url>|<txt> 打印自动选路与路由诊断后退出
         var routeArg = Environment.GetCommandLineArgs()
             .FirstOrDefault(a => a.StartsWith("--selftest-route="));
@@ -1002,9 +960,10 @@ public partial class MainWindow : Window
         if (tabArg is not null)
         {
             var raw = tabArg[6..];
-            var compareView = raw.EndsWith(":compare", StringComparison.OrdinalIgnoreCase);
-            var loadView = raw.EndsWith(":load", StringComparison.OrdinalIgnoreCase);
-            var indexText = loadView || compareView ? raw[..raw.IndexOf(':')] : raw;
+            var colon = raw.IndexOf(':');
+            var subView = colon >= 0 ? raw[(colon + 1)..] : "";
+            var loadView = string.Equals(subView, "load", StringComparison.OrdinalIgnoreCase);
+            var indexText = colon >= 0 ? raw[..colon] : raw;
             if (int.TryParse(indexText, out var index) && index >= 0 && index < MainTabs.Items.Count)
             {
                 MainTabs.SelectedIndex = index;
@@ -1014,8 +973,8 @@ public partial class MainWindow : Window
                     else BenchViewBasicButton.IsChecked = true;
                 }
                 SelectNavForTab(index);
-                if (index == 7 && compareView) SetAssessmentSubView(true);
-                if (index == 8) LoadHistory();
+                if (index == 4 && subView.Length > 0) SetAssessmentSubView(subView);
+                if (index == 5) LoadHistory();
             }
         }
 
@@ -1211,7 +1170,6 @@ public partial class MainWindow : Window
         BenchView_Changed(this, new RoutedEventArgs());
         RefreshAssessmentLanguage();
         RefreshQuotaLanguage();
-        RefreshCalculatorLanguage();
         RefreshHistoryLanguage();
         RefreshCompareLanguage();
         RefreshStressGridLanguage();
@@ -1353,7 +1311,7 @@ public partial class MainWindow : Window
             if (loadView) BenchViewLoadButton.IsChecked = true;
             else BenchViewBasicButton.IsChecked = true;
         }
-        if (index == 8) LoadHistory();
+        if (index == 5) LoadHistory();
     }
 
     private void ToggleBenchAdvanced_Click(object sender, RoutedEventArgs e)
@@ -1601,7 +1559,9 @@ public partial class MainWindow : Window
         BenchLoadRounds = Math.Clamp(IntOf(BenchLoadRoundsBox, 1), 1, 10),
         BenchLoadMode = BenchLoadModeBox.SelectedIndex switch
         {
-            1 => "rate", 2 => "ladder", 3 => "burst", 4 => "mixed", 5 => "duration", _ => "fixed",
+            1 => "ladder",
+            2 => BenchLoadBurstCheck.IsChecked == true ? "burst" : "rate",
+            _ => BenchLoadTimedCheck.IsChecked == true ? "duration" : "fixed",
         },
         BenchBurstRamp = double.TryParse(BenchBurstRampBox.Text.Trim(), out var burstRamp) ? burstRamp : 10,
         BenchBurstHold = double.TryParse(BenchBurstHoldBox.Text.Trim(), out var burstHold) ? burstHold : 60,
@@ -2037,18 +1997,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenSampleDir_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            SampleAssets.EnsureAtExeDir();
-            Process.Start("explorer.exe", SampleAssets.ExeSamplesDir);
-        }
-        catch (Exception ex)
-        {
-            StatusBar.Text = Loc.F("打开素材目录失败：{0}", "Failed to open samples folder: {0}", ex.Message);
-        }
-    }
 
     private void StopGen_Click(object sender, RoutedEventArgs e)
     {
@@ -2242,8 +2190,8 @@ public partial class MainWindow : Window
         {
             (Loc.T("模型", "Model"), "模型", 170, ""),
             (Loc.T("模式", "Mode"), "模式", 110,
-                Loc.T("固定并发 / 固定速率 / 自动阶梯 / 突发 / 混合 / 定时持续。",
-                    "Fixed concurrency / fixed rate / auto ladder / burst / mixed / timed duration.")),
+                Loc.T("稳态并发（含按时长）/ 自动阶梯 / 固定速率（含爬升/突发）。",
+                    "Steady concurrency (with timed duration) / auto ladder / fixed rate (with optional ramp/burst).")),
             (Loc.T("目标速率", "Target Rate"), "目标速率", 80,
                 Loc.T("速率类模式的目标到达速率；实际成功速率见 QPS / RPM 列。固定并发与阶梯不设目标速率。",
                     "Target arrival rate for rate-based modes; actual success rate is in QPS / RPM. Fixed concurrency and ladder have no target rate.")),
@@ -2503,8 +2451,8 @@ public partial class MainWindow : Window
             ? Loc.T("选择模型后，点击「开始并发测试」。", "Select a model, then click 'Start Concurrency Test'.")
             : Loc.T("选择模型后，点击「开始摸底」。", "Select a model, then click 'Start Quick Check'.");
         BenchPageSubtitle.Text = load
-            ? Loc.T("固定并发 / 速率 / 阶梯 / 突发 / 混合负载下的容量与时延",
-                "Capacity and latency under fixed concurrency / rate / ladder / burst / mixed load")
+            ? Loc.T("稳态并发、自动阶梯与固定速率下的容量、时延与限流",
+                "Capacity, latency, and rate limiting under steady concurrency, auto ramp, and fixed rate")
             : Loc.T("快速摸底多个模型的连通性、首 Token 与生成速率",
                 "Quickly check connectivity, first-token latency, and generation rate across models");
         BenchCrumbCurrent.Text = load
@@ -2705,34 +2653,41 @@ public partial class MainWindow : Window
 
     private void BenchLoadMode_Changed(object sender, SelectionChangedEventArgs e) => UpdateBenchLoadModeText();
 
+    private void BenchLoadSubMode_Changed(object sender, RoutedEventArgs e) => UpdateBenchLoadModeText();
+
     private void UpdateBenchLoadModeText()
     {
         if (BenchLoadRoundsPanel is null || BenchLoadRatePanel is null || BenchLoadTotalPanel is null
             || BenchLoadBurstPanel is null || BenchLoadDurationPanel is null
             || BenchLoadConcurrencyLabel is null || BenchLoadHint is null
-            || BenchLoadModeBox is null)
+            || BenchLoadModeBox is null || BenchLoadTimedCheck is null || BenchLoadBurstCheck is null
+            || BenchLoadAutoStopCheck is null)
             return;
         var mode = BenchLoadModeBox.SelectedIndex;
-        var rateMode = mode is 1 or 3 or 4;
-        var burstMode = mode == 3;
-        var durationMode = mode == 5;
-        BenchLoadRoundsPanel.Visibility = mode is 0 or 2 ? Visibility.Visible : Visibility.Collapsed;
+        var steady = mode == 0;
+        var ladder = mode == 1;
+        var rateMode = mode == 2;
+        var timed = steady && BenchLoadTimedCheck.IsChecked == true;
+        var burst = rateMode && BenchLoadBurstCheck.IsChecked == true;
+        BenchLoadTimedCheck.Visibility = steady ? Visibility.Visible : Visibility.Collapsed;
+        BenchLoadBurstCheck.Visibility = rateMode ? Visibility.Visible : Visibility.Collapsed;
+        BenchLoadAutoStopCheck.Visibility = ladder ? Visibility.Visible : Visibility.Collapsed;
+        BenchLoadRoundsPanel.Visibility = ladder || (steady && !timed) ? Visibility.Visible : Visibility.Collapsed;
+        BenchLoadDurationPanel.Visibility = timed ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadRatePanel.Visibility = rateMode ? Visibility.Visible : Visibility.Collapsed;
-        BenchLoadTotalPanel.Visibility = mode is 1 or 4 ? Visibility.Visible : Visibility.Collapsed;
-        BenchLoadBurstPanel.Visibility = burstMode ? Visibility.Visible : Visibility.Collapsed;
-        BenchLoadDurationPanel.Visibility = durationMode ? Visibility.Visible : Visibility.Collapsed;
+        BenchLoadTotalPanel.Visibility = rateMode ? Visibility.Visible : Visibility.Collapsed;
+        BenchLoadBurstPanel.Visibility = burst ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadConcurrencyLabel.Text = rateMode ? Loc.T("最大在途", "Max In-flight") : Loc.T("并发", "Concurrency");
         BenchLoadHint.Text = mode switch
         {
-            1 => Loc.T("泊松到达；实际在途超过上限时排队，墙钟包含未完成的尾流",
-                "Poisson arrivals; requests queue when in-flight exceeds the limit; wall-clock time includes unfinished tails"),
-            2 => Loc.T("1→2→4…直到所选并发；持续失败（失败≥2 且失败率≥1%）或 P95 首字超体验阈值/基线 5 倍时自动停止",
+            1 => Loc.T("1→2→4…直到所选并发；持续失败（失败≥2 且失败率≥1%）或 P95 首字超体验阈值/基线 5 倍时自动停止",
                 "1→2→4… up to the selected concurrency; stops on sustained failures (≥2 failures and ≥1% failure rate) or P95 TTFT over the experience threshold / 5× baseline"),
-            3 => Loc.T("从 0 线性爬升到目标速率并保持；观察突发限速、429 与排队情况",
-                "Ramp linearly from 0 to the target rate and hold; observe burst throttling, 429s, and queueing"),
-            4 => Loc.T("30% 轻量对话 + 40% 标准负载 + 30% Agent 4K，按权重随机混合",
-                "30% light chat + 40% standard load + 30% Agent 4K, randomly mixed by weight"),
-            5 => Loc.T("固定并发持续指定时长；按时间推进进度，用于持续容量与长时间稳定性观察",
+            2 => burst
+                ? Loc.T("从 0 线性爬升到目标速率并保持；观察突发限速、429 与排队情况",
+                    "Ramp linearly from 0 to the target rate and hold; observe burst throttling, 429s, and queueing")
+                : Loc.T("泊松到达；实际在途超过上限时排队，墙钟包含未完成的尾流",
+                    "Poisson arrivals; requests queue when in-flight exceeds the limit; wall-clock time includes unfinished tails"),
+            0 when timed => Loc.T("固定并发持续指定时长；按时间推进进度，用于持续容量与长时间稳定性观察",
                 "Fixed concurrency for a set duration; time-based progress for sustained capacity and long-run stability"),
             _ => Loc.T("固定请求数：并发 × 轮次；针对当前选中的单个模型执行",
                 "Fixed request count: concurrency × rounds; runs against the currently selected single model"),
@@ -2760,12 +2715,9 @@ public partial class MainWindow : Window
                       ?? BenchmarkService.DefaultProfile;
         var mode = BenchLoadModeBox.SelectedIndex switch
         {
-            1 => LoadMode.Rate,
-            2 => LoadMode.Ladder,
-            3 => LoadMode.Burst,
-            4 => LoadMode.Mixed,
-            5 => LoadMode.Duration,
-            _ => LoadMode.Fixed,
+            1 => LoadMode.Ladder,
+            2 => BenchLoadBurstCheck.IsChecked == true ? LoadMode.Burst : LoadMode.Rate,
+            _ => BenchLoadTimedCheck.IsChecked == true ? LoadMode.Duration : LoadMode.Fixed,
         };
         var concurrency = Math.Clamp(IntOf(BenchLoadConcurrencyBox.Text, 16), 1, 1024);
         var rounds = Math.Clamp(IntOf(BenchLoadRoundsBox, 1), 1, 10);
@@ -3084,8 +3036,8 @@ public partial class MainWindow : Window
     public void ShowHistoryTab()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(ShowHistoryTab); return; }
-        MainTabs.SelectedIndex = 8;
-        SelectNavForTab(8);
+        MainTabs.SelectedIndex = 5;
+        SelectNavForTab(5);
         LoadHistory();
     }
 
@@ -3237,19 +3189,16 @@ public partial class MainWindow : Window
 
     private async void StartStress_Click(object sender, RoutedEventArgs e)
     {
-        var scenarios = _scenarios.Where(s => s.IsSelected).Select(s => s.Scenario).ToList();
-        if (StressMultimodalCheck.IsChecked == true)
+        var selectedCacheMode = StressCacheModeBox.SelectedIndex switch
         {
-            SampleAssets.EnsureAtExeDir();
-            scenarios.AddRange(StressService.BuildMultimodalScenarios(SampleAssets.ExeSamplesDir));
-            if (scenarios.All(s => s.Kind == ScenarioKind.Chat))
-            {
-                MessageBox.Show(this,
-                    Loc.F("未在 {0} 找到图片/视频素材。", "No image/video assets found in {0}.", SampleAssets.ExeSamplesDir),
-                    Loc.T("缺少多模态素材", "Missing Multimodal Assets"));
-                return;
-            }
-        }
+            1 => MultimodalTool.Core.CacheMode.SameHistory,
+            2 => MultimodalTool.Core.CacheMode.ColdPrefix,
+            _ => MultimodalTool.Core.CacheMode.Identical,
+        };
+        var scenarios = _scenarios.Where(s => s.IsSelected).Select(s => s.Scenario)
+            .Select(s => string.Equals(s.Key, "cache_hit_verify", StringComparison.Ordinal)
+                ? StressService.WithCacheMode(s, selectedCacheMode) : s)
+            .ToList();
         if (scenarios.Count == 0)
         {
             MessageBox.Show(this, Loc.T("请至少选择一个测试项", "Please select at least one test scenario"),
