@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using MultimodalTool.Core;
 
@@ -201,6 +202,7 @@ public partial class MainWindow : Window
     {
         public string 模型 { get; set; } = "";
         public string 模式 { get; set; } = "";
+        public string 目标速率 { get; set; } = "";
         public string 并发 { get; set; } = "";
         public string 请求成功 { get; set; } = "";
         public string 成功率 { get; set; } = "";
@@ -221,6 +223,7 @@ public partial class MainWindow : Window
         public string 时长_P90 { get; set; } = "";
         public string 限流 { get; set; } = "";
         public string 错误 { get; set; } = "";
+        public string 置信度 { get; set; } = "";
     }
 
     public sealed class StressRow
@@ -230,6 +233,7 @@ public partial class MainWindow : Window
         public string 分组 { get; set; } = "";
         public string 并发 { get; set; } = "";
         public string 成功总 { get; set; } = "";
+        public string 置信度 { get; set; } = "";
         public string 错误率 { get; set; } = "";
         public string 平均 { get; set; } = "";
         public string P95 { get; set; } = "";
@@ -242,6 +246,7 @@ public partial class MainWindow : Window
     private List<string> _allModelNames = new();
     private readonly ObservableCollection<ScenarioItem> _scenarios = new();
     private CancellationTokenSource? _benchCts;
+    private DispatcherTimer? _benchLoadTimer;
     private CancellationTokenSource? _stressCts;
     private CancellationTokenSource? _authCts;
     private AuthenticityReport? _authReport;
@@ -349,9 +354,10 @@ public partial class MainWindow : Window
         BenchLoadRoundsBox.Text = Math.Clamp(config.BenchLoadRounds, 1, 10).ToString();
         BenchLoadModeBox.SelectedIndex = config.BenchLoadMode switch
         {
-            "rate" => 1, "ladder" => 2, "burst" => 3, "mixed" => 4, _ => 0,
+            "rate" => 1, "ladder" => 2, "burst" => 3, "mixed" => 4, "duration" => 5, _ => 0,
         };
         BenchLoadRateBox.Text = Math.Clamp(config.BenchLoadRate, 0.1, 1000).ToString("0.#");
+        BenchLoadDurationBox.Text = Math.Clamp(config.BenchLoadDuration > 0 ? config.BenchLoadDuration : 600, 1, 86400).ToString("0.#");
         BenchBurstRampBox.Text = Math.Clamp(config.BenchBurstRamp, 0.1, 3600).ToString("0.#");
         BenchBurstHoldBox.Text = Math.Clamp(config.BenchBurstHold, 0.1, 3600).ToString("0.#");
         BenchLoadTotalBox.Text = Math.Clamp(config.BenchLoadTotal, 1, 5000).ToString();
@@ -423,6 +429,7 @@ public partial class MainWindow : Window
             BenchLoadModelBox.Text = config.Model;
         }
         ApplyDefaultQuotaScenario();
+        RefreshAssessmentCheckpointCard();
         SampleAssets.EnsureAtExeDir();
         _initializing = false;
         if (MainTabs.SelectedIndex < 0)
@@ -1063,7 +1070,7 @@ public partial class MainWindow : Window
                     {
                         var dlg = dialogArg == "--dialog=help-bench"
                             ? new HelpDialog(Loc.T("指标说明 · 快速摸底", "Metrics Guide · Quick Check"), MetricGlossary.BenchmarkHelp, this)
-                            : new HelpDialog(Loc.T("指标说明 · 场景与容量", "Metrics Guide · Scenarios & Capacity"), MetricGlossary.StressHelp, this);
+                            : new HelpDialog(Loc.T("指标说明 · 场景回归", "Metrics Guide · Scenario Regression"), MetricGlossary.StressHelp, this);
                         dlg.Show();
                         await Task.Delay(600);
                         CaptureElementToFile(path, dlg.DialogRoot);
@@ -1594,11 +1601,12 @@ public partial class MainWindow : Window
         BenchLoadRounds = Math.Clamp(IntOf(BenchLoadRoundsBox, 1), 1, 10),
         BenchLoadMode = BenchLoadModeBox.SelectedIndex switch
         {
-            1 => "rate", 2 => "ladder", 3 => "burst", 4 => "mixed", _ => "fixed",
+            1 => "rate", 2 => "ladder", 3 => "burst", 4 => "mixed", 5 => "duration", _ => "fixed",
         },
         BenchBurstRamp = double.TryParse(BenchBurstRampBox.Text.Trim(), out var burstRamp) ? burstRamp : 10,
         BenchBurstHold = double.TryParse(BenchBurstHoldBox.Text.Trim(), out var burstHold) ? burstHold : 60,
         BenchLoadRate = double.TryParse(BenchLoadRateBox.Text.Trim(), out var loadRate) ? loadRate : 5,
+        BenchLoadDuration = double.TryParse(BenchLoadDurationBox.Text.Trim(), out var loadDuration) && loadDuration > 0 ? loadDuration : 600,
         BenchLoadTotal = Math.Clamp(IntOf(BenchLoadTotalBox, 64), 1, 5000),
         BenchLoadNonce = BenchLoadNonceBox.IsChecked == true,
         BenchRepeat = Math.Max(1, IntOf(BenchRepeatBox, 3)),
@@ -2234,7 +2242,11 @@ public partial class MainWindow : Window
         {
             (Loc.T("模型", "Model"), "模型", 170, ""),
             (Loc.T("模式", "Mode"), "模式", 110,
-                Loc.T("固定并发 / 固定速率 / 自动阶梯。", "Fixed concurrency / fixed rate / auto ladder.")),
+                Loc.T("固定并发 / 固定速率 / 自动阶梯 / 突发 / 混合 / 定时持续。",
+                    "Fixed concurrency / fixed rate / auto ladder / burst / mixed / timed duration.")),
+            (Loc.T("目标速率", "Target Rate"), "目标速率", 80,
+                Loc.T("速率类模式的目标到达速率；实际成功速率见 QPS / RPM 列。固定并发与阶梯不设目标速率。",
+                    "Target arrival rate for rate-based modes; actual success rate is in QPS / RPM. Fixed concurrency and ladder have no target rate.")),
             (Loc.T("并发", "Concurrency"), "并发", 60,
                 Loc.T("该档位的并发数；固定速率模式下为最大在途上限。",
                     "Concurrency for this level; in fixed-rate mode it is the max in-flight limit.")),
@@ -2280,6 +2292,9 @@ public partial class MainWindow : Window
                     "Per-request end-to-end duration P90; shows — when samples < 20.")),
             (Loc.T("限流", "Throttled"), "限流", 55,
                 Loc.T("HTTP 429 或显式限流错误的次数。", "Count of HTTP 429 or explicit rate-limit errors.")),
+            (Loc.T("置信度", "Confidence"), "置信度", 95,
+                Loc.T("按成功 TTFT 样本数：<20 低、<100 中、≥100 高；低样本档不参与自动停止的 P95 判定。",
+                    "By successful TTFT samples: <20 low, <100 medium, ≥100 high; low-sample tiers are excluded from P95 auto-stop decisions.")),
             (Loc.T("错误", "Errors"), "错误", 160,
                 Loc.T("该档位的失败类型与次数；成功时为空。", "Failure types and count for this level; empty when successful.")),
         })
@@ -2461,7 +2476,7 @@ public partial class MainWindow : Window
         => new HelpDialog(Loc.T("指标说明 · 快速摸底", "Metrics Guide · Quick Check"), MetricGlossary.BenchmarkHelp, this).ShowDialog();
 
     private void ShowStressMetricHelp_Click(object sender, RoutedEventArgs e)
-        => new HelpDialog(Loc.T("指标说明 · 场景与容量", "Metrics Guide · Scenarios & Capacity"), MetricGlossary.StressHelp, this).ShowDialog();
+        => new HelpDialog(Loc.T("指标说明 · 场景回归", "Metrics Guide · Scenario Regression"), MetricGlossary.StressHelp, this).ShowDialog();
 
     /// <summary>在「基础测评」与「并发压测」两个视图间切换：参数、按钮、结果表各自独立。</summary>
     private void BenchView_Changed(object sender, RoutedEventArgs e)
@@ -2661,6 +2676,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            StopBenchDurationTimer();
             BenchStatus.Text = Loc.T("已停止", "Stopped");
             BenchProgressBar.IsIndeterminate = false;
             BenchProgressText.Text = Loc.T("已停止", "Stopped");
@@ -2676,6 +2692,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            StopBenchDurationTimer();
             BenchStartButton.IsEnabled = true;
             BenchLoadStartButton.IsEnabled = true;
             BenchStopButton.IsEnabled = false;
@@ -2691,27 +2708,32 @@ public partial class MainWindow : Window
     private void UpdateBenchLoadModeText()
     {
         if (BenchLoadRoundsPanel is null || BenchLoadRatePanel is null || BenchLoadTotalPanel is null
-            || BenchLoadBurstPanel is null || BenchLoadConcurrencyLabel is null || BenchLoadHint is null
+            || BenchLoadBurstPanel is null || BenchLoadDurationPanel is null
+            || BenchLoadConcurrencyLabel is null || BenchLoadHint is null
             || BenchLoadModeBox is null)
             return;
         var mode = BenchLoadModeBox.SelectedIndex;
         var rateMode = mode is 1 or 3 or 4;
         var burstMode = mode == 3;
+        var durationMode = mode == 5;
         BenchLoadRoundsPanel.Visibility = mode is 0 or 2 ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadRatePanel.Visibility = rateMode ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadTotalPanel.Visibility = mode is 1 or 4 ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadBurstPanel.Visibility = burstMode ? Visibility.Visible : Visibility.Collapsed;
+        BenchLoadDurationPanel.Visibility = durationMode ? Visibility.Visible : Visibility.Collapsed;
         BenchLoadConcurrencyLabel.Text = rateMode ? Loc.T("最大在途", "Max In-flight") : Loc.T("并发", "Concurrency");
         BenchLoadHint.Text = mode switch
         {
             1 => Loc.T("泊松到达；实际在途超过上限时排队，墙钟包含未完成的尾流",
                 "Poisson arrivals; requests queue when in-flight exceeds the limit; wall-clock time includes unfinished tails"),
-            2 => Loc.T("1→2→4…直到所选并发；成功率 <95%、触发限流或 P95 超基线 5 倍时自动停止",
-                "1→2→4… up to the selected concurrency; stops automatically if success rate < 95%, rate limiting occurs, or P95 exceeds 5× baseline"),
+            2 => Loc.T("1→2→4…直到所选并发；持续失败（失败≥2 且失败率≥1%）或 P95 首字超体验阈值/基线 5 倍时自动停止",
+                "1→2→4… up to the selected concurrency; stops on sustained failures (≥2 failures and ≥1% failure rate) or P95 TTFT over the experience threshold / 5× baseline"),
             3 => Loc.T("从 0 线性爬升到目标速率并保持；观察突发限速、429 与排队情况",
                 "Ramp linearly from 0 to the target rate and hold; observe burst throttling, 429s, and queueing"),
             4 => Loc.T("30% 轻量对话 + 40% 标准负载 + 30% Agent 4K，按权重随机混合",
                 "30% light chat + 40% standard load + 30% Agent 4K, randomly mixed by weight"),
+            5 => Loc.T("固定并发持续指定时长；按时间推进进度，用于持续容量与长时间稳定性观察",
+                "Fixed concurrency for a set duration; time-based progress for sustained capacity and long-run stability"),
             _ => Loc.T("固定请求数：并发 × 轮次；针对当前选中的单个模型执行",
                 "Fixed request count: concurrency × rounds; runs against the currently selected single model"),
         };
@@ -2742,6 +2764,7 @@ public partial class MainWindow : Window
             2 => LoadMode.Ladder,
             3 => LoadMode.Burst,
             4 => LoadMode.Mixed,
+            5 => LoadMode.Duration,
             _ => LoadMode.Fixed,
         };
         var concurrency = Math.Clamp(IntOf(BenchLoadConcurrencyBox.Text, 16), 1, 1024);
@@ -2753,6 +2776,8 @@ public partial class MainWindow : Window
             ? rampValue : 10, 0.1, 3600);
         var burstHold = Math.Clamp(double.TryParse(BenchBurstHoldBox.Text.Trim(), out var holdValue)
             ? holdValue : 60, 0.1, 3600);
+        var duration = Math.Clamp(double.TryParse(BenchLoadDurationBox.Text.Trim(), out var durationValue)
+            ? durationValue : 600, 1, 86400);
         var randomizePrompt = BenchLoadNonceBox.IsChecked == true;
         var levels = mode == LoadMode.Ladder
             ? ConcurrencyService.BuildLadder(concurrency)
@@ -2762,9 +2787,13 @@ public partial class MainWindow : Window
         {
             LoadMode.Rate or LoadMode.Mixed => totalRequests,
             LoadMode.Burst => burstTotal,
+            LoadMode.Duration => 0,
             _ => levels.Sum(level => level * rounds),
         };
         var planned = perModel;
+        var estimatedTotal = mode == LoadMode.Duration
+            ? Math.Max(1, (int)Math.Round(concurrency * duration / 8.0))
+            : planned;
         LoadClass MixClass(string key, double weight)
         {
             var p = BenchmarkService.Profiles.FirstOrDefault(x => x.Key == key)
@@ -2787,11 +2816,12 @@ public partial class MainWindow : Window
             BurstRampSeconds = burstRamp,
             BurstHoldSeconds = burstHold,
             BurstTargetRate = rate,
+            DurationSeconds = duration,
             MixClasses = mode == LoadMode.Mixed ? mixClasses : null,
             AutoStop = BenchLoadAutoStopCheck.IsChecked != false,
             TimeoutSeconds = profile.TimeoutSeconds,
         };
-        if (planned > 800)
+        if (planned > 800 || (mode == LoadMode.Duration && (duration >= 60 || concurrency >= 32)))
         {
             var shape = mode switch
             {
@@ -2802,11 +2832,12 @@ public partial class MainWindow : Window
                     "Ramp from 0 to {0:0.#} req/s ({1:0.#}s), hold {2:0.#}s", rate, burstRamp, burstHold),
                 LoadMode.Mixed => Loc.F("按 30/40/30 混合负载发 {0} 个请求（最大在途 {1}）",
                     "Send {0} requests with 30/40/30 mixed load (max in-flight {1})", totalRequests, concurrency),
+                LoadMode.Duration => Loc.F("{0} 路并发持续 {1:0.#} 秒", "{0} concurrent streams for {1:0.#} s", concurrency, duration),
                 _ => Loc.F("每个模型 {0} 路 × {1} 轮", "{0} concurrent streams × {1} rounds per model", concurrency, rounds),
             };
             var ok = MessageBox.Show(this,
                 Loc.F("将对 {0} 执行压测：{1}，共约 {2} 个请求。\n", "Load test on {0}: {1}, about {2} requests total.\n",
-                    model, shape, planned) +
+                    model, shape, estimatedTotal) +
                 Loc.T("高并发可能触发上游 429 限流或产生较多费用，是否继续？",
                     "High concurrency may trigger upstream 429 rate limits or incur higher costs. Continue?"),
                 Loc.T("确认并发测试", "Confirm Concurrency Test"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
@@ -2874,7 +2905,20 @@ public partial class MainWindow : Window
             if (capabilityNote.Length > 0) _benchReasoningLabel += Loc.T("；", "; ") + capabilityNote;
 
             _benchStartedAt = DateTime.Now;
-            SetBenchProgress(0, planned, Loc.T("等待首批响应…", "Waiting for the first batch of responses…"));
+            if (mode == LoadMode.Duration)
+            {
+                BenchProgressBar.IsIndeterminate = false;
+                BenchProgressBar.Minimum = 0;
+                BenchProgressBar.Maximum = 100;
+                BenchProgressBar.Value = 0;
+                BenchProgressText.Text = Loc.F("定时持续：{0} 路并发 · 总时长 {1}", "Timed load: {0} streams · {1} total", concurrency, FormatDuration(TimeSpan.FromSeconds(duration)));
+                BenchEtaText.Text = Loc.F("已用 00:00 · 预计剩余 {0}", "Elapsed 00:00 · ETA {0}", FormatDuration(TimeSpan.FromSeconds(duration)));
+                StartBenchDurationTimer(duration);
+            }
+            else
+            {
+                SetBenchProgress(0, planned, Loc.T("等待首批响应…", "Waiting for the first batch of responses…"));
+            }
             var shapeText = mode switch
             {
                 LoadMode.Rate => Loc.F("按 {0:0.#} req/s 发 {1} 个请求（最大在途 {2}）",
@@ -2884,11 +2928,18 @@ public partial class MainWindow : Window
                     "0→{0:0.#} req/s (ramp {1:0.#}s, hold {2:0.#}s)", rate, burstRamp, burstHold),
                 LoadMode.Mixed => Loc.F("混合负载 {0} 个请求（30/40/30）",
                     "Mixed load: {0} requests (30/40/30)", totalRequests),
+                LoadMode.Duration => Loc.F("{0} 路并发持续 {1:0.#} 秒", "{0} concurrent streams for {1:0.#} s", concurrency, duration),
                 _ => Loc.F("{0} 路并发 × {1} 轮", "{0} concurrent streams × {1} rounds", concurrency, rounds),
             };
             BenchStatus.Text = Loc.F("正在并发测试 {0}：{1}…", "Concurrency testing {0}: {1}…", model, shapeText);
             var progress = new Progress<(string Model, int Done, int Total, int ModelIndex, int ModelCount)>(p =>
             {
+                if (mode == LoadMode.Duration)
+                {
+                    BenchStatus.Text = Loc.F("正在定时持续 {0}：{1} 路并发 · 已发 {2} 个请求",
+                        "Timed load on {0}: {1} streams · {2} requests sent", model, concurrency, p.Done);
+                    return;
+                }
                 var doneAll = (p.ModelIndex - 1) * perModel + p.Done;
                 BenchStatus.Text = Loc.F("模型 {0}/{1}：{2}（{3}/{4}）", "Model {0}/{1}: {2} ({3}/{4})",
                     p.ModelIndex, p.ModelCount, p.Model, p.Done, p.Total);
@@ -2908,6 +2959,11 @@ public partial class MainWindow : Window
             {
                 模型 = r.Model,
                 模式 = r.Rate is double rr ? $"{r.Mode} {rr:0.#}/s" : r.Mode,
+                目标速率 = mode switch
+                {
+                    LoadMode.Rate or LoadMode.Burst or LoadMode.Mixed => $"{rate:0.#} req/s",
+                    _ => "—",
+                },
                 并发 = r.Rate is null ? r.Concurrency.ToString() : $"≤{concurrency}",
                 请求成功 = $"{r.Planned}/{r.Success}",
                 成功率 = $"{r.SuccessRate:F1}%",
@@ -2928,7 +2984,12 @@ public partial class MainWindow : Window
                 时长_P90 = Show(r.DurationP90),
                 限流 = r.Throttled.ToString(),
                 错误 = r.ErrorSummary,
+                置信度 = r.LowSample
+                    ? Loc.F("低（n={0}）", "Low (n={0})", r.Samples)
+                    : r.Samples < 100 ? Loc.F("中（n={0}）", "Medium (n={0})", r.Samples)
+                    : Loc.F("高（n={0}）", "High (n={0})", r.Samples),
             }).ToList();
+            StopBenchDurationTimer();
             BenchProgressBar.IsIndeterminate = false;
             BenchProgressBar.Value = BenchProgressBar.Maximum;
             BenchProgressText.Text = Loc.F("完成 {0} 个档位", "Completed {0} levels", outcome.Levels.Count);
@@ -2958,6 +3019,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            StopBenchDurationTimer();
             BenchStatus.Text = Loc.T("已停止", "Stopped");
             BenchProgressBar.IsIndeterminate = false;
             BenchProgressText.Text = Loc.T("已停止", "Stopped");
@@ -2965,6 +3027,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            StopBenchDurationTimer();
             BenchStatus.Text = Loc.T("并发测试失败", "Concurrency test failed");
             BenchProgressBar.IsIndeterminate = false;
             BenchEtaText.Text = Loc.F("已用 {0}", "Elapsed {0}", FormatDuration(DateTime.Now - _benchStartedAt));
@@ -2972,6 +3035,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            StopBenchDurationTimer();
             BenchStartButton.IsEnabled = true;
             BenchLoadStartButton.IsEnabled = true;
             BenchStopButton.IsEnabled = false;
@@ -3154,6 +3218,9 @@ public partial class MainWindow : Window
             (Loc.T("成功/总", "Success/Total"), "成功总", 80,
                 Loc.T("成功请求 ÷ 总请求；HTTP 200 但无任何输出也按失败计。",
                     "Successful requests ÷ total requests; HTTP 200 with no output also counts as failure.")),
+            (Loc.T("置信度", "Confidence"), "置信度", 85,
+                Loc.T("成功样本 <20 标为低、<100 中、≥100 高；低样本的 P95/P99 不稳定，仅供参考。",
+                    "Successful samples: <20 low, <100 medium, ≥100 high; P95/P99 with low samples are unstable and for reference only.")),
             (Loc.T("错误率", "Error Rate"), "错误率", 80, MetricGlossary.ErrorRate),
             (Loc.T("平均 ms", "Avg ms"), "平均", 90, MetricGlossary.EndToEnd),
             ("P95 ms", "P95", 90, MetricGlossary.P50P95P99),
@@ -3519,7 +3586,7 @@ public partial class MainWindow : Window
             StressStatus.Text = Loc.T("压测完成", "Load test complete");
             StressHtmlButton.IsEnabled = StressPdfButton.IsEnabled = StressMdButton.IsEnabled = StressRawButton.IsEnabled = true;
             StressBaselineButton.IsEnabled = true;
-            SaveHistoryEntry(Loc.T("场景与容量", "Scenarios & Capacity"), _stressModel, _stressModel, Gateway, ProtocolLabel,
+            SaveHistoryEntry(Loc.T("场景回归", "Scenario Regression"), _stressModel, _stressModel, Gateway, ProtocolLabel,
                 _stressOverall == "通过" ? Loc.T("成功", "Success")
                     : _stressOverall == "预警" ? Loc.T("部分失败", "Partial Failure") : Loc.T("失败", "Failed"),
                 Loc.F("场景 {0} · 请求 {1} · 成功 {2} · {3}",
@@ -3593,6 +3660,35 @@ public partial class MainWindow : Window
         StressEtaText.Text = EtaText(_stressStartedAt, done, total);
     }
 
+    private void StartBenchDurationTimer(double totalSeconds)
+    {
+        StopBenchDurationTimer();
+        if (BenchProgressBar is null) return;
+        var duration = TimeSpan.FromSeconds(Math.Max(1, totalSeconds));
+        _benchLoadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _benchLoadTimer.Tick += (_, _) =>
+        {
+            var elapsed = DateTime.Now - _benchStartedAt;
+            if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+            var pct = Math.Clamp(elapsed.TotalSeconds / duration.TotalSeconds * 100, 0, 99.5);
+            BenchProgressBar.Value = pct;
+            var remain = duration - elapsed;
+            if (remain < TimeSpan.Zero) remain = TimeSpan.Zero;
+            BenchProgressText.Text = Loc.F("定时持续 {0} / {1} · 剩余 {2}", "Timed load {0} / {1} · {2} remaining",
+                FormatDuration(elapsed), FormatDuration(duration), FormatDuration(remain));
+            BenchEtaText.Text = Loc.F("已用 {0} · 预计剩余 {1}", "Elapsed {0} · ETA {1}",
+                FormatDuration(elapsed), FormatDuration(remain));
+        };
+        _benchLoadTimer.Start();
+    }
+
+    private void StopBenchDurationTimer()
+    {
+        if (_benchLoadTimer is null) return;
+        _benchLoadTimer.Stop();
+        _benchLoadTimer = null;
+    }
+
     private void SetBenchProgress(int done, int total, string current)
     {
         total = Math.Max(1, total);
@@ -3615,6 +3711,11 @@ public partial class MainWindow : Window
         分组 = StressService.GroupLabel(result.Scenario),
         并发 = result.Scenario.Concurrency.ToString(),
         成功总 = $"{result.Success}/{result.Total}",
+        置信度 = result.Success < 20
+            ? Loc.F("低（n={0}）", "Low (n={0})", result.Success)
+            : result.Success < 100
+                ? Loc.F("中（n={0}）", "Medium (n={0})", result.Success)
+                : Loc.F("高（n={0}）", "High (n={0})", result.Success),
         错误率 = $"{result.ErrorRate:F1}%",
         平均 = Show(result.AvgLatency),
         P95 = Show(result.P95),
@@ -3762,7 +3863,7 @@ public partial class MainWindow : Window
         if (html is null) return;
         var path = Save(this, Loc.T("导出 HTML 报告", "Export HTML Report"),
             Loc.T("HTML 文件|*.html|所有文件|*.*", "HTML Files|*.html|All Files|*.*"),
-            Loc.F("场景与容量报告_{0:yyyyMMdd_HHmmss}.html", "Scenarios-Capacity-Report_{0:yyyyMMdd_HHmmss}.html", _stressTime));
+            Loc.F("场景回归报告_{0:yyyyMMdd_HHmmss}.html", "Scenario-Regression-Report_{0:yyyyMMdd_HHmmss}.html", _stressTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, html, Encoding.UTF8);
         StressStatus.Text = Loc.F("HTML 报告已保存：{0}", "HTML report saved: {0}", path);
@@ -3776,7 +3877,7 @@ public partial class MainWindow : Window
         try
         {
             await PdfExporter.ExportAsync(this, html,
-                Loc.F("场景与容量报告_{0:yyyyMMdd_HHmmss}.pdf", "Scenarios-Capacity-Report_{0:yyyyMMdd_HHmmss}.pdf", _stressTime),
+                Loc.F("场景回归报告_{0:yyyyMMdd_HHmmss}.pdf", "Scenario-Regression-Report_{0:yyyyMMdd_HHmmss}.pdf", _stressTime),
                 msg => StressStatus.Text = msg);
         }
         finally
@@ -3790,7 +3891,7 @@ public partial class MainWindow : Window
         if (_stressSummary is null) return;
         var path = Save(this, Loc.T("导出 Markdown 报告", "Export Markdown Report"),
             Loc.T("Markdown 文件|*.md|所有文件|*.*", "Markdown Files|*.md|All Files|*.*"),
-            Loc.F("场景与容量报告_{0:yyyyMMdd_HHmmss}.md", "Scenarios-Capacity-Report_{0:yyyyMMdd_HHmmss}.md", _stressTime));
+            Loc.F("场景回归报告_{0:yyyyMMdd_HHmmss}.md", "Scenario-Regression-Report_{0:yyyyMMdd_HHmmss}.md", _stressTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         File.WriteAllText(path, Reports.StressMarkdown(_stressModel, Gateway, _stressProtocol, _stressRepeat,
             _stressResults, _stressSummary, _stressPerf, _stressOverall, _stressEvalTier, _stressBaseline,
@@ -3807,7 +3908,7 @@ public partial class MainWindow : Window
         if (_stressSummary is null) return;
         var path = Save(this, Loc.T("导出原始 JSON", "Export Raw JSON"),
             Loc.T("JSON 文件|*.json|所有文件|*.*", "JSON Files|*.json|All Files|*.*"),
-            Loc.F("场景与容量原始数据_{0:yyyyMMdd_HHmmss}.json", "Scenarios-Capacity-Raw-Data_{0:yyyyMMdd_HHmmss}.json", _stressTime));
+            Loc.F("场景回归原始数据_{0:yyyyMMdd_HHmmss}.json", "Scenario-Regression-Raw-Data_{0:yyyyMMdd_HHmmss}.json", _stressTime));
         if (string.IsNullOrWhiteSpace(path)) return;
         var payload = new
         {

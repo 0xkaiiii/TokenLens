@@ -12,7 +12,7 @@ public static partial class Loc
         Add("Ui_Nav_QuickCheck", "快速摸底", "Quick Check");
         Add("Ui_Nav_Group_Load", "综合压测", "Load & Capacity");
         Add("Ui_Nav_LoadTest", "负载压测", "Load Test");
-        Add("Ui_Nav_Scenarios", "场景与容量", "Scenarios & Capacity");
+        Add("Ui_Nav_Scenarios", "场景回归", "Scenario Regression");
         Add("Ui_Nav_Quota", "配额边界", "Quota Limits");
         Add("Ui_Nav_Group_Eval", "评估与核验", "Evaluation & Verification");
         Add("Ui_Nav_Assessment", "模型服务能力评估", "Capability Assessment");
@@ -127,6 +127,7 @@ public static partial class Loc
         Add("Ui_Bench_ModeAutoRamp", "自动阶梯", "Auto Ramp");
         Add("Ui_Bench_ModeBurst", "突发/爬升", "Burst/Ramp");
         Add("Ui_Bench_ModeMixed", "混合负载", "Mixed Load");
+        Add("Ui_Bench_ModeDuration", "定时持续", "Timed Duration");
         Add("Ui_Bench_Help_FixedConcurrencyPrefix", "固定并发：", "Fixed concurrency: ");
         Add("Ui_Bench_Help_FixedConcurrencyBody", "模拟 N 个用户持续调用，看指定并发下的时延与稳定性。适合日常回归。", "Simulate N users calling continuously to observe latency and stability at a given concurrency. Ideal for routine regression.");
         Add("Ui_Bench_Help_FixedRatePrefix", "固定速率：", "Fixed rate: ");
@@ -137,6 +138,10 @@ public static partial class Loc
         Add("Ui_Bench_Help_BurstBody", "从 0 线性爬升到目标速率并保持，模拟开机潮/流量突增，观察是否触发突发限速。", "Ramp linearly from 0 to the target rate and hold to simulate startup spikes or traffic surges and see whether burst throttling triggers.");
         Add("Ui_Bench_Help_MixedPrefix", "混合负载：", "Mixed load: ");
         Add("Ui_Bench_Help_MixedBody", "按权重混合轻量对话/标准/Agent 请求，更接近真实业务的 token 结构。", "Mix lightweight chat, standard, and Agent requests by weight for a token profile closer to real-world traffic.");
+        Add("Ui_Bench_Help_DurationPrefix", "定时持续：", "Timed duration: ");
+        Add("Ui_Bench_Help_DurationBody", "固定并发持续指定时长（例如 32 路 × 10 分钟），用于持续容量与长时间稳定性观察；按时间推进进度，不按固定请求数结束。", "Fixed concurrency for a set duration (e.g. 32 streams × 10 minutes) for sustained capacity and long-run stability; progress is time-based rather than fixed request count.");
+        Add("Ui_Bench_Duration", "持续时长", "Duration");
+        Add("Ui_Bench_DurationTooltip", "定时持续模式的总时长（秒），600 = 10 分钟", "Total duration for the timed mode in seconds; 600 = 10 minutes");
         Add("Ui_Bench_LoadHint", "固定请求数：并发 × 轮次；对每个选中模型单独执行", "Fixed request count: concurrency × rounds; run separately for each selected model");
         Add("Ui_Bench_Concurrency", "并发", "Concurrency");
         Add("Ui_Bench_ConcurrencyTooltip", "固定并发 / 阶梯的并发数；固定速率下为最大在途上限", "Concurrency for fixed concurrency / ramp modes; maximum in-flight limit under fixed rate");
@@ -152,7 +157,7 @@ public static partial class Loc
         Add("Ui_Bench_Nonce", "随机 nonce（避开前缀缓存）", "Random nonce (avoid prefix cache)");
         Add("Ui_Bench_NonceTooltip", "在每条提示词开头加随机标识，避免网关的前缀缓存让首字等待偏乐观；关闭后更接近命中缓存的日常表现", "Add a random token at the start of each prompt to prevent gateway prefix caching from inflating first-token latency; disable for behavior closer to normal cache-hit traffic");
         Add("Ui_Bench_AutoStop", "阶梯自动停止", "Auto-stop on Ramp");
-        Add("Ui_Bench_AutoStopTooltip", "开启：成功率 <95%、限流 ≥5% 或首字等待 P95 超基线 5 倍时提前停止；关闭：强制跑满所选阶梯（可能产生较多请求和费用）", "Enabled: stop early when success rate <95%, rate limiting ≥5%, or first-token wait P95 exceeds 5× baseline; disabled: run all selected steps to completion (may generate more requests and cost)");
+        Add("Ui_Bench_AutoStopTooltip", "开启：持续失败（失败≥2 且失败率≥1%）或全部失败，或首字等待 P95 超体验阈值 2s / 稳定基线 5 倍时提前停止（P95 需样本≥20）；关闭：强制跑满所选阶梯", "Enabled: stop early on sustained failures (≥2 failures and ≥1% failure rate) or all failed, or when P95 first-token wait exceeds the 2 s experience threshold / 5× the stable baseline (P95 requires ≥20 samples); disabled: run all selected steps to completion");
         Add("Ui_Bench_SampleHint", "P95 需 ≥20 个成功请求，P99 需 ≥100", "P95 requires ≥20 successful requests; P99 requires ≥100");
         Add("Ui_Bench_SampleHintTooltip", "样本不足时报告与结果表显示 —，避免用 1~2 个样本得出稳定结论；可增加轮次或并发来提高样本量", "Reports and result tables show — when samples are insufficient, avoiding conclusions from only 1–2 samples; increase rounds or concurrency to add samples");
         Add("Ui_Bench_Start", "开始摸底", "Start Quick Check");
@@ -173,7 +178,7 @@ public static partial class Loc
         Add("Ui_Bench_NetworkNotProbed", "网络质量：未探测", "Network quality: not probed");
         Add("Ui_Bench_EmptyTitle", "还没有摸底结果", "No Quick Check results yet");
         Add("Ui_Bench_EmptyBody", "选择模型后，点击「开始摸底」。", "Select a model, then click “Start Quick Check”.");
-        Add("Ui_Stress_Subtitle", "多场景回归、持续容量、缓存专项与多模态识别", "Multi-scenario regression, sustained capacity, cache-specific tests, and multimodal recognition");
+        Add("Ui_Stress_Subtitle", "功能回归、缓存命中验证与多模态识别；持续容量请用负载压测「定时持续」，业务容量请用服务能力评估", "Functional regression, cache-hit validation, and multimodal recognition; use Load Test timed duration for sustained capacity and Capability Assessment for business capacity");
         Add("Ui_Stress_MetricGuideTooltip", "解释首字等待、出字间隔、解码速度、端到端耗时、错误率与自基线", "Explains first-token wait, time per output token, decode speed, end-to-end latency, error rate, and self-baseline");
         Add("Ui_Stress_SetBaseline", "设为基线", "Set as Baseline");
         Add("Ui_Stress_SetBaselineTooltip", "把本次压测结果保存为该模型/端点的历史基线，用于后续回归对比；再次点击会更新基线", "Save this stress-test result as the historical baseline for this model/endpoint for future regression comparison; click again to update the baseline");
@@ -210,7 +215,7 @@ public static partial class Loc
         Add("Ui_Auth_EmptyBody", "选择模型后点击「开始检测」，这里会显示官方行为校验结果。", "Select a model and click “Start Check”; official behavior validation results will appear here.");
         Add("Ui_Auth_RawTooltip", "原始响应（最近一项检测），用于复核结论", "Raw response (most recent check) for verifying the conclusion");
         Add("Ui_Quota_Breadcrumb", "综合压测 / 配额边界", "Load & Capacity / Quota Limits");
-        Add("Ui_Quota_Subtitle", "阶梯加压探测 RPM / TPM / 输入输出 TPM / 并发 / 突发上限与 429 行为；主动制造 429，开始前需确认。", "Step-up probing of RPM / TPM / input & output TPM / concurrency / burst limits and 429 behavior; actively triggers 429s, confirmation required before starting.");
+        Add("Ui_Quota_Subtitle", "阶梯加压探测 RPM / TPM / 输入输出 TPM / 并发上限与 429 行为；主动制造 429，开始前需确认。", "Step-up probing of RPM / TPM / input & output TPM / concurrency limits and 429 behavior; actively triggers 429s, confirmation required before starting.");
         Add("Ui_Quota_SettingsTitle", "探测设置", "Probe Settings");
         Add("Ui_Quota_SettingsSubtitle", "同一账号、同一端点，逐维度阶梯加压到首个 429", "Same account and endpoint; step up pressure per dimension until the first 429");
         Add("Ui_Quota_InputTokens", "输入 tokens", "Input tokens");
@@ -220,9 +225,9 @@ public static partial class Loc
         Add("Ui_Quota_MaxConcurrency", "最大并发", "Max Concurrency");
         Add("Ui_Quota_Scenario", "探测场景", "Probe Scenario");
         Add("Ui_Quota_ScenarioTooltip", "按业务场景预设要探测的配额维度，场景与维度是嵌套关系；也可选「自定义」逐项勾选", "Presets quota dimensions to probe based on business scenario; scenarios and dimensions are nested; choose “Custom” to select items individually");
-        Add("Ui_Quota_ScenarioList", "轻量客服 → RPM / 并发 / 突发；知识库问答 → TPM / 输入TPM / 并发；长文写作 → TPM / 输出TPM / 并发；编码 Agent → RPM / 输入TPM / 输出TPM / 并发；全量边界 → 全部 6 项", "Lightweight support → RPM / concurrency / burst; Knowledge-base Q&A → TPM / input TPM / concurrency; Long-form writing → TPM / output TPM / concurrency; Coding Agent → RPM / input TPM / output TPM / concurrency; Full limits → all 6 items");
+        Add("Ui_Quota_ScenarioList", "轻量客服 → RPM / 并发；知识库问答 → TPM / 输入TPM / 并发；长文写作 → TPM / 输出TPM / 并发；编码 Agent → RPM / 输入TPM / 输出TPM / 并发；全量边界 → 全部 5 项", "Lightweight support → RPM / concurrency; Knowledge-base Q&A → TPM / input TPM / concurrency; Long-form writing → TPM / output TPM / concurrency; Coding Agent → RPM / input TPM / output TPM / concurrency; Full limits → all 5 items");
         Add("Ui_Quota_ScenarioSupport", "轻量客服", "Lightweight Support");
-        Add("Ui_Quota_ScenarioSupportTooltip", "1K 左右输入、短输出、请求密集：重点探测 RPM、并发与突发增速", "Short inputs (~1K), short outputs, request-intensive: focus on RPM, concurrency, and burst growth");
+        Add("Ui_Quota_ScenarioSupportTooltip", "1K 左右输入、短输出、请求密集：重点探测 RPM 与并发流数", "Short inputs (~1K), short outputs, request-intensive: focus on RPM and concurrency");
         Add("Ui_Quota_ScenarioKnowledgeBase", "知识库问答", "Knowledge-base Q&A");
         Add("Ui_Quota_ScenarioKnowledgeBaseTooltip", "中长输入、中等输出，通常有缓存：重点探测 TPM、输入 TPM 与并发", "Medium-long inputs, moderate outputs, usually cached: focus on TPM, input TPM, and concurrency");
         Add("Ui_Quota_ScenarioWriting", "长文写作", "Long-form Writing");
@@ -230,7 +235,7 @@ public static partial class Loc
         Add("Ui_Quota_ScenarioCodingAgent", "编码/Agent", "Coding/Agent");
         Add("Ui_Quota_ScenarioCodingAgentTooltip", "多轮、长上下文、输出较长：重点探测 RPM、输入/输出 TPM 与并发", "Multi-turn, long context, long outputs: focus on RPM, input/output TPM, and concurrency");
         Add("Ui_Quota_ScenarioFull", "全量边界", "Full Limits");
-        Add("Ui_Quota_ScenarioFullTooltip", "六个维度全部探测，请求数与耗时最多，适合首次摸底账号上限", "Probes all six dimensions; highest request count and duration, suitable for first-time account limit checks");
+        Add("Ui_Quota_ScenarioFullTooltip", "五个维度全部探测，请求数与耗时最多；限流后会等待窗口冷却再测下一维度", "Probes all five dimensions; highest request count and duration, and waits for the rate window to settle after a trip before the next dimension");
         Add("Ui_Quota_ScenarioCustom", "自定义", "Custom");
         Add("Ui_Quota_ScenarioCustomTooltip", "手动勾选任意探测维度；修改下方任意维度会自动切到这里", "Select any probe dimensions manually; changing any dimension below switches here automatically");
         Add("Ui_Quota_Dimensions", "探测维度", "Probe Dimensions");
@@ -243,10 +248,8 @@ public static partial class Loc
         Add("Ui_Quota_DimOutputTpmTooltip", "每分钟输出（decode）token 上限", "Output (decode) tokens per minute limit");
         Add("Ui_Quota_DimConcurrency", "并发流数", "Concurrent Streams");
         Add("Ui_Quota_DimConcurrencyTooltip", "同时保持的流式请求 / 在途连接数上限", "Maximum number of simultaneous streaming requests / in-flight connections");
-        Add("Ui_Quota_DimBurst", "突发增速", "Burst Rate");
-        Add("Ui_Quota_DimBurstTooltip", "短时间内的突发请求速率与限速恢复行为", "Short-window burst request rate and rate-limit recovery behavior");
-        Add("Ui_Quota_StopOn429", "遇到 429 立即停止该维度", "Stop this dimension at the first 429");
-        Add("Ui_Quota_StopOn429Tooltip", "默认开启，避免持续触发限流；关闭后会继续探测更高档位", "On by default to avoid sustained rate limiting; when off, probing continues to higher levels");
+                Add("Ui_Quota_StopOn429", "遇到 429 立即停止该维度（单次 429 会冷却复测确认）", "Stop this dimension at the first 429 (a single 429 is confirmed by a cooldown retry)");
+        Add("Ui_Quota_StopOn429Tooltip", "默认开启：首个 429 立即结束该维度；若该档只有单次 429 且仍有成功请求，会冷却后复测一次确认。触发限流后下一维度前会等待约 60 秒窗口冷却。关闭则继续探测更高档位", "On by default: end the dimension at the first 429; if a level has exactly one 429 with successes, retry once after a cooldown to confirm. After a trip, the next dimension waits about 60 s for the window to settle. Turn off to continue to higher levels");
         Add("Ui_Quota_Warning", "探测会主动制造 429，可能触发账号风控；请确认后开始", "Probing actively triggers 429s and may trip account risk controls; please confirm before starting");
         Add("Ui_Quota_Start", "开始探测", "Start Probe");
         Add("Ui_Quota_ResultsTitle", "探测结果", "Probe Results");
@@ -348,6 +351,13 @@ public static partial class Loc
         Add("Ui_Assessment_ResultsSubtitle", "各场景可服务人数与瓶颈（已按首字等待要求折算）", "Servable users and bottlenecks by scenario (scaled by First-Token Wait Requirement)");
         Add("Ui_Assessment_EmptyTitle", "还没有评估结果", "No assessment results yet");
         Add("Ui_Assessment_EmptyBody", "选择测试输入档后点击「开始评估」，这里会显示各场景可服务人数与瓶颈。", "Select test input tiers and click “Start Assessment”; servable users and bottlenecks by scenario will appear here.");
+        Add("Ui_Assessment_CheckpointTitle", "发现未完成的评估", "Unfinished Assessment Found");
+        Add("Ui_Assessment_Resume", "继续评估", "Resume Assessment");
+        Add("Ui_Assessment_DiscardCheckpoint", "丢弃记录", "Discard Checkpoint");
+        Add("Ui_Assessment_PhasePrepare", "准备与探测", "Prepare & probe");
+        Add("Ui_Assessment_PhaseRamp", "输入档爬坡", "Input tiers");
+        Add("Ui_Assessment_PhaseQuota", "配额探测", "Quota probe");
+        Add("Ui_Assessment_PhaseReport", "生成报告", "Report");
         Add("Ui_History_Subtitle", "每次测试运行会自动保存原始数据与报告，可重新导出或删除。", "Each test run automatically saves raw data and reports; you can re-export or delete them.");
         Add("Ui_Action_Refresh", "刷新", "Refresh");
         Add("Ui_History_OpenFolder", "打开目录", "Open Folder");

@@ -304,8 +304,8 @@ public static class MetricGlossary
             "Requests abandoned by the client after waiting too long.",
             new[] { "Timeouts" }),
         new("维度", "Dimension",
-            "这次探测的是哪一层限制：RPM、TPM、输入/输出 TPM、并发或突发。",
-            "Which limit layer is probed: RPM, TPM, input/output TPM, concurrency or burst."),
+            "这次探测的是哪一层限制：RPM、TPM、输入/输出 TPM 或并发（突发桶可从 RPM 阶梯的 429 行为推断）。",
+            "Which limit layer is probed: RPM, TPM, input/output TPM or concurrency (a burst bucket can be inferred from the RPM ladder's 429 pattern)."),
         new("峰值 RPM", "Peak RPM",
             "60 秒滑动窗口里最高的每分钟请求数；短测试为折算值。",
             "Highest requests per minute in a 60-second sliding window; extrapolated for short tests."),
@@ -321,8 +321,8 @@ public static class MetricGlossary
             "Share of successful requests returning prompt_tokens; if too low, TPM is only a reference.",
             new[] { "Usage Coverage", "usage coverage" }),
         new("模式", "Mode",
-            "压测方式：固定并发、固定速率、自动阶梯、突发爬升或混合负载。",
-            "Load test method: fixed concurrency, fixed rate, auto ladder, burst ramp or mixed load."),
+            "压测方式：固定并发、固定速率、自动阶梯、突发爬升、混合负载或定时持续。",
+            "Load test method: fixed concurrency, fixed rate, auto ladder, burst ramp, mixed load or timed duration."),
         new("平均 RPM（成功）", "Avg RPM (success)",
             "该模型所有档位合计，每分钟成功完成多少请求。",
             "Across all levels for this model, successful requests per minute.",
@@ -415,8 +415,8 @@ public static class MetricGlossary
             "同一时刻允许在途的请求（流）数量上限：长流场景下它常比 RPM 更早触顶，超限时表现为排队、拒绝或超时。",
             "Maximum number of in-flight requests (streams) allowed at the same time: in long-stream scenarios it often hits the ceiling before RPM, showing up as queueing, rejection or timeouts when exceeded."),
         ["突发增速"] = Loc.T(
-            "短时间内的请求爬升速率上限：刚起步就快速加流时若在未达 TPM 的情况下触发 429，说明平台启用了突发限流（burst/token bucket）。",
-            "Maximum request ramp-up rate over a short period: if ramping up quickly at the start triggers 429 before reaching the TPM limit, the platform enforces burst limiting (burst/token bucket)."),
+            "短窗口/突发桶限制（本工具不再单独探测该维度）：观察 RPM 阶梯是否在 token 速率明显低于稳态 TPM 时触发 429，以及 Retry-After 是否很短，可推断可能存在突发限流。",
+            "Short-window/burst bucket limit (not probed as a separate dimension): if the RPM ladder trips 429 well below the steady TPM and Retry-After is short, burst limiting may be present."),
     };
 
     /// <summary>配额探测场景说明：Tooltip / 帮助弹窗的统一口径。</summary>
@@ -435,8 +435,8 @@ public static class MetricGlossary
             "长上下文加长输出的多轮工具调用：输入输出都高，贴近真实编码 Agent 的 token 构成。",
             "Multi-turn tool calls with long context and long output: both input and output are high, closely matching the token mix of a real coding agent."),
         ["全量边界"] = Loc.T(
-            "按典型混合负载逐层加压，尽量摸清各维度（RPM、TPM、ITPM、OTPM、并发、突发）的实际上限与先后顺序。",
-            "Progressively ramps up a typical mixed workload to map the actual limits and ordering of each dimension (RPM, TPM, ITPM, OTPM, concurrency, burst)."),
+            "按典型混合负载逐层加压，尽量摸清各维度（RPM、TPM、ITPM、OTPM、并发）的实际上限与先后顺序。",
+            "Progressively ramps up a typical mixed workload to map the actual limits and ordering of each dimension (RPM, TPM, ITPM, OTPM, concurrency)."),
         ["自定义"] = Loc.T(
             "使用自定义的输入/输出 token 规模与请求参数探测，适合复现业务真实调用形态或验证特定配额假设。",
             "Probes with custom input/output token sizes and request parameters, useful for reproducing real production call patterns or validating specific quota assumptions."),

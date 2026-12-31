@@ -19,6 +19,7 @@ public partial class MainWindow
         public string 行为 { get; set; } = "";
         public string 建议安全值 { get; set; } = "";
         public string 单流TPS { get; set; } = "";
+        public string 置信度 { get; set; } = "";
         public string 备注 { get; set; } = "";
     }
 
@@ -81,7 +82,7 @@ public partial class MainWindow
         switch (scenarioIndex)
         {
             case 0:
-                dimensions = QuotaDimension.Rpm | QuotaDimension.Concurrency | QuotaDimension.Burst;
+                dimensions = QuotaDimension.Rpm | QuotaDimension.Concurrency;
                 break;
             case 1:
                 dimensions = QuotaDimension.Tpm | QuotaDimension.InputTpm | QuotaDimension.Concurrency;
@@ -107,7 +108,6 @@ public partial class MainWindow
             if (QuotaInputTpmCheck is not null) QuotaInputTpmCheck.IsChecked = (dimensions & QuotaDimension.InputTpm) != 0;
             if (QuotaOutputTpmCheck is not null) QuotaOutputTpmCheck.IsChecked = (dimensions & QuotaDimension.OutputTpm) != 0;
             if (QuotaConcurrencyCheck is not null) QuotaConcurrencyCheck.IsChecked = (dimensions & QuotaDimension.Concurrency) != 0;
-            if (QuotaBurstCheck is not null) QuotaBurstCheck.IsChecked = (dimensions & QuotaDimension.Burst) != 0;
         }
         finally
         {
@@ -184,8 +184,11 @@ public partial class MainWindow
         (Loc.T("单流 tok/s", "Single-stream tok/s"), "单流TPS", 100.0,
             Loc.T("每一路请求平均每秒生成多少 token",
                 "Average generated tokens per second per stream")),
+        (Loc.T("置信度", "Confidence"), "置信度", 80.0,
+            Loc.T("低：样本/预算不足或档位受限；备注列给出具体原因与建议。",
+                "Low: insufficient samples/budget or a truncated level; see Notes for details and advice.")),
         (Loc.T("备注", "Notes"), "备注", 320.0,
-            Loc.T("探测说明与 Retry-After", "Probe notes and Retry-After")),
+            Loc.T("探测说明、上限区间、置信度与 Retry-After", "Probe notes, upper-bound range, confidence, and Retry-After")),
     };
 
     private static readonly HashSet<string> QuotaNumericProps = new(StringComparer.Ordinal)
@@ -210,7 +213,7 @@ public partial class MainWindow
         var env = outcome.SafeEnvelope;
         return Loc.F("完成 {0} 个请求，用时 {1:F0}s。", "Completed {0} requests in {1:F0}s.",
                    outcome.TotalRequests, (outcome.FinishedAt - outcome.StartedAt).TotalSeconds) +
-               Loc.T("建议安全包线：", "Suggested safe envelope: ") +
+               Loc.T("建议安全值（保守下限，各维度独立探测、不可直接叠加，规划取最小）：", "Suggested safe values (conservative lower bounds; dimensions probed independently and cannot be stacked — use the minimum for planning): ") +
                Loc.F("RPM {0} · TPM {1} · ITPM {2} · OTPM {3} · 并发 {4}。",
                    "RPM {0} · TPM {1} · ITPM {2} · OTPM {3} · Concurrency {4}.",
                    FormatQuotaValue(env.RecommendedRpm, ""),
@@ -232,6 +235,7 @@ public partial class MainWindow
             行为 = r.BehaviorName,
             建议安全值 = FormatQuotaValue(r.SuggestedSafeValue, r.Unit),
             单流TPS = r.AvgStreamTps is double tps ? tps.ToString("F1") : "—",
+            置信度 = r.LowConfidence ? Loc.T("低", "Low") : Loc.T("正常", "OK"),
             备注 = string.IsNullOrWhiteSpace(r.RetryAfter)
                 ? r.Note
                 : Loc.F("{0}；Retry-After {1}", "{0}; Retry-After {1}", r.Note, r.RetryAfter),
@@ -268,7 +272,6 @@ public partial class MainWindow
         if (QuotaInputTpmCheck.IsChecked == true) dimensions |= QuotaDimension.InputTpm;
         if (QuotaOutputTpmCheck.IsChecked == true) dimensions |= QuotaDimension.OutputTpm;
         if (QuotaConcurrencyCheck.IsChecked == true) dimensions |= QuotaDimension.Concurrency;
-        if (QuotaBurstCheck.IsChecked == true) dimensions |= QuotaDimension.Burst;
         if (dimensions == QuotaDimension.None)
         {
             MessageBox.Show(this, Loc.T("请至少选择一个探测维度", "Select at least one dimension to probe"),
@@ -320,6 +323,14 @@ public partial class MainWindow
                 : 0;
             QuotaProgressBar.IsIndeterminate = false;
             QuotaProgressBar.Value = Math.Clamp(fraction * 100, 0, 100);
+            if (p.IsCooldown)
+            {
+                SetQuotaStatus(() => Loc.F("{0}（{1}/{2}）· 窗口冷却 {3:0}s，减少上一维度限流余波",
+                    "{0} ({1}/{2}) · rate-window cooldown {3:0}s to clear residual throttling",
+                    QuotaService.DimensionName(p.Dimension), p.DimensionIndex, p.DimensionCount,
+                    p.CooldownRemainingSeconds));
+                return;
+            }
             var current = p;
             SetQuotaStatus(() => Loc.F("{0}（{1}/{2}）· {3} {4}/{5}",
                 "{0} ({1}/{2}) · {3} {4}/{5}",

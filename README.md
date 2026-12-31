@@ -47,10 +47,10 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 对话测试 | 发送文本、图片、音频或视频，查看模型回复；支持一键复制输出 |
 | 多模态测试 | 文生图 / 文生视频，设置尺寸与数量，自动保存结果并导出对比报告 |
 | 快速摸底 | 多选模型并行测试连通性、首 Token 时延（TTFT）、生成速率、TPOT、错误与截断 |
-| 负载压测 | 针对单个模型施加并发 / 速率压力：固定并发、固定速率、自动阶梯、突发爬升、混合负载 |
-| 场景与容量 | 10 个固定场景反复回归，评估持续容量与缓存收益，支持自基线与官方基准对照 |
-| 配额边界 | 阶梯加压到第一个 429，区分 RPM / TPM / 并发流数 / 突发增速哪个先触顶，解析 `Retry-After`，仅对实际触发限流的维度给出建议安全值 |
-| 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测；缓存口径可选冷缓存基线或热缓存（按场景内置命中率构造稳定前缀并预热实测），按输入档与并发展示体验与资源、对照宣称与实测 RPM/TPM，并折算业务场景可服务人数与首要瓶颈 |
+| 负载压测 | 针对单个模型施加并发 / 速率压力：固定并发、固定速率、自动阶梯、突发/爬升、混合负载、定时持续（吸收持续容量压测）；自动停止有最小样本与持续失败门槛，结果标注置信度 |
+| 场景回归 | 代表性功能用例（L7）、缓存命中验证（D1–D5）与多模态识别（L8）的多轮回归，支持自基线与官方基准对照；业务容量请用服务能力评估 |
+| 配额边界 | 五维阶梯加压（RPM / TPM / 输入 TPM / 输出 TPM / 并发）到首个 429，单次 429 冷却复测确认，限流后等待窗口冷却，给出上限区间、置信度与保守安全值下限，并解析 `Retry-After`；可由 RPM 阶梯推断突发桶 |
+| 模型服务能力评估 | 一次跑完 1K / 8K / 16K / 32K / 128K 输入档爬坡与可选配额探测；缓存口径可选冷缓存基线或热缓存（按场景内置命中率构造稳定前缀并预热实测），按输入档与并发展示体验与资源、对照宣称与实测 RPM/TPM，折算业务场景可服务人数与首要瓶颈；支持断点续测与阶段进度条 / 冷却倒计时动效 |
 | 服务能力对比 | 在模型服务能力评估页的「服务能力对比」页签中，从历史任务选择 2–5 个同类型任务，横向对比可服务用户区间、最紧场景、极限 / 体验最佳 RPM、TPM、目标覆盖与使用建议；渠道名称可编辑并记住，支持导出 HTML / PDF 对比表 |
 | 模型掺水检测 | 检查响应结构、缓存读写、思考签名等行为，验证 Claude / Anthropic 中转是否遵循官方行为 |
 | 历史任务 | 自动保存 HTML 报告与原始数据，支持打开报告、导出 HTML / PDF / Markdown / JSON、删除记录 |
@@ -62,8 +62,8 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 | 模型服务能力评估 | 服务能力对比 |
 | --- | --- |
 | ![模型服务能力评估](docs/screenshots/ui-assessment.png) | ![服务能力对比](docs/screenshots/ui-compare.png) |
-| **对话测试** | **场景与容量** |
-| ![对话测试](docs/screenshots/ui-chat.png) | ![场景与容量](docs/screenshots/ui-scenario.png) |
+| **对话测试** | **场景回归** |
+| ![对话测试](docs/screenshots/ui-chat.png) | ![场景回归](docs/screenshots/ui-scenario.png) |
 | **快速摸底** | |
 | ![快速摸底](docs/screenshots/ui-quick.png) | |
 
@@ -73,7 +73,8 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 2. 双击运行，点击顶栏的连接状态胶囊，填写 Base URL 与 API Key。协议支持 OpenAI 兼容 / Anthropic / 自动识别，点击「保存」立即生效。
 3. 在左侧选择要用的测试页：
    - 快速确认多个模型是否可用 → **快速摸底**
-   - 找吞吐拐点与限流位置 → **负载压测**、**配额边界**
+   - 找吞吐拐点、限流位置与持续容量 → **负载压测**、**配额边界**
+   - 做功能回归、缓存命中验证与基线对比 → **场景回归**
    - 把实测能力折算成业务容量、对比多个端点 / 渠道 → **模型服务能力评估**（「单次评估 / 服务能力对比」页签）
 4. 结果区「导出 ▾」可导出 HTML / PDF / Markdown / 原始 JSON；报告与原始数据会自动存入「历史任务」。
 
@@ -88,6 +89,8 @@ Token Lens 是一个运行在 Windows 上的本地大模型 API 测试工具。�
 #### 报告与口径
 
 - 报告按「结论 → 主结果 → 证据 → 口径与附录」组织：同一事实只出现一次，不同场景/模型/并发档分别统计，原始明细、提示词与长口径收纳在折叠附录中。
+- 测试模块边界：负载压测负责性能曲线与持续容量（含定时持续模式）；场景回归负责功能回归、缓存命中验证与多模态识别；配额边界只做限流维度归因与区间 / 置信度诊断（各维度独立探测、安全值不可直接叠加）；服务能力评估是唯一输出业务可服务人数与目标覆盖的模块。
+- 服务能力评估支持断点续测：手动停止、异常或意外退出后保存已完成并发档 / 输入档 / 配额维度，再次进入可从断点继续；测试过程使用阶段进度条、输入档标签、冷却倒计时条与平滑动效。
 - 模型服务能力评估采用场景级“首字等待 + 出字速度（统一 60 tok/s 基本门槛）”体验要求达标档 × 0.7 安全系数；报告按「一页结论 → 实测体验 → 场景容量 → 逐档原始数据 → 附录」组织：场景容量表直接列出达到目标人数所需提升的 RPM / TPM / decode / 并发数值，原始数据表过长内容省略并可悬停查看完整内容；宣称 RPM / TPM 只作对照（手工填写优先，留空从 429 报错查找，不参与容量折算）；附录默认折叠给出口径、概念解释、场景体验要求与行业参考数据来源。人数结果是偏保守的规划容量，不是纯吞吐极限。
 - 服务能力对比表把 2–5 份评估报告横向排成对比列，列按综合性能由高到低排列（依次比较目标人数达标场景数、最紧场景可服务人数、体验最佳 RPM、体验最佳 TPM），行内最高值绿色标注；使用建议由目标覆盖自动给出，仅供选型参考。
 - 报告页头与页脚带 Token Lens Logo、产品名与版本号。
@@ -170,10 +173,10 @@ Token Lens is a local Windows desktop tool for testing LLM APIs. It measures con
 | Chat test | Send text, images, audio or video and inspect model responses; one-click copy |
 | Multimodal test | Text-to-image and text-to-video generation, auto-save results, export comparison reports |
 | Quick probe | Test multiple models in parallel: connectivity, TTFT, generation speed, TPOT, errors and truncation |
-| Load test | Apply concurrency/rate pressure to a single model: fixed concurrency, fixed rate, auto step-up, burst/ramp, mixed load |
-| Scenarios & capacity | Repeat 10 fixed scenarios to evaluate sustained capacity and cache benefit, with self-baseline and official benchmark comparison |
-| Quota boundary | Step up pressure until the first 429, identify whether RPM, TPM, concurrent streams or burst rate hits first, parse `Retry-After` for a suggested safe value |
-| Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing; choose a cold-cache baseline or warm cache (a stable prefix built at each scenario's built-in hit rate and warmed before measuring); present experience, scenario capacity with required RPM/TPM/decode targets, and raw per-tier data; compare claimed vs measured RPM/TPM and translate measured limits into users served per scenario and the primary bottleneck |
+| Load test | Apply concurrency/rate pressure to a single model: fixed concurrency, fixed rate, auto step-up, burst/ramp, mixed load, timed duration (absorbing sustained-capacity tests); auto-stop has minimum-sample and sustained-failure gates, and results show confidence |
+| Scenario regression | Multi-round regression across representative functional cases (L7), cache-hit validation (D1–D5), and multimodal recognition (L8), with self-baseline and official benchmark comparison; use Capability Assessment for business capacity |
+| Quota boundary | Five-dimension step-up probing (RPM / TPM / input TPM / output TPM / concurrency) to the first 429, with cooldown retry confirmation for a single 429, rate-window cooldown after a trip, upper-bound ranges, confidence, and conservative lower-bound safe values; parses `Retry-After` and infers a possible burst bucket from the RPM ladder |
+| Service capability assessment | Run 1K / 8K / 16K / 32K / 128K input tiers with optional quota probing; choose a cold-cache baseline or warm cache (a stable prefix built at each scenario's built-in hit rate and warmed before measuring); present experience, scenario capacity with required RPM/TPM/decode targets, and raw per-tier data; compare claimed vs measured RPM/TPM and translate measured limits into users served per scenario and the primary bottleneck; supports checkpoint resume and phase progress bars / cooldown countdown animations |
 | Capability comparison | On the Capability Comparison tab inside Capability Assessment, pick 2–5 service capability assessment history tasks of the same type and compare serviceable-user ranges, tightest scenario, peak / best experience-qualified RPM and TPM, target coverage and usage suggestions in a compact table; channel names are editable and remembered; export to HTML / PDF |
 | Reseller authenticity check | Verify response structure, cache read/write and thinking signatures to check whether a Claude/Anthropic relay follows official behavior |
 | History | Automatic HTML reports and raw data; open, export to HTML / PDF / Markdown / JSON, delete |
@@ -185,8 +188,8 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 | Service capability assessment | Capability comparison |
 | --- | --- |
 | ![Service capability assessment](docs/screenshots/ui-assessment.png) | ![Capability comparison](docs/screenshots/ui-compare.png) |
-| **Chat test** | **Scenarios & capacity** |
-| ![Chat test](docs/screenshots/ui-chat.png) | ![Scenarios & capacity](docs/screenshots/ui-scenario.png) |
+| **Chat test** | **Scenario regression** |
+| ![Chat test](docs/screenshots/ui-chat.png) | ![Scenario regression](docs/screenshots/ui-scenario.png) |
 | **Quick probe** | |
 | ![Quick probe](docs/screenshots/ui-quick.png) | |
 
@@ -196,7 +199,8 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 2. Double-click to run, then click the connection status pill in the top bar and enter your Base URL and API key. Protocol options: OpenAI-compatible / Anthropic / auto-detect. Click **Save** to apply.
 3. Pick a page from the left sidebar:
    - Check which models are available → **Quick probe**
-   - Find the throughput knee and rate-limit point → **Load test**, **Quota boundary**
+   - Find the throughput knee, rate-limit point and sustained capacity → **Load test**, **Quota boundary**
+   - Run functional regression, cache-hit validation and baseline comparison → **Scenario regression**
    - Translate measured capacity into business capacity or compare endpoints / channels → **Service capability assessment** (Single Assessment / Capability Comparison tabs)
 4. Use **Export ▾** in the result area for HTML / PDF / Markdown / raw JSON. Reports and raw data are also archived automatically under **History**.
 
@@ -211,6 +215,8 @@ Common metrics include time to first token (TTFT), time to first answer (TTFA), 
 #### Reports & methodology
 
 - Reports follow **Conclusion → Main results → Evidence → Definitions & Appendix**: each fact appears once, scopes such as scenario / model / load level are reported separately, and raw details, prompts and long definitions stay in folded appendices.
+- Module boundaries: Load Test owns performance curves and sustained capacity (including timed duration); Scenario Regression owns functional regression, cache-hit validation and multimodal recognition; Quota Boundary only attributes rate-limit dimensions with ranges and confidence (dimensions are probed independently and safe values cannot be stacked); Service Capability Assessment is the only module that reports business serviceable users and target coverage.
+- Service capability assessment supports checkpoint resume: completed concurrency levels, input tiers and quota dimensions are saved after manual stop, errors or unexpected exits, and the run can resume from the checkpoint; the running state uses phase progress chips, input-tier markers, a cooldown countdown bar and smooth animations.
 - Service capability assessment uses scenario-level first-token wait and streaming-speed requirements (a uniform 60 tok/s basic threshold) with a 0.7 safety factor. The report follows “Summary → Measured Experience → Scenario Capacity → Raw Per-Tier Data → Appendix”: scenario capacity lists required RPM / TPM / decode / concurrency values to reach each target, raw tables truncate long content with full hover text, claimed RPM / TPM are shown for comparison only (manual entry first; otherwise looked up in 429 errors; never used in capacity calculations), and the folded appendix provides methodology, concept definitions, scenario experience requirements and industry reference data with sources. Reported user counts are a conservative planning capacity, not a raw throughput ceiling.
 - The capability comparison sheet lines up 2–5 assessment reports as columns ranked by composite performance (in order: scenarios meeting the target, tightest serviceable users, best experience-qualified RPM, best experience-qualified TPM), highlighting the row's highest value in green; usage suggestions are derived automatically from target coverage and are for selection reference only.
 - Report header and footer carry the Token Lens logo, product name and version.

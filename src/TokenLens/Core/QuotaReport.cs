@@ -456,18 +456,18 @@ public static class QuotaReport
         sb.AppendLine();
         sb.AppendLine($"### {Loc.T("建议排查顺序", "Recommended Investigation Order")}").AppendLine();
         sb.AppendLine(Loc.T(
-            "1. 先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发、突发哪一项先到顶。\n" +
+            "1. 先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发哪一项先到顶。\n" +
             "2. 看 Retry-After：1–5 秒更像速率/突发桶；30–60 秒更像分钟窗口；更长可能是日/月额度。\n" +
             "3. 单 key 触发、其他 key 正常 → 单 key 配额；多模型同时触发 → 共享池或账号级配额。\n" +
-            "4. 固定速率正常、固定并发触发 → 并发上限；短突发触发、稳态正常 → burst 桶。\n" +
+            "4. 固定速率正常、固定并发触发 → 并发上限；短时突发触发而稳态正常 → 可能是突发桶或短窗口限流。\n" +
             "5. 只有长上下文触发 → 上下文长度或 prefill 资源；检查 413/400 错误体。\n" +
             "6. 400/401/403/404/422 不是限流：分别检查参数、鉴权、模型名和协议兼容性。\n" +
             "7. 5xx/超时/连接重置：查上游过载、网关/WAF、区域路由和客户端超时。\n" +
             "8. 确认 429 后的自动重试是否放大了 RPM/TPM。",
-            "1. Check which dimension hit 429 first: RPM, TPM, input/output TPM, concurrency, or burst.\n" +
+            "1. Check which dimension hit 429 first: RPM, TPM, input/output TPM, or concurrency.\n" +
             "2. Check Retry-After: 1–5 s suggests a rate/burst bucket; 30–60 s suggests a per-minute window; longer may indicate daily/monthly quota.\n" +
             "3. Triggered with a single key but other keys are fine → per-key quota; triggered across multiple models → shared pool or account-level quota.\n" +
-            "4. Fixed rate is fine but fixed concurrency triggers → concurrency cap; short bursts trigger but steady state is fine → burst bucket.\n" +
+            "4. Fixed rate is fine but fixed concurrency triggers → concurrency cap; short bursts trigger while steady state is fine → possible burst bucket or short-window limit.\n" +
             "5. Only long-context requests trigger → context length or prefill resources; inspect 413/400 error bodies.\n" +
             "6. 400/401/403/404/422 are not rate limiting: check parameters, authentication, model name, and protocol compatibility respectively.\n" +
             "7. 5xx/timeout/connection reset: check upstream overload, gateway/WAF, regional routing, and client timeout.\n" +
@@ -492,7 +492,7 @@ public static class QuotaReport
         sb.AppendLine("<div class=\"hero\">");
         sb.AppendLine(ReportBrand.HeroHtml);
         sb.AppendLine($"<h1>{Loc.T("配额与限流画像", "Quota & Rate Limit Profile")}</h1>");
-        sb.AppendLine($"<div class=\"sub\">{Loc.T("阶梯加压探测 · RPM / TPM / 并发 / 突发", "Stepped Ramp Probe · RPM / TPM / Concurrency / Burst")}</div>");
+        sb.AppendLine($"<div class=\"sub\">{Loc.T("阶梯加压探测 · RPM / TPM / 输入输出 TPM / 并发", "Stepped Ramp Probe · RPM / TPM / Input-Output TPM / Concurrency")}</div>");
         sb.Append("<div class=\"meta\">");
         sb.Append($"<span>{Loc.T("端点", "Endpoint")} ").Append(E(baseUrl)).Append("</span>");
         sb.Append($"<span>{Loc.T("模型", "Model")} ").Append(E(model)).Append("</span>");
@@ -638,18 +638,18 @@ public static class QuotaReport
 
         sb.AppendLine($"<h3>{Loc.T("建议排查顺序", "Recommended Investigation Order")}</h3><ol class=\"notes\">" +
                       Loc.T(
-                          "<li>先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发、突发哪一项先到顶。</li>" +
+                          "<li>先看 429 首次出现的维度：RPM、TPM、输入/输出 TPM、并发哪一项先到顶。</li>" +
                           "<li>看 Retry-After：1–5 秒更像速率/突发桶；30–60 秒更像分钟窗口；更长可能是日/月额度或账号级限制。</li>" +
                           "<li>同一模型单 key 触发、其他 key 正常 → 单 key 配额；多模型同时触发 → 共享池或账号级配额。</li>" +
-                          "<li>固定速率正常、固定并发触发 → 并发/在途上限；短突发触发、稳态正常 → burst 桶。</li>" +
+                          "<li>固定速率正常、固定并发触发 → 并发/在途上限；短时突发触发而稳态正常 → 可能是突发桶或短窗口限流。</li>" +
                           "<li>只有长上下文请求触发 → 上下文长度或 prefill 资源；检查 413/400 错误体。</li>" +
                           "<li>400/401/403/404/422 不是限流：分别检查参数、鉴权、模型名和协议兼容性。</li>" +
                           "<li>5xx/超时/连接重置：查上游过载、网关/WAF、区域路由和客户端超时设置。</li>" +
                           "<li>确认是否有重试放大：429 后的自动重试会继续消耗 RPM/TPM，形成二次限流。</li>",
-                          "<li>Check which dimension hit 429 first: RPM, TPM, input/output TPM, concurrency, or burst.</li>" +
+                          "<li>Check which dimension hit 429 first: RPM, TPM, input/output TPM, or concurrency.</li>" +
                           "<li>Check Retry-After: 1–5 s suggests a rate/burst bucket; 30–60 s suggests a per-minute window; longer may indicate daily/monthly quota or account-level limits.</li>" +
                           "<li>Same model triggers with one key but other keys are fine → per-key quota; triggers across multiple models → shared pool or account-level quota.</li>" +
-                          "<li>Fixed rate is fine but fixed concurrency triggers → concurrency/in-flight cap; short bursts trigger but steady state is fine → burst bucket.</li>" +
+                          "<li>Fixed rate is fine but fixed concurrency triggers → concurrency/in-flight cap; short bursts trigger while steady state is fine → possible burst bucket or short-window limit.</li>" +
                           "<li>Only long-context requests trigger → context length or prefill resources; inspect 413/400 error bodies.</li>" +
                           "<li>400/401/403/404/422 are not rate limiting: check parameters, authentication, model name, and protocol compatibility respectively.</li>" +
                           "<li>5xx/timeout/connection reset: check upstream overload, gateway/WAF, regional routing, and client timeout settings.</li>" +
@@ -671,14 +671,13 @@ public static class QuotaReport
         QuotaDimension.InputTpm => Loc.T("输入 TPM / prefill 配额", "Input TPM / prefill quota"),
         QuotaDimension.OutputTpm => Loc.T("输出 TPM / decode 配额", "Output TPM / decode quota"),
         QuotaDimension.Concurrency => Loc.T("并发流数或排队上限", "Concurrent stream count or queueing cap"),
-        QuotaDimension.Burst => Loc.T("突发桶 / 短窗口速率", "Burst bucket / short-window rate"),
         _ => Loc.T("待确认", "To be confirmed"),
     };
 
     private static string ErrorCauseOf(string outcome, int status)
     {
         if (status == 429 || outcome.Contains("429", StringComparison.Ordinal))
-            return Loc.T("限流：RPM/TPM/并发/突发或账号级配额", "Rate limiting: RPM/TPM/concurrency/burst or account-level quota");
+            return Loc.T("限流：RPM/TPM/并发或账号级配额", "Rate limiting: RPM/TPM/concurrency or account-level quota");
         if (status == 0 || outcome.Contains("超时", StringComparison.Ordinal) || outcome.Contains("Timeout", StringComparison.OrdinalIgnoreCase))
             return Loc.T("超时：上游排队、过载、网络或客户端超时", "Timeout: upstream queueing, overload, network, or client timeout");
         if (status is 401 or 403)
@@ -703,7 +702,6 @@ public static class QuotaReport
         yield return (Loc.T("输入 TPM / prefill 到顶", "Input TPM / prefill exhausted"), Hit(QuotaDimension.InputTpm));
         yield return (Loc.T("输出 TPM / decode 到顶", "Output TPM / decode exhausted"), Hit(QuotaDimension.OutputTpm));
         yield return (Loc.T("并发流数或在途请求上限", "Concurrent stream count or in-flight request cap"), Hit(QuotaDimension.Concurrency));
-        yield return (Loc.T("突发桶/短窗口速率（稳态正常、瞬时触发）", "Burst bucket / short-window rate (steady state OK, instantaneous trigger)"), Hit(QuotaDimension.Burst));
         yield return (Loc.T("日/月累计额度或预算耗尽（需要跨时间探测）", "Daily/monthly cumulative quota or budget exhausted (requires probing across time)"), false);
         yield return (Loc.T("单 key / 单账号 / 单 IP 限流（需要多 key 对照）", "Per-key / per-account / per-IP rate limit (requires multi-key comparison)"), false);
         yield return (Loc.T("模型级或共享池配额（多模型对照）", "Model-level or shared-pool quota (requires multi-model comparison)"), false);
@@ -827,7 +825,10 @@ public static class QuotaReport
         yield return (Loc.T("每档保持", "Hold per Level"), Loc.F("{0} s（受预算约束压缩）", "{0} s (compressed by request budget)", o.RampHoldSeconds));
         yield return (Loc.T("并发上限", "Concurrency Cap"), Loc.F("{0} 路", "{0} streams", o.MaxConcurrent));
         yield return (Loc.T("每请求输入/输出", "Input/Output per Request"), $"{o.InputTokens} / {o.OutputTokens} token");
-        yield return (Loc.T("遇首个 429", "On First 429"), o.StopOnFirst429 ? Loc.T("立即结束该维度", "Stop Dimension Immediately") : Loc.T("继续加压", "Continue Ramping"));
+        yield return (Loc.T("遇首个 429", "On First 429"), o.StopOnFirst429
+            ? Loc.T("单次 429 先冷却复测确认，确认后结束该维度", "A single 429 is confirmed by a cooldown retry; confirmed trips end the dimension")
+            : Loc.T("继续加压", "Continue Ramping"));
+        yield return (Loc.T("维度间冷却", "Cooldown Between Dimensions"), Loc.F("限流后 {0} 秒窗口冷却（或按 Retry-After 延长）", "{0} s rate-window cooldown after a trip (or Retry-After if longer)", o.SettleAfterTripSeconds));
         yield return (Loc.T("档间冷却", "Cooldown Between Levels"), $"{o.CooldownMs} ms");
         yield return (Loc.T("总请求数", "Total Requests"), outcome.TotalRequests.ToString("N0"));
         yield return (Loc.T("探测耗时", "Probe Duration"), FormatDuration(outcome));
@@ -839,7 +840,7 @@ public static class QuotaReport
         var order = new[]
         {
             QuotaDimension.Rpm, QuotaDimension.Tpm, QuotaDimension.InputTpm,
-            QuotaDimension.OutputTpm, QuotaDimension.Concurrency, QuotaDimension.Burst,
+            QuotaDimension.OutputTpm, QuotaDimension.Concurrency,
         };
         return order.Where(d => (dimensions & d) != 0).Select(QuotaService.DimensionName);
     }

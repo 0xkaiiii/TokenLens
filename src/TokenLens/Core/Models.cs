@@ -20,6 +20,8 @@ public sealed class ApiConfig
     /// <summary>压测模式：fixed（固定并发）/ rate（固定速率）/ ladder（自动阶梯）。</summary>
     public string BenchLoadMode { get; set; } = "fixed";
     public double BenchLoadRate { get; set; } = 5;
+    /// <summary>定时持续模式的总时长（秒）。</summary>
+    public double BenchLoadDuration { get; set; } = 600;
     /// <summary>突发/爬升模式：从 0 到目标速率的爬升秒数。</summary>
     public double BenchBurstRamp { get; set; } = 10;
     /// <summary>突发/爬升模式：达到目标速率后的保持秒数。</summary>

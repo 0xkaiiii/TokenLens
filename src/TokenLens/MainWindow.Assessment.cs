@@ -110,6 +110,7 @@ public partial class MainWindow
                 AssessmentScenarioGrid.ItemsSource = BuildAssessmentRows(_assessment);
         }
         UpdateAssessmentEstimate();
+        RefreshAssessmentCheckpointCard();
         if (_assessmentTimingFinished)
             AssessmentTimingText.Text = Loc.F("已结束 · 总用时 {0}", "Finished · Total time {0}",
                 FormatDuration(_assessmentFinishedElapsed));
@@ -120,6 +121,33 @@ public partial class MainWindow
     private async void AssessmentGenerate_Click(object sender, RoutedEventArgs e)
     {
         if (_assessmentCts is not null) return;
+        var resume = _pendingResume;
+        _pendingResume = null;
+        if (resume is null)
+        {
+            var existing = AssessmentCheckpointStore.Load();
+            if (existing is not null)
+            {
+                var summary = FormatAssessmentCheckpointSummary(existing);
+                var choice = MessageBox.Show(this,
+                    Loc.F("发现未完成的评估：{0} · {1}\n{2}\n\n是：继续上次评估；否：丢弃断点并重新开始；取消：返回。",
+                        "Unfinished assessment found: {0} · {1}\n{2}\n\nYes: resume; No: discard checkpoint and start over; Cancel: go back.",
+                        existing.Model, existing.BaseUrl, summary),
+                    Loc.T("未完成的评估", "Unfinished Assessment"),
+                    MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                if (choice == MessageBoxResult.Cancel) return;
+                if (choice == MessageBoxResult.Yes)
+                {
+                    resume = existing;
+                    RestoreAssessmentControlsFromCheckpoint(existing);
+                }
+                else
+                {
+                    AssessmentCheckpointStore.Delete();
+                    RefreshAssessmentCheckpointCard();
+                }
+            }
+        }
         var model = AssessmentModelBox.SelectedItem is ModelItem selected ? selected.Name : AssessmentModelBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(model) || _models.All(m => m.Name != model))
         {
@@ -138,6 +166,21 @@ public partial class MainWindow
             MessageBox.Show(this, Loc.T("请填写 Base URL", "Please enter the Base URL"),
                 Loc.T("参数错误", "Invalid Parameters"));
             return;
+        }
+        if (resume is not null)
+        {
+            var gwNow = Gateway.Trim().TrimEnd('/');
+            var gwCp = resume.BaseUrl.Trim().TrimEnd('/');
+            if (!string.Equals(gwNow, gwCp, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(this,
+                    Loc.F("当前连接的 Base URL（{0}）与断点（{1}）不一致。\n请先把 Base URL 恢复为断点地址再继续评估，避免不同端点的数据混在一起。",
+                        "The current Base URL ({0}) does not match the checkpoint ({1}).\nRestore the Base URL to the checkpoint address before resuming so results from different endpoints are not mixed.",
+                        Gateway, resume.BaseUrl),
+                    Loc.T("连接不一致", "Connection Mismatch"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            model = resume.Model;
         }
 
         var profile = AssessmentProfileBox.SelectedItem as BenchmarkService.BenchProfile
@@ -165,6 +208,23 @@ public partial class MainWindow
             2 => StopPolicy.Off,
             _ => StopPolicy.Sustained,
         };
+        if (resume is not null)
+        {
+            if (BenchmarkService.Profiles.FirstOrDefault(p => p.Key == resume.ProfileKey) is { } resumedProfile)
+                profile = resumedProfile;
+            maxConcurrency = Math.Clamp(resume.MaxConcurrency, 2, 1024);
+            rampFactor = Math.Clamp(resume.RampFactor, 1.01, 4.0);
+            warmCache = resume.WarmCache;
+            cacheLabel = warmCache
+                ? Loc.T("热缓存（场景内置命中率）", "Warm cache (built-in hit rate per scenario)")
+                : Loc.T("冷缓存（不开启缓存）", "Cold cache (cache disabled)");
+            stopPolicy = Enum.TryParse<StopPolicy>(resume.StopPolicy, true, out var resumedPolicy)
+                ? resumedPolicy : StopPolicy.Sustained;
+            targetUsers = Math.Clamp(resume.TargetUsers, 0, 1_000_000);
+            claimedRpm = Math.Max(0, resume.ClaimedRpm);
+            claimedTpm = resume.ClaimedTpm;
+            includeQuota = resume.IncludeQuota;
+        }
         var bucketCount = new[]
         {
             AssessmentBucket1kCheck.IsChecked == true,
@@ -179,7 +239,7 @@ public partial class MainWindow
         _assessmentEstimateSeconds = EstimateAssessmentSeconds(profile, planned, 0,
             1, plannedLevels, includeQuota, out _);
         UpdateAssessmentEstimate();
-        if (profile.InputTokens > 8000 || planned > 800)
+        if (resume is null && (profile.InputTokens > 8000 || planned > 800))
         {
             var ok = MessageBox.Show(this,
                 Loc.F("本次评估将使用「{0}」（{1:0.#}K 输入），并发上限 {2}，预计请求量约 {3} 个，可能产生较高费用和较长时间。\n是否继续？",
@@ -200,8 +260,10 @@ public partial class MainWindow
         AssessmentGenerateButton.IsEnabled = false;
         AssessmentStopButton.IsEnabled = true;
         AssessmentHtmlButton.IsEnabled = AssessmentPdfButton.IsEnabled = AssessmentMdButton.IsEnabled = false;
-        AssessmentProgressBar.Value = 0;
-        SetAssessmentHeadline(() => Loc.T("评估进行中，请勿关闭程序。", "Assessment in progress. Do not close the application."));
+        ResetAssessmentProgressVisual(resume);
+        SetAssessmentHeadline(() => resume is null
+            ? Loc.T("评估进行中，请勿关闭程序。", "Assessment in progress. Do not close the application.")
+            : Loc.T("续测进行中，已完成部分将跳过。", "Resuming assessment; completed levels will be skipped."));
         _assessmentSummaryDetailsExpanded = false;
         AssessmentConditionText.Text = "";
         UpdateAssessmentSummaryDetailUi();
@@ -214,7 +276,7 @@ public partial class MainWindow
         var proto = ResolvedProtocol;
         var gateway = Gateway;
         var key = ApiKeyBox.Password;
-        var at = DateTime.Now;
+        var at = resume?.StartedAt ?? DateTime.Now;
 
         try
         {
@@ -226,7 +288,21 @@ public partial class MainWindow
                 ("32k", AssessmentBucketName("32k"), "agent_32k_natural", AssessmentBucket32kCheck.IsChecked == true),
                 ("128k", AssessmentBucketName("128k"), "agent_128k", AssessmentBucket128kCheck.IsChecked == true),
             };
-            var selectedBuckets = bucketSpecs.Where(b => b.Enabled).ToList();
+            List<(string Key, string Name, string ProfileKey, bool Enabled)> selectedBuckets;
+            if (resume is not null)
+            {
+                selectedBuckets = resume.Buckets
+                    .Where(b => !string.IsNullOrWhiteSpace(b.Key))
+                    .Select(b => (b.Key,
+                        string.IsNullOrWhiteSpace(b.Name) ? AssessmentBucketName(b.Key) : b.Name,
+                        string.IsNullOrWhiteSpace(b.ProfileKey) ? bucketSpecs.FirstOrDefault(x => x.Key == b.Key).ProfileKey ?? "standard_1k" : b.ProfileKey,
+                        true))
+                    .ToList();
+            }
+            else
+            {
+                selectedBuckets = bucketSpecs.Where(b => b.Enabled).ToList();
+            }
             if (selectedBuckets.Count == 0)
             {
                 MessageBox.Show(this,
@@ -236,6 +312,41 @@ public partial class MainWindow
                 return;
             }
 
+            var cp = resume ?? new AssessmentCheckpoint
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                BaseUrl = gateway,
+                Model = model,
+                Protocol = proto,
+                StartedAt = at,
+                TargetUsers = targetUsers,
+                WarmCache = warmCache,
+                MaxConcurrency = maxConcurrency,
+                RampFactor = rampFactor,
+                StopPolicy = stopPolicy.ToString(),
+                ClaimedRpm = claimedRpm,
+                ClaimedTpm = claimedTpm,
+                IncludeQuota = includeQuota,
+                ProfileKey = profile.Key,
+                PlannedRequests = planned,
+                Buckets = selectedBuckets.Select(b => new AssessmentCheckpointBucket
+                {
+                    Key = b.Key, Name = b.Name, ProfileKey = b.ProfileKey,
+                }).ToList(),
+            };
+            if (resume is not null)
+            {
+                cp.ResumeCount++;
+                cp.LastResumedAt = DateTime.Now;
+                cp.PlannedRequests = planned;
+            }
+            cp.Status = "running";
+            cp.StopMessage = "";
+            cp.ErrorMessage = "";
+            _activeCheckpoint = cp;
+            AssessmentCheckpointStore.Save(cp);
+            AssessmentCheckpointCard.Visibility = Visibility.Collapsed;
+
             var allLevels = new List<LevelResult>();
             var bucketResults = new List<AssessmentBucket>();
             for (var bi = 0; bi < selectedBuckets.Count; bi++)
@@ -243,6 +354,34 @@ public partial class MainWindow
                 var spec = selectedBuckets[bi];
                 var bucketProfile = BenchmarkService.Profiles.FirstOrDefault(p => p.Key == spec.ProfileKey)
                                     ?? BenchmarkService.DefaultProfile;
+                var cpBucket = cp.Buckets.FirstOrDefault(b => b.Key == spec.Key);
+                if (cpBucket is null)
+                {
+                    cpBucket = new AssessmentCheckpointBucket { Key = spec.Key, Name = spec.Name, ProfileKey = spec.ProfileKey };
+                    cp.Buckets.Add(cpBucket);
+                    AssessmentCheckpointStore.Save(cp);
+                }
+                var ramp = ConcurrencyService.BuildRamp(1, maxConcurrency, rampFactor);
+                if (cpBucket.Completed)
+                {
+                    var savedLevels = cpBucket.Levels.ToList();
+                    allLevels.AddRange(savedLevels);
+                    bucketResults.Add(BuildBucketResult(spec.Key, spec.Name, bucketProfile, savedLevels, cpBucket.StopReason));
+                    MarkAssessmentTierCompleted(bi);
+                    continue;
+                }
+                var priorLevels = cpBucket.Levels.ToList();
+                var skip = Math.Min(priorLevels.Count, ramp.Length);
+                if (skip >= ramp.Length)
+                {
+                    cpBucket.Completed = true;
+                    AssessmentCheckpointStore.Save(cp);
+                    allLevels.AddRange(priorLevels);
+                    bucketResults.Add(BuildBucketResult(spec.Key, spec.Name, bucketProfile, priorLevels, cpBucket.StopReason));
+                    MarkAssessmentTierCompleted(bi);
+                    continue;
+                }
+
                 var bucketPrompt = BenchmarkService.BuildRunPrompt(bucketProfile, bucketProfile.Task);
                 string? sharedPrefix = null;
                 var bucketHitRate = warmCache ? ServiceAssessmentService.WarmCacheHitRateForBucket(spec.Key) : 0;
@@ -254,8 +393,11 @@ public partial class MainWindow
                     sharedPrefix = split.Prefix;
                     bucketPrompt = split.Tail;
                 }
-                SetAssessmentStatus(() => Loc.F("② 分输入档爬坡：{0}，1→{1} 路…",
-                    "② Per-tier ramp: {0}, 1→{1} streams…", AssessmentBucketName(spec.Key), maxConcurrency));
+                SetAssessmentStatus(() => resume is not null && skip > 0 && bi == 0
+                    ? Loc.F("② 续测输入档：{0}，从第 {1} 档（共 {2} 档）继续…",
+                        "② Resuming tier: {0}, from level {1} of {2}…", AssessmentBucketName(spec.Key), skip + 1, ramp.Length)
+                    : Loc.F("② 分输入档爬坡：{0}，1→{1} 路…",
+                        "② Per-tier ramp: {0}, 1→{1} streams…", AssessmentBucketName(spec.Key), maxConcurrency));
                 UpdateAssessmentTiming();
                 var bucketOptions = new LoadOptions
                 {
@@ -279,31 +421,39 @@ public partial class MainWindow
                 {
                     var fraction = bucketIndex + (p.Total > 0 ? (double)p.Done / p.Total : 0);
                     fraction = Math.Min(fraction, selectedBuckets.Count);
-                    AssessmentProgressBar.Value = 20 + 60 * fraction / Math.Max(1, selectedBuckets.Count);
+                    UpdateAssessmentProgress(20 + 60 * fraction / Math.Max(1, selectedBuckets.Count), animate: true);
+                    UpdateAssessmentRampStatus(bucketIndex, ramp, p.Done, p.Total, selectedBuckets.Count);
                 });
+                Action<string, LevelResult> levelDone = (_, levelResult) =>
+                {
+                    lock (cpBucket) cpBucket.Levels.Add(levelResult);
+                    AssessmentCheckpointStore.Save(cp);
+                };
                 var outcome = await ConcurrencyService.RunAsync(gateway, key, new[] { model }, proto,
                     bucketOptions, false, bucketPrompt, bucketProfile.System ?? "", bucketProfile.MaxTokens,
-                    bucketProgress, _assessmentCts.Token);
-                allLevels.AddRange(outcome.Levels);
-                bucketResults.Add(BuildBucketResult(spec.Key, spec.Name, bucketProfile, outcome.Levels, outcome.StopReason));
+                    bucketProgress, _assessmentCts.Token, capabilities: null,
+                    ladderOverride: ramp, skipLevels: skip, priorLevels: priorLevels,
+                    levelCompleted: levelDone);
+                var combinedLevels = cpBucket.Levels.ToList();
+                cpBucket.Completed = true;
+                cpBucket.StopReason = outcome.StopReason;
+                AssessmentCheckpointStore.Save(cp);
+                allLevels.AddRange(combinedLevels);
+                bucketResults.Add(BuildBucketResult(spec.Key, spec.Name, bucketProfile, combinedLevels, cpBucket.StopReason));
+                MarkAssessmentTierCompleted(bi);
 
                 // 档位之间冷却：上一档出现过 429 时多等一会，避免限流余波污染下一档的低并发前几档。
-                if (bi < selectedBuckets.Count - 1)
+                var hasPendingAfter = false;
+                for (var later = bi + 1; later < selectedBuckets.Count; later++)
+                    if (cp.Buckets.FirstOrDefault(x => x.Key == selectedBuckets[later].Key) is not { Completed: true })
+                        hasPendingAfter = true;
+                if (hasPendingAfter)
                 {
-                    var throttledSeen = outcome.Levels.Any(l => l.Throttled > 0);
+                    var throttledSeen = combinedLevels.Any(l => l.Throttled > 0);
                     var cooldownSeconds = throttledSeen
                         ? AssessmentTierThrottleCooldownSeconds
                         : AssessmentTierCooldownSeconds;
-                    for (var left = cooldownSeconds; left > 0; left--)
-                    {
-                        var remaining = left;
-                        SetAssessmentStatus(() => throttledSeen
-                            ? Loc.F("上一档出现限流，档位间冷却 {0} 秒后继续下一档…",
-                                "Throttling seen in the previous tier; cooling down {0}s before the next tier…", remaining)
-                            : Loc.F("档位间冷却 {0} 秒后进入下一档…",
-                                "Inter-tier cooldown: next tier in {0}s…", remaining));
-                        await Task.Delay(1000, _assessmentCts.Token);
-                    }
+                    await AssessmentCooldownAsync(cooldownSeconds, throttledSeen, _assessmentCts.Token);
                     UpdateAssessmentTiming();
                 }
             }
@@ -312,35 +462,63 @@ public partial class MainWindow
             var quotaProbeMax = Math.Min(maxConcurrency, 256);
             if (includeQuota)
             {
+                SetAssessmentPhase(3);
                 SetAssessmentStatus(() => Loc.T("③ 配额探测：RPM / TPM / 并发…",
                     "③ Quota probing: RPM / TPM / concurrency…"));
                 UpdateAssessmentTiming();
+                cp.Quota ??= new AssessmentCheckpointQuota();
+                var priorQuota = cp.Quota.CompletedDimensions.ToList();
                 var quotaOptions = new QuotaOptions
                 {
                     Dimensions = QuotaDimension.Rpm | QuotaDimension.Tpm | QuotaDimension.InputTpm
                                  | QuotaDimension.OutputTpm | QuotaDimension.Concurrency,
-                    MaxRequestsPerProbe = 32,
+                    MaxRequestsPerProbe = 60,
                     MaxConcurrent = quotaProbeMax,
                     InputTokens = Math.Clamp(profile.InputTokens, 128, 2048),
                     OutputTokens = 32,
                     StartRate = 2,
                     MaxRate = Math.Min(64, Math.Max(8, maxConcurrency)),
-                    RampHoldSeconds = 5,
+                    RampHoldSeconds = 4,
                     CooldownMs = 500,
                     StopOnFirst429 = true,
+                    ConfirmSporadicThrottle = true,
+                    ConfirmRetryDelayMs = 3000,
+                    SettleAfterTripSeconds = 60,
+                    InitialSettleSeconds = 60,
                 };
                 var quotaProgress = new Progress<QuotaProgress>(p =>
                 {
+                    if (p.IsCooldown)
+                    {
+                        ShowAssessmentCooldown(p.CooldownTotalSeconds, p.CooldownRemainingSeconds, true);
+                        SetAssessmentStatus(() => Loc.F("③ 配额探测：{0} 后开始下一维度…",
+                            "③ Quota probing: next dimension in {0}…", FormatDuration(TimeSpan.FromSeconds(Math.Max(0, p.CooldownRemainingSeconds)))));
+                    }
+                    else
+                    {
+                        HideAssessmentCooldown();
+                        UpdateAssessmentQuotaStatus(p);
+                    }
                     var fraction = p.DimensionCount > 0
                         ? ((p.DimensionIndex - 1) + (p.Total > 0 ? (double)p.Done / p.Total : 0)) / p.DimensionCount
                         : 0;
-                    AssessmentProgressBar.Value = 80 + 18 * fraction;
+                    UpdateAssessmentProgress(80 + 18 * fraction, animate: true);
                 });
                 quotaOutcome = await QuotaService.RunAsync(gateway, key, model, proto,
-                    quotaOptions, quotaProgress, _assessmentCts.Token);
+                    quotaOptions, quotaProgress, _assessmentCts.Token,
+                    priorResults: priorQuota,
+                    priorTotalRequests: cp.Quota.TotalRequests,
+                    dimensionCompleted: (dimResult, totalReq) =>
+                    {
+                        cp.Quota.CompletedDimensions.Add(dimResult);
+                        cp.Quota.TotalRequests = totalReq;
+                        AssessmentCheckpointStore.Save(cp);
+                    });
+                HideAssessmentCooldown();
                 _quotaOutcome = quotaOutcome;
             }
 
+            SetAssessmentPhase(4);
             SetAssessmentStatus(() => Loc.T("正在生成评估报告…", "Generating assessment report…"));
             UpdateAssessmentTiming();
             // 顶层指标取 32K 档（没有就取第一个输入档）；场景容量由各自对应的输入档决定。
@@ -377,7 +555,7 @@ public partial class MainWindow
             _assessmentProtocol = proto;
 
             ApplyAssessment(assessment);
-            AssessmentProgressBar.Value = 100;
+            CompleteAssessmentProgressVisual();
             AssessmentHtmlButton.IsEnabled = AssessmentPdfButton.IsEnabled = AssessmentMdButton.IsEnabled = true;
 
             Directory.CreateDirectory(ConfigStore.DefaultOutputDir);
@@ -396,6 +574,8 @@ public partial class MainWindow
             _assessmentLastSeconds = (DateTime.Now - _assessmentRunStarted).TotalSeconds;
             _assessmentLastPlanned = allLevels.Sum(r => r.Planned)
                                      + (quotaOutcome?.TotalRequests ?? 0);
+            AssessmentCheckpointStore.Delete();
+            _activeCheckpoint = null;
             StopAssessmentTimer();
             UpdateAssessmentTiming(true);
             UpdateAssessmentEstimate();
@@ -404,12 +584,28 @@ public partial class MainWindow
         }
         catch (OperationCanceledException)
         {
-            SetAssessmentStatus("评估已停止", "Assessment stopped");
-            SetAssessmentHeadline(() => Loc.T("已停止，未生成报告。", "Stopped; no report generated."));
+            if (_activeCheckpoint is not null)
+            {
+                _activeCheckpoint.Status = "stopped";
+                _activeCheckpoint.StopMessage = Loc.T("手动停止", "Stopped manually");
+                AssessmentCheckpointStore.Save(_activeCheckpoint);
+            }
+            StopAssessmentAnimations();
+            SetAssessmentStatus("评估已停止，断点已保存", "Assessment stopped; checkpoint saved");
+            SetAssessmentHeadline(() => Loc.T("已停止，断点已保存；点击上方「继续评估」可从已完成档位继续。",
+                "Stopped; checkpoint saved. Click “Resume Assessment” above to continue from the completed levels."));
         }
         catch (Exception ex)
         {
-            SetAssessmentStatus("评估失败", "Assessment failed");
+            if (_activeCheckpoint is not null)
+            {
+                _activeCheckpoint.Status = "failed";
+                _activeCheckpoint.ErrorMessage = ex.Message;
+                _activeCheckpoint.StopMessage = Loc.T("异常中断", "Interrupted by error");
+                AssessmentCheckpointStore.Save(_activeCheckpoint);
+            }
+            StopAssessmentAnimations();
+            SetAssessmentStatus("评估失败，断点已保存", "Assessment failed; checkpoint saved");
             SetAssessmentHeadlineText(ex.Message);
             MessageBox.Show(this, ex.Message, Loc.T("评估失败", "Assessment Failed"),
                 MessageBoxButton.OK, MessageBoxImage.Error);
@@ -428,6 +624,8 @@ public partial class MainWindow
             }
             _assessmentCts?.Dispose();
             _assessmentCts = null;
+            _activeCheckpoint = null;
+            RefreshAssessmentCheckpointCard();
         }
     }
 
@@ -470,13 +668,15 @@ public partial class MainWindow
         var singleRequest = 2 + Math.Min(profile.MaxTokens, 64) / 40.0;
         return singleRounds * singleRequest
                + levels.Count * Math.Max(1, rounds) * fullRequest * 0.8
-               + (includeQuota ? 90 : 0);
+               + (includeQuota ? 240 : 0);
     }
 
     private void StartAssessmentTimer()
     {
         StopAssessmentTimer();
-        _assessmentTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _lastAssessmentTimingTextUpdate = DateTime.MinValue;
+        // 100ms 刷新用于平滑冷却倒计时与动效；文字行节流到约 400ms 一次。
+        _assessmentTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _assessmentTimer.Tick += (_, _) => UpdateAssessmentTiming();
         _assessmentTimer.Start();
     }
@@ -491,8 +691,12 @@ public partial class MainWindow
     private void UpdateAssessmentTiming(bool finished = false)
     {
         if (AssessmentTimingText is null || _assessmentStartedAt == default) return;
-        var elapsed = DateTime.Now - _assessmentStartedAt;
-        var progress = Math.Clamp(AssessmentProgressBar?.Value ?? 0, 0, 100);
+        UpdateAssessmentCooldownVisual();
+        var now = DateTime.Now;
+        if (!finished && (now - _lastAssessmentTimingTextUpdate).TotalMilliseconds < 400) return;
+        _lastAssessmentTimingTextUpdate = now;
+        var elapsed = now - _assessmentStartedAt;
+        var progress = Math.Clamp(_assessmentProgressTarget > 0 ? _assessmentProgressTarget : AssessmentProgressBar?.Value ?? 0, 0, 100);
         double remaining;
         if (finished)
         {
@@ -507,13 +711,13 @@ public partial class MainWindow
         {
             remaining = Math.Max(0, _assessmentEstimateSeconds - elapsed.TotalSeconds);
         }
-        var eta = DateTime.Now.AddSeconds(Math.Max(0, remaining));
+        var eta = now.AddSeconds(Math.Max(0, remaining));
         AssessmentTimingText.Text = finished
             ? Loc.F("总用时 {0} · 共 {1} 个请求", "Total time {0} · {1} requests",
                 FormatDuration(elapsed), _assessmentPlanned)
-            : Loc.F("已用 {0} · 进度 {1:0}% · 预计剩余 {2} · 预计 {3:HH:mm:ss} 结束",
-                "Elapsed {0} · Progress {1:0}% · Remaining {2} · ETA {3:HH:mm:ss}",
-                FormatDuration(elapsed), progress,
+            : Loc.F("已用 {0} · 预计剩余 {1} · 预计 {2:HH:mm:ss} 结束",
+                "Elapsed {0} · Remaining {1} · ETA {2:HH:mm:ss}",
+                FormatDuration(elapsed),
                 FormatDuration(TimeSpan.FromSeconds(Math.Max(0, remaining))), eta);
     }
 

@@ -99,7 +99,7 @@ public static partial class Reports
         var topCards = $"<div class=\"cards cards-primary\">{textQpsCards}</div>" +
                        $"<div class=\"cards cards-secondary cards-3\">{textSecondaryCards}</div>";
         var readingNote = "<p class=\"note-line\">" + Loc.T(
-            "以下顶部卡片只描述<strong>文本按次数场景</strong>；缓存、定时长容量与多模态识别的请求量/成功率在第 2 节单列，不混入文本分位。TTFT 是第一个非空输出 token（流式思考时含思考）；跨场景比较需对齐输入长度、推理开关与思考强度。",
+            "以下顶部卡片只描述<strong>文本按次数场景</strong>；缓存命中验证与多模态识别的请求量/成功率在第 2 节单列，不混入文本分位。TTFT 是第一个非空输出 token（流式思考时含思考）；跨场景比较需对齐输入长度、推理开关与思考强度。",
             "The top cards describe <strong>fixed-count text scenarios only</strong>; cache, timed-capacity, and multimodal request counts/success rates are listed separately in Section 2 and never mixed into text percentiles. TTFT is the first non-empty output token (including streamed reasoning); comparisons must align input length, reasoning mode, and reasoning effort.") + "</p>";
 
         // ---------- 1. Conclusion & risks ----------
@@ -589,7 +589,7 @@ public static partial class Reports
             new[] { Loc.T("模型档位（用于同类 SLO 参考）", "Model tier (for peer SLO reference)"),
                 Esc(tierLabel) + (string.IsNullOrWhiteSpace(modelTierLabel) || modelTierLabel == tierLabel ? "" : $" · {Esc(modelTierLabel)}") },
             new[] { Loc.T("协议 / 客户端", "Protocol / Client"), $"{Esc(protocol)} · Token Lens · WPF / .NET 8" },
-            new[] { Loc.T("负载", "Load"), Loc.F("并发/容量矩阵 + 代表性用例；{0} 轮 × 每场景 {1} 次，{2} 个场景（文本场景 {3} + 用例 {4}）",
+            new[] { Loc.T("负载", "Load"), Loc.F("代表性功能用例 + 缓存命中验证；{0} 轮 × 每场景 {1} 次，{2} 个场景（文本场景 {3} + 用例 {4}）",
                 "Concurrency/capacity matrix + representative cases; {0} rounds × {1} runs per scenario, {2} scenarios (text scenarios {3} + cases {4})",
                 rounds, repeat, scenarioCount, textScenarioCount, caseCount) },
             new[] { Loc.T("成功判据", "Success criteria"), Loc.T("有效成功按 HTTP 2xx 且返回有效输出计；HTTP 200 但无任何输出记为有效输出失败",
@@ -610,7 +610,7 @@ public static partial class Reports
         appendix.Append("</table></div>");
         appendix.Append(Loc.T("""
         <h3>测试方法与口径</h3><ul class="findings">
-        <li><b>测试项来源</b>：覆盖并发/容量矩阵与代表性用例，对应客户报告中的 L2 与 L7 层；勾选「测试多模态识别」时追加 L8 图片/视频识别场景。</li>
+        <li><b>测试项来源</b>：覆盖代表性用例（L7）与缓存命中验证（D1–D5）；勾选「测试多模态识别」时追加 L8 图片/视频识别场景。持续容量请使用「负载压测 · 定时持续」，业务容量折算请使用「服务能力评估」。</li>
         <li><b>多模态识别</b>：使用 exe 同目录 samples 文件夹中的固定图片/视频作为输入，每个素材发一条请求，要求模型描述内容、识别文字与图表；TTFT 包含上传与视觉编码耗时，仅用于衡量识别效率。<b>多模态与文本的成功率、TTFT、TPOT、端到端分位数全部独立计算，不合并样本、不互相插值</b>；报告中的“文本场景”只使用文本对话请求。</li>
         <li><b>请求构造</b>：按目标输入 token 数拼接背景材料与任务指令（中文约 1.5 字/token），每条请求独立，避免前缀缓存抬高吞吐。</li>
         <li><b>执行方式</b>：每个场景按设定并发同时发起请求，每路重复 N 次；并发与串行分开统计；同一场景多轮合并出总分布，同时保留轮间对照。</li>
@@ -626,7 +626,7 @@ public static partial class Reports
         </ul>
         """, """
         <h3>Test Methodology &amp; Definitions</h3><ul class="findings">
-        <li><b>Test item source</b>: covers the concurrency/capacity matrix and representative cases, corresponding to L2 and L7 layers in customer reports; when “Test multimodal recognition” is checked, L8 image/video recognition scenarios are added.</li>
+        <li><b>Test item source</b>: covers representative cases (L7) and cache-hit validation (D1–D5); when “Test multimodal recognition” is checked, L8 image/video recognition scenarios are added. Use Load Test · Timed Duration for sustained capacity and Capability Assessment for business capacity.</li>
         <li><b>Multimodal recognition</b>: uses the fixed images/videos in the samples folder next to the exe as inputs, sending one request per asset and asking the model to describe the content and recognize text and charts; TTFT includes upload and vision encoding time and only measures recognition efficiency. <b>Success rate, TTFT, TPOT, and end-to-end percentiles for multimodal and text are computed completely independently—samples are never merged or interpolated</b>; the “Text Scenarios” section only uses text chat requests.</li>
         <li><b>Request construction</b>: concatenates background material and task instructions to the target input token count (about 1.5 Chinese characters per token); each request is independent to avoid prefix caching inflating throughput.</li>
         <li><b>Execution</b>: each scenario fires requests concurrently at the configured concurrency, each worker repeats N times; concurrent and serial results are reported separately; rounds of the same scenario are pooled for the overall distribution while keeping round-to-round comparison.</li>
@@ -697,6 +697,7 @@ public static partial class Reports
         LoadMode.Ladder => Loc.T("自动阶梯", "Auto ladder"),
         LoadMode.Burst => Loc.T("突发/爬升", "Burst ramp"),
         LoadMode.Mixed => Loc.T("混合负载", "Mixed load"),
+        LoadMode.Duration => Loc.T("定时持续（固定并发）", "Timed duration (fixed concurrency)"),
         _ => Loc.T("固定并发（闭环）", "Fixed concurrency (closed loop)"),
     };
 
@@ -713,8 +714,15 @@ public static partial class Reports
         {
             pairs.Add((Loc.T("阶梯", "Ladder"), Loc.F("1→2→4…→{0}；每档 {1} 轮", "1→2→4…→{0}; {1} rounds per level", options.Concurrency, options.Rounds)));
             pairs.Add((Loc.T("自动停止", "Auto stop"), options.AutoStop
-                ? Loc.T("成功率 <95%、限流 ≥5% 或 TTFT P95 超稳定基线 5 倍", "Success rate <95%, throttling ≥5%, or TTFT P95 over 5× the stable baseline")
+                ? Loc.T("持续失败（失败≥2 且失败率≥1%）/全部失败，或 P95 首 Token 超体验阈值或稳定基线 5 倍（样本≥20 才判定）",
+                    "Sustained failures (≥2 failures and ≥1% failure rate) / all failed, or P95 TTFT over the experience threshold or 5× the stable baseline (requires ≥20 samples)")
                 : Loc.T("已关闭（强制跑满所选阶梯）", "Off (runs the full selected ladder)")));
+        }
+        else if (options.Mode == LoadMode.Duration)
+        {
+            pairs.Add((Loc.T("并发", "Concurrency"), Loc.F("{0} 路（固定并发持续）", "{0} streams (fixed concurrency)", options.Concurrency)));
+            pairs.Add((Loc.T("持续时长", "Duration"), Loc.F("{0:0.#} 秒", "{0:0.#} s", options.DurationSeconds)));
+            pairs.Add((Loc.T("计划请求数", "Planned requests"), Loc.T("按实际完成数统计", "Counted by actual completions")));
         }
         else if (options.Mode == LoadMode.Burst)
         {

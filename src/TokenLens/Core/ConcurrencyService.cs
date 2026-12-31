@@ -14,6 +14,8 @@ public enum LoadMode
     Burst,
     /// <summary>混合负载：按权重在多个请求类别（不同提示词/系统提示/输出上限）间随机投放。</summary>
     Mixed,
+    /// <summary>定时持续：固定并发持续指定时长（吸收持续容量压测，不看固定请求数）。</summary>
+    Duration,
 }
 
 /// <summary>混合负载中的一个请求类别：权重越大被选中的概率越高。</summary>
@@ -70,6 +72,8 @@ public sealed record LoadOptions
     public double RampFactor { get; init; } = 1.5;
     /// <summary>爬坡起始并发。</summary>
     public int StartConcurrency { get; init; } = 1;
+    /// <summary>定时持续模式的总时长（秒）。</summary>
+    public double DurationSeconds { get; init; } = 600;
     /// <summary>阶梯模式遇到小样本偶发 429 时，短暂等待后复测同一档一次再决定是否停止。</summary>
     public bool ConfirmSporadicThrottle { get; init; }
     /// <summary>偶发限流确认复测前的冷却毫秒数。</summary>
@@ -149,6 +153,8 @@ public sealed record LevelResult
 
     public double SuccessRate => Planned == 0 ? 0 : 100.0 * Success / Planned;
     public double GoodRate => Success == 0 ? 0 : 100.0 * GoodCount / Success;
+    /// <summary>成功样本不足 20：P95 与自动停止判定可信度低。</summary>
+    public bool LowSample => Samples < 20 || Planned < 5;
 
     public double Rpm => WallMs > 0 ? Planned * 60000.0 / WallMs : 0;
     public double SuccessRpm => WallMs > 0 ? Success * 60000.0 / WallMs : 0;
@@ -173,6 +179,7 @@ public static class ConcurrencyService
     private sealed class Counter
     {
         private int _value;
+        public Counter(int initial = 0) { _value = initial; }
         public int Increment() => Interlocked.Increment(ref _value);
     }
 
@@ -181,20 +188,30 @@ public static class ConcurrencyService
         LoadOptions options, bool agentMode, string prompt, string systemPrompt, int maxTokens,
         IProgress<(string Model, int Done, int Total, int ModelIndex, int ModelCount)>? progress,
         CancellationToken ct, bool? reasoningOn = null, bool officialReasoning = false,
-        string? reasoningEffort = null, IReadOnlyDictionary<string, ModelCapability>? capabilities = null)
+        string? reasoningEffort = null, IReadOnlyDictionary<string, ModelCapability>? capabilities = null,
+        IReadOnlyList<int>? ladderOverride = null, int skipLevels = 0,
+        IReadOnlyList<LevelResult>? priorLevels = null,
+        Action<string, LevelResult>? levelCompleted = null)
     {
-        var levels = options.Mode == LoadMode.Ladder
-            ? (options.RampFactor > 1.01
-                ? BuildRamp(options.StartConcurrency, options.Concurrency, options.RampFactor)
-                : BuildLadder(options.Concurrency))
+        var fullLevels = options.Mode == LoadMode.Ladder
+            ? (ladderOverride is { Count: > 0 }
+                ? ladderOverride.ToArray()
+                : options.RampFactor > 1.01
+                    ? BuildRamp(options.StartConcurrency, options.Concurrency, options.RampFactor)
+                    : BuildLadder(options.Concurrency))
             : new[] { Math.Max(1, options.Concurrency) };
+        var levels = skipLevels > 0
+            ? fullLevels.Skip(Math.Min(skipLevels, fullLevels.Length)).ToArray()
+            : fullLevels;
         var rounds = Math.Max(1, options.Rounds);
         var totalPerModel = options.Mode switch
         {
             LoadMode.Rate or LoadMode.Mixed => Math.Clamp(options.TotalRequests, 1, 5000),
             LoadMode.Burst => EstimateBurstTotal(options),
-            _ => levels.Sum(level => level * rounds),
+            LoadMode.Duration => 0,
+            _ => fullLevels.Sum(level => level * rounds),
         };
+        var initialDone = priorLevels?.Sum(l => l.Planned) ?? 0;
         var collected = new List<LevelResult>();
         var stopReasons = new List<string>();
 
@@ -205,7 +222,7 @@ public static class ConcurrencyService
             var capability = capabilities?.GetValueOrDefault(model);
             var (reasoning, effort, budget, _) = BenchmarkService.ResolveRunPlan(
                 model, maxTokens, reasoningOn, officialReasoning, reasoningEffort, capability);
-            var counter = new Counter();
+            var counter = new Counter(initialDone);
             var mapModel = model;
             var mapIndex = index;
             void OnDone()
@@ -231,6 +248,11 @@ public static class ConcurrencyService
             }
 
             LevelResult? baseline = null;
+            if (priorLevels is { Count: > 0 })
+            {
+                var trusted = priorLevels.Where(l => l.Samples >= 20).ToList();
+                baseline = trusted.Count > 0 ? trusted[^1] : priorLevels[^1];
+            }
             foreach (var level in levels)
             {
                 ct.ThrowIfCancellationRequested();
@@ -242,56 +264,60 @@ public static class ConcurrencyService
                         systemPrompt, options, reasoning, effort, capability, OnDone, ct),
                     LoadMode.Mixed => await RunMixedLevelAsync(baseUrl, apiKey, model, proto, budget,
                         options, reasoning, effort, capability, OnDone, ct),
+                    LoadMode.Duration => await RunDurationLevelAsync(baseUrl, apiKey, model, proto, budget, prompt,
+                        systemPrompt, options, reasoning, effort, capability, OnDone, ct),
                     _ => await RunClosedLevelAsync(baseUrl, apiKey, model, proto, budget, prompt,
                         systemPrompt, level, rounds, options, reasoning, effort,
                         capability, OnDone, ct),
                 };
 
                 collected.Add(result);
-                // 最高档没有下一级可停，降级情况直接体现在结果表里
-                if (options.Mode != LoadMode.Ladder || level == levels[^1]) continue;
-                if (!options.AutoStop) continue;
-
-                // 用至少 10 个样本的档位做基线，避免 1 路只有 1 个样本时 P95 抖动导致提前停止。
-                baseline ??= result;
-                if (baseline.Samples < 10 && result.Samples >= 10)
-                    baseline = result;
-                var reason = ShouldStop(result, baseline, options.StopPolicy);
-                if (reason.Length == 0) continue;
-
-                // 小样本偶发 429（例如 9 路里 3 个被拒）可能只是上一档超限后的短暂余波：
-                // 短暂冷却后复测同一档一次；复测通过则按复测结果继续爬坡，避免一档偶发失败终结整档。
-                if (options.ConfirmSporadicThrottle
-                    && options.StopPolicy == StopPolicy.Sustained
-                    && options.Mode == LoadMode.Ladder
-                    && ShouldConfirmSporadicThrottle(result))
+                string stopReason = "";
+                var isLastLevel = level == levels[^1];
+                if (options.Mode == LoadMode.Ladder && !isLastLevel && options.AutoStop)
                 {
-                    var delayMs = Math.Max(0, options.ConfirmRetryDelayMs);
-                    if (delayMs > 0)
-                        await Task.Delay(delayMs, ct).ConfigureAwait(false);
-                    ct.ThrowIfCancellationRequested();
-                    var retry = await RunClosedLevelAsync(baseUrl, apiKey, model, proto, budget, prompt,
-                        systemPrompt, level, rounds, options, reasoning, effort,
-                        capability, OnDone, ct).ConfigureAwait(false);
-                    var retryReason = ShouldStop(retry, baseline, options.StopPolicy);
-                    retry = retry with
+                    // 基线只用样本 ≥20 的健康档，避免 1~2 个样本的 P95 抖动导致提前停止。
+                    if (baseline is null || (baseline.Samples < 20 && result.Samples >= 20))
+                        baseline = result;
+                    stopReason = ShouldStop(result, baseline, options.StopPolicy);
+
+                    // 小样本偶发 429（例如 9 路里 3 个被拒）可能只是上一档超限后的短暂余波：
+                    // 短暂冷却后复测同一档一次；复测通过则按复测结果继续爬坡，避免一档偶发失败终结整档。
+                    if (stopReason.Length > 0
+                        && options.ConfirmSporadicThrottle
+                        && options.StopPolicy == StopPolicy.Sustained
+                        && ShouldConfirmSporadicThrottle(result))
                     {
-                        RetryNote = retryReason.Length == 0
-                            ? Loc.F("首测并发 {0} 路偶发 429×{1}（{2}），等待 {3:0.#} 秒后复测通过，结果按复测计",
-                                "First run at concurrency {0} had sporadic 429×{1} ({2}); passed on confirmation retry after {3:0.#}s; retry result used",
-                                level, result.Throttled, result.ErrorSummary, delayMs / 1000.0)
-                            : Loc.F("首测并发 {0} 路偶发 429×{1}（{2}），等待 {3:0.#} 秒后复测仍限流（429×{4}）",
-                                "First run at concurrency {0} had sporadic 429×{1} ({2}); confirmation retry after {3:0.#}s was still throttled (429×{4})",
-                                level, result.Throttled, result.ErrorSummary, delayMs / 1000.0, retry.Throttled),
-                    };
-                    collected[^1] = retry;
-                    result = retry;
-                    reason = retryReason;
-                    if (reason.Length == 0) continue;
+                        var delayMs = Math.Max(0, options.ConfirmRetryDelayMs);
+                        if (delayMs > 0)
+                            await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                        ct.ThrowIfCancellationRequested();
+                        var retry = await RunClosedLevelAsync(baseUrl, apiKey, model, proto, budget, prompt,
+                            systemPrompt, level, rounds, options, reasoning, effort,
+                            capability, OnDone, ct).ConfigureAwait(false);
+                        var retryReason = ShouldStop(retry, baseline, options.StopPolicy);
+                        retry = retry with
+                        {
+                            RetryNote = retryReason.Length == 0
+                                ? Loc.F("首测并发 {0} 路偶发 429×{1}（{2}），等待 {3:0.#} 秒后复测通过，结果按复测计",
+                                    "First run at concurrency {0} had sporadic 429×{1} ({2}); passed on confirmation retry after {3:0.#}s; retry result used",
+                                    level, result.Throttled, result.ErrorSummary, delayMs / 1000.0)
+                                : Loc.F("首测并发 {0} 路偶发 429×{1}（{2}），等待 {3:0.#} 秒后复测仍限流（429×{4}）",
+                                    "First run at concurrency {0} had sporadic 429×{1} ({2}); confirmation retry after {3:0.#}s was still throttled (429×{4})",
+                                    level, result.Throttled, result.ErrorSummary, delayMs / 1000.0, retry.Throttled),
+                        };
+                        collected[^1] = retry;
+                        result = retry;
+                        stopReason = retryReason;
+                    }
                 }
 
-                stopReasons.Add(Loc.F("{0} 在并发 {1} 停止：{2}", "{0} stopped at concurrency {1}: {2}", model, level, reason));
-                break;
+                levelCompleted?.Invoke(model, result);
+                if (stopReason.Length > 0)
+                {
+                    stopReasons.Add(Loc.F("{0} 在并发 {1} 停止：{2}", "{0} stopped at concurrency {1}: {2}", model, level, stopReason));
+                    break;
+                }
             }
             // 阶梯中途停止只结束当前模型的加压，其余选中模型继续各自测
         }
@@ -341,7 +367,7 @@ public static class ConcurrencyService
         return levels.Distinct().ToArray();
     }
 
-    private static string ShouldStop(LevelResult current, LevelResult baseline, StopPolicy policy)
+    private static string ShouldStop(LevelResult current, LevelResult? baseline, StopPolicy policy)
     {
         if (policy == StopPolicy.Off) return "";
         if (policy == StopPolicy.FirstError &&
@@ -350,21 +376,32 @@ public static class ConcurrencyService
                 ? Loc.F("首个 429（{0} 次）", "First 429 ({0} occurrences)", current.Throttled)
                 : Loc.F("首个错误（失败 {0} 个）", "First error ({0} failed)", current.Failed);
 
-        var errorRate = current.Planned > 0
-            ? 100.0 * Math.Max(0, current.Planned - current.Success) / current.Planned
-            : 0;
-        if (errorRate >= 1.0 || current.SuccessRate < 99)
+        var failed = Math.Max(0, current.Planned - current.Success);
+        var errorRate = current.Planned > 0 ? 100.0 * failed / current.Planned : 0;
+        var allFailed = current.Planned > 0 && current.Success == 0;
+        // 持续失败：至少 2 个失败且失败率 ≥1% 或成功率 <99%，避免小样本偶发单错直接终止；
+        // 全部失败（包括 1 路档 1/1 失败）仍立即停止。
+        var sustained = failed >= 2 && (errorRate >= 1.0 || current.SuccessRate < 99);
+        if (allFailed || sustained)
         {
             if (current.Throttled > 0)
                 return Loc.F("持续限流（429 {0} 次，错误率 {1:F1}%）",
                     "Sustained rate limiting (429 ×{0}, error rate {1:F1}%)", current.Throttled, errorRate);
             if (current.Failed > 0)
                 return Loc.F("持续失败（失败 {0} 个，错误率 {1:F1}%）",
-                    "Sustained failures ({0} failed, error rate {1:F1}%)", current.Failed, errorRate);
+                    "Sustained failures ({0} failed, error rate {1:F1}%)", failed, errorRate);
         }
-        if (baseline.TtftP95 is double b && b > 0 && current.TtftP95 is double p && p > b * 5)
-            return Loc.F("P95 首 Token 达基线的 {0:F1} 倍",
-                "P95 Time to First Token reached {0:F1}× baseline", p / b);
+        // 样本足够时才用 P95 判定，避免 1~2 个样本的抖动误停。
+        if (current.Samples >= 20)
+        {
+            if (current.TtftP95 is double p95 && p95 > current.TtftSloMs)
+                return Loc.F("P95 首 Token {0:0} ms 超过体验阈值 {1:0} ms",
+                    "P95 Time to First Token {0:0} ms exceeds the {1:0} ms experience threshold", p95, current.TtftSloMs);
+            if (baseline is { Samples: >= 20, TtftP95: double b } && b > 0
+                && current.TtftP95 is double p && p > b * 5)
+                return Loc.F("P95 首 Token 达基线的 {0:F1} 倍",
+                    "P95 Time to First Token reached {0:F1}× baseline", p / b);
+        }
         return "";
     }
 
@@ -465,6 +502,42 @@ public static class ConcurrencyService
         sw.Stop();
         return Summarize(model, Loc.T("固定速率", "Fixed Rate"), 0, 0, rate, total, results, samples,
             sw.Elapsed.TotalMilliseconds, options.TtftSloMs);
+    }
+
+    /// <summary>定时持续：固定并发持续指定时长，直到时间到为止；计划请求数按实际完成数统计。</summary>
+    private static async Task<LevelResult> RunDurationLevelAsync(
+        string baseUrl, string apiKey, string model, string proto, int budget,
+        string prompt, string system, LoadOptions options,
+        bool? reasoning, string? effort, ModelCapability? capability, Action onDone, CancellationToken ct)
+    {
+        var duration = Math.Clamp(options.DurationSeconds, 0.1, 86400);
+        var concurrency = Math.Max(1, options.Concurrency);
+        var results = new List<StreamResult>();
+        var samples = new List<RequestSample>();
+        var sw = Stopwatch.StartNew();
+        var deadline = sw.Elapsed + TimeSpan.FromSeconds(duration);
+        async Task Worker()
+        {
+            while (!ct.IsCancellationRequested && sw.Elapsed < deadline)
+            {
+                var result = await SendOneAsync(baseUrl, apiKey, model, proto, budget, prompt, system,
+                    options.RandomizePrompt, reasoning, effort, capability, options.TimeoutSeconds, ct,
+                    options.CacheControl, options.SharedPrefix).ConfigureAwait(false);
+                var completedAt = sw.Elapsed.TotalSeconds;
+                result.CompletedAt = completedAt;
+                lock (results)
+                {
+                    results.Add(result);
+                    samples.Add(SampleOf(completedAt, result));
+                }
+                onDone();
+            }
+        }
+        var workers = Enumerable.Range(0, concurrency).Select(_ => Task.Run(Worker, ct)).ToArray();
+        await Task.WhenAll(workers).ConfigureAwait(false);
+        sw.Stop();
+        return Summarize(model, Loc.T("定时持续", "Timed Duration"), concurrency, 0, null,
+            results.Count, results, samples, sw.Elapsed.TotalMilliseconds, options.TtftSloMs);
     }
 
     /// <summary>

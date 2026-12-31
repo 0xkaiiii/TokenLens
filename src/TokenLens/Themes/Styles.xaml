@@ -971,6 +971,21 @@
   </Style>
 
   <!-- 分段选择容器：灰底胶囊，内部 RadioButton 用 SegButton -->
+  <!-- 运行进度阶段胶囊 -->
+  <Style x:Key="StepChip" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource ControlFillBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="999"/>
+    <Setter Property="Padding" Value="8,2"/>
+    <Setter Property="Margin" Value="0,0,5,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="StepChipText" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="10.5"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
   <Style x:Key="SegGroup" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource ControlFillBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource StrokeBrush}"/>

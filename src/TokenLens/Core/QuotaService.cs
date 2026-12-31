@@ -21,9 +21,7 @@ public enum QuotaDimension
     OutputTpm = 8,
     /// <summary>最大并发长流数。</summary>
     Concurrency = 16,
-    /// <summary>突发限流：快速爬升，观察是否在未超 TPM 时触发 429。</summary>
-    Burst = 32,
-    All = Rpm | Tpm | InputTpm | OutputTpm | Concurrency | Burst,
+    All = Rpm | Tpm | InputTpm | OutputTpm | Concurrency,
 }
 
 /// <summary>探测到 429 后服务端表现出的行为。</summary>
@@ -59,6 +57,13 @@ public sealed record QuotaOptions
     public int CooldownMs { get; init; } = 1000;
     /// <summary>遇到首个 429 时是否立即结束该维度。</summary>
     public bool StopOnFirst429 { get; init; } = true;
+    /// <summary>偶发 429 确认复测：单次少量 429 先冷却复测一次，避免瞬时抖动直接结束维度。</summary>
+    public bool ConfirmSporadicThrottle { get; init; } = true;
+    public int ConfirmRetryDelayMs { get; init; } = 3000;
+    /// <summary>某维度触发限流后，进入下一维度前的窗口冷却秒数（覆盖常见 60 秒滑动窗口）。</summary>
+    public int SettleAfterTripSeconds { get; init; } = 60;
+    /// <summary>开始探测前的初始冷却秒数（例如评估跑到配额阶段前，先让前面压测的窗口滑出）。</summary>
+    public int InitialSettleSeconds { get; init; } = 0;
     /// <summary>已知的 RPM 官方值（可选，仅用于报告对照）。</summary>
     public int? KnownRpm { get; init; }
     /// <summary>已知的 TPM 官方值（可选，仅用于报告对照）。</summary>
@@ -69,7 +74,12 @@ public sealed record QuotaOptions
 
 /// <summary>探测进度：按维度 + 档位上报。</summary>
 public sealed record QuotaProgress(
-    QuotaDimension Dimension, int DimensionIndex, int DimensionCount, string Phase, int Done, int Total);
+    QuotaDimension Dimension, int DimensionIndex, int DimensionCount, string Phase, int Done, int Total)
+{
+    public bool IsCooldown { get; init; }
+    public double CooldownTotalSeconds { get; init; }
+    public double CooldownRemainingSeconds { get; init; }
+}
 
 /// <summary>单个探测档位（一个速率或一个并发数）的结果。</summary>
 public sealed record QuotaStageResult
@@ -112,7 +122,11 @@ public sealed record QuotaDimensionResult
     /// <summary>从错误文本中解析到的 Retry-After 信息（若有）。</summary>
     public string? RetryAfter { get; init; }
     public string Note { get; init; } = "";
-    /// <summary>建议安全值：最后成功值 × 0.7。</summary>
+    /// <summary>样本或档位覆盖不足，结论置信度低。</summary>
+    public bool LowConfidence { get; init; }
+    /// <summary>置信度说明（预算不足、样本过少等）。</summary>
+    public string ConfidenceNote { get; init; } = "";
+    /// <summary>建议安全值：最后成功值 × 0.7（保守下限）。</summary>
     public double? SuggestedSafeValue => LastSuccessValue is { } v ? v * 0.7 : null;
 
     public string Name => QuotaService.DimensionName(Dimension);
@@ -167,62 +181,101 @@ public sealed record QuotaOutcome
 
 /// <summary>
 /// 配额与限流画像探测引擎：逐维度做阶梯加压，识别 RPM / TPM / 输入·输出 TPM /
-/// 并发 / 突发 的上限与 429 行为。所有探测都受请求预算、超时与取消约束。
+/// 并发 的上限与 429 行为。所有探测都受请求预算、超时与取消约束。
 /// </summary>
 public static class QuotaService
 {
     private static readonly QuotaDimension[] ProbeOrder =
     {
         QuotaDimension.Rpm, QuotaDimension.Tpm, QuotaDimension.InputTpm,
-        QuotaDimension.OutputTpm, QuotaDimension.Concurrency, QuotaDimension.Burst,
+        QuotaDimension.OutputTpm, QuotaDimension.Concurrency,
     };
 
     public static async Task<QuotaOutcome> RunAsync(
         string baseUrl, string apiKey, string model, string proto,
         QuotaOptions options, IProgress<QuotaProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<QuotaDimensionResult>? priorResults = null,
+        int priorTotalRequests = 0,
+        Action<QuotaDimensionResult, int>? dimensionCompleted = null)
     {
         options ??= new QuotaOptions();
         var started = DateTime.Now;
         var session = new Session(baseUrl, apiKey, model, proto ?? "openai", options, progress);
         var dimensions = ProbeOrder.Where(d => (options.Dimensions & d) != 0).ToList();
         session.DimensionCount = dimensions.Count;
+        session.TotalRequests = Math.Max(0, priorTotalRequests);
 
+        var priorMap = (priorResults ?? Array.Empty<QuotaDimensionResult>())
+            .Where(r => r is not null)
+            .GroupBy(r => r.Dimension)
+            .ToDictionary(g => g.Key, g => g.Last());
         var results = new List<QuotaDimensionResult>();
+        foreach (var d in dimensions)
+            if (priorMap.TryGetValue(d, out var prior)) results.Add(prior);
+        foreach (var prior in results)
+        {
+            if (prior.Dimension == QuotaDimension.Tpm) session.ObservedTpm = prior.LastSuccessValue;
+            if (prior.Dimension == QuotaDimension.Rpm) session.ObservedRpm = prior.LastSuccessValue;
+        }
+
         var cancelled = false;
         string? error = null;
-
+        double pendingSettleSeconds = 0;
+        var initialSettled = false;
         try
         {
-            // 预检：用 1 条短请求确认鉴权 / 模型可用，避免无效凭据下空耗数百请求
-            var pre = await session.SendAsync(session.ShortPrompt(), Math.Max(1, options.OutputTokens), 60, ct)
-                .ConfigureAwait(false);
-            session.TotalRequests++;
-            if (pre.Error is not null)
+            var hasRemaining = dimensions.Any(d => !priorMap.ContainsKey(d));
+            if (hasRemaining)
             {
-                var kind = ApiClient.ClassifyError(pre.Error, pre.StatusCode);
-                if (kind is "鉴权失败" or "模型不存在")
+                // 预检：用 1 条短请求确认鉴权 / 模型可用，避免无效凭据下空耗数百请求
+                var pre = await session.SendAsync(session.ShortPrompt(), Math.Max(1, options.OutputTokens), 60, ct)
+                    .ConfigureAwait(false);
+                session.TotalRequests++;
+                if (pre.Error is not null)
                 {
-                    return new QuotaOutcome
+                    var kind = ApiClient.ClassifyError(pre.Error, pre.StatusCode);
+                    if (kind is "鉴权失败" or "模型不存在")
                     {
-                        Options = options,
-                        StartedAt = started,
-                        FinishedAt = DateTime.Now,
-                        TotalRequests = session.TotalRequests,
-                        Error = Loc.F("预检失败（{0}）：{1}", "Precheck failed ({0}): {1}", kind, ApiClient.Truncate(pre.Error, 200)),
-                        SafeEnvelope = new QuotaSafeEnvelope { KnownRpm = options.KnownRpm, KnownTpm = options.KnownTpm },
-                    };
+                        return new QuotaOutcome
+                        {
+                            Results = results,
+                            Options = options,
+                            StartedAt = started,
+                            FinishedAt = DateTime.Now,
+                            TotalRequests = session.TotalRequests,
+                            Error = Loc.F("预检失败（{0}）：{1}", "Precheck failed ({0}): {1}", kind, ApiClient.Truncate(pre.Error, 200)),
+                            SafeEnvelope = new QuotaSafeEnvelope { KnownRpm = options.KnownRpm, KnownTpm = options.KnownTpm },
+                        };
+                    }
                 }
             }
 
-            foreach (var dimension in dimensions)
+            for (var di = 0; di < dimensions.Count; di++)
             {
+                var dimension = dimensions[di];
+                session.DimensionIndex = di + 1;
+                if (priorMap.ContainsKey(dimension)) continue;
                 ct.ThrowIfCancellationRequested();
-                session.DimensionIndex++;
+                if (!initialSettled && options.InitialSettleSeconds > 0)
+                {
+                    await session.SettleAsync(dimension, options.InitialSettleSeconds, ct).ConfigureAwait(false);
+                    initialSettled = true;
+                }
+                if (pendingSettleSeconds > 0)
+                {
+                    await session.SettleAsync(dimension, pendingSettleSeconds, ct).ConfigureAwait(false);
+                    pendingSettleSeconds = 0;
+                }
                 var result = await session.RunDimensionAsync(dimension, ct).ConfigureAwait(false);
                 results.Add(result);
                 if (dimension == QuotaDimension.Tpm) session.ObservedTpm = result.LastSuccessValue;
                 if (dimension == QuotaDimension.Rpm) session.ObservedRpm = result.LastSuccessValue;
+                dimensionCompleted?.Invoke(result, session.TotalRequests);
+                var tripped = result.First429Value is not null || result.Behavior != QuotaThrottleBehavior.NotTriggered;
+                pendingSettleSeconds = tripped
+                    ? Math.Max(options.SettleAfterTripSeconds, RetryAfterSeconds(result.RetryAfter))
+                    : 0;
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -234,13 +287,35 @@ public static class QuotaService
             error = ex.Message;
         }
 
+        var ordered = results
+            .OrderBy(r => Array.IndexOf(ProbeOrder, r.Dimension))
+            .ToList();
+        // 突发推断：RPM 阶梯触发 429 时，若 token 速率明显低于稳态 TPM 上限，提示可能存在突发桶/短窗口限制。
+        var rpmResult = ordered.FirstOrDefault(r => r.Dimension == QuotaDimension.Rpm);
+        var tpmResult = ordered.FirstOrDefault(r => r.Dimension == QuotaDimension.Tpm);
+        if (rpmResult is { First429Value: not null } && tpmResult?.LastSuccessValue is double tpmCap && tpmCap > 0)
+        {
+            var trippedPeakTpm = rpmResult.Stages
+                .Where(st => st.Tripped)
+                .Select(st => st.PeakTpm)
+                .DefaultIfEmpty(0)
+                .Max();
+            if (trippedPeakTpm > 0 && trippedPeakTpm < tpmCap * 0.8)
+            {
+                var note = Loc.F("突发推断：RPM 阶梯触发 429 时 token 速率约 {0:N0}/分，明显低于稳态 TPM 上限 {1:N0}/分，可能存在突发桶或短窗口限流（本版本未单独探测突发维度）。",
+                    "Burst inference: the RPM ladder tripped 429 at about {0:N0} tokens/min, well below the steady-state TPM cap of {1:N0}/min; a burst bucket or short-window limit may be present (burst is not probed as a separate dimension in this version).",
+                    trippedPeakTpm, tpmCap);
+                var idx = ordered.IndexOf(rpmResult);
+                ordered[idx] = rpmResult with { Note = rpmResult.Note + " " + note };
+            }
+        }
         var envelope = new QuotaSafeEnvelope
         {
-            RecommendedRpm = results.FirstOrDefault(r => r.Dimension == QuotaDimension.Rpm)?.SuggestedSafeValue,
-            RecommendedTpm = results.FirstOrDefault(r => r.Dimension == QuotaDimension.Tpm)?.SuggestedSafeValue,
-            RecommendedInputTpm = results.FirstOrDefault(r => r.Dimension == QuotaDimension.InputTpm)?.SuggestedSafeValue,
-            RecommendedOutputTpm = results.FirstOrDefault(r => r.Dimension == QuotaDimension.OutputTpm)?.SuggestedSafeValue,
-            RecommendedConcurrency = results.FirstOrDefault(r => r.Dimension == QuotaDimension.Concurrency)?.SuggestedSafeValue,
+            RecommendedRpm = ordered.FirstOrDefault(r => r.Dimension == QuotaDimension.Rpm)?.SuggestedSafeValue,
+            RecommendedTpm = ordered.FirstOrDefault(r => r.Dimension == QuotaDimension.Tpm)?.SuggestedSafeValue,
+            RecommendedInputTpm = ordered.FirstOrDefault(r => r.Dimension == QuotaDimension.InputTpm)?.SuggestedSafeValue,
+            RecommendedOutputTpm = ordered.FirstOrDefault(r => r.Dimension == QuotaDimension.OutputTpm)?.SuggestedSafeValue,
+            RecommendedConcurrency = ordered.FirstOrDefault(r => r.Dimension == QuotaDimension.Concurrency)?.SuggestedSafeValue,
             KnownRpm = options.KnownRpm,
             KnownTpm = options.KnownTpm,
             Factor = 0.7,
@@ -248,7 +323,7 @@ public static class QuotaService
 
         return new QuotaOutcome
         {
-            Results = results,
+            Results = ordered,
             Timeline = session.Timeline.ToList(),
             Options = options,
             StartedAt = started,
@@ -260,6 +335,17 @@ public static class QuotaService
         };
     }
 
+    private static double RetryAfterSeconds(string? retryAfter)
+    {
+        if (string.IsNullOrWhiteSpace(retryAfter)) return 0;
+        var match = Regex.Match(retryAfter, @"(\d+(?:\.\d+)?)\s*(ms|s)?", RegexOptions.IgnoreCase);
+        if (!match.Success) return 0;
+        var value = double.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+        return match.Groups[2].Success && match.Groups[2].Value.Equals("ms", StringComparison.OrdinalIgnoreCase)
+            ? value / 1000.0 : value;
+    }
+
     // ------------------------------------------------------------------ 文案 / 单位
 
     public static string DimensionName(QuotaDimension dimension) => dimension switch
@@ -269,7 +355,6 @@ public static class QuotaService
         QuotaDimension.InputTpm => Loc.T("输入 TPM", "Input TPM"),
         QuotaDimension.OutputTpm => Loc.T("输出 TPM", "Output TPM"),
         QuotaDimension.Concurrency => Loc.T("最大并发流", "Max Concurrent Streams"),
-        QuotaDimension.Burst => Loc.T("突发限流", "Burst Limit"),
         _ => dimension.ToString(),
     };
 
@@ -338,26 +423,8 @@ public static class QuotaService
                     .ConfigureAwait(false),
                 QuotaDimension.Concurrency => await RunConcurrencyDimensionAsync(
                     LongOutputPrompt(), OutputHeavyTokens(), 16, OutputHeavyTokens(), 180, ct).ConfigureAwait(false),
-                QuotaDimension.Burst => await RunBurstAsync(ct).ConfigureAwait(false),
                 _ => throw new ArgumentOutOfRangeException(nameof(dimension)),
             };
-        }
-
-        private async Task<QuotaDimensionResult> RunBurstAsync(CancellationToken ct)
-        {
-            var result = await RunRateDimensionAsync(QuotaDimension.Burst, ShortPrompt(),
-                Math.Max(1, _options.OutputTokens), _options.InputTokens, _options.OutputTokens,
-                90, _options.RampHoldSeconds, ct).ConfigureAwait(false);
-            var peakTpm = result.Stages.Where(s => !s.Tripped).Select(s => s.PeakTpm).DefaultIfEmpty(0).Max();
-            var note = result.First429Value is null
-                ? Loc.T("快速爬升期间未触发 429。", "No 429 triggered during the fast ramp.")
-                : ObservedTpm is > 0 && peakTpm < ObservedTpm * 0.8
-                    ? Loc.F("在约 {0:N0} TPM（低于稳态 TPM 上限 {1:N0}）即触发 429，疑似突发桶（burst）限流。",
-                        "429 triggered at about {0:N0} TPM (below the steady-state TPM cap of {1:N0}), suggesting a burst bucket limit.",
-                        peakTpm, ObservedTpm)
-                    : Loc.T("触发 429 时的 token 速率接近稳态 TPM 上限，更可能是持续速率限流而非突发桶。",
-                        "The token rate at 429 is close to the steady-state TPM cap, more likely sustained rate limiting than a burst bucket.");
-            return result with { Note = string.IsNullOrWhiteSpace(result.Note) ? note : result.Note + " " + note };
         }
 
         private async Task<QuotaDimensionResult> RunRateDimensionAsync(
@@ -376,8 +443,8 @@ public static class QuotaService
                 var remaining = Budget - used;
                 if (remaining < 1) break;
 
-                var byHold = (int)Math.Ceiling(rate * Math.Max(1, holdSeconds));
-                var count = Math.Clamp(Math.Min(perLevel, Math.Max(2, byHold)), 1, remaining);
+                var targetCount = Math.Max(2, (int)Math.Ceiling(rate * Math.Max(1, holdSeconds)));
+                var count = Math.Clamp(Math.Min(perLevel, targetCount), 1, remaining);
 
                 _progress?.Report(new QuotaProgress(dimension, DimensionIndex, DimensionCount,
                     Loc.F("{0} · {1:0.#} req/s", "{0} · {1:0.#} req/s", DimensionName(dimension), rate), li + 1, levels.Count));
@@ -386,14 +453,48 @@ public static class QuotaService
                     expectedIn, expectedOut, timeoutSec, ct).ConfigureAwait(false);
                 used += count;
                 TotalRequests += count;
-                stages.Add(stage);
+                if (count < targetCount * 0.8)
+                {
+                    stage.LowConfidence = true;
+                    stage.Note = Loc.F("请求预算受限：本档仅发出 {0}/{1} 个请求（约 {2:0.##} 秒），实际速率低于目标 {3:0.#} req/s",
+                        "Request budget limited this level to {0}/{1} requests (~{2:0.##}s), below the {3:0.#} req/s target",
+                        count, targetCount, Math.Max(0.2, stage.IssueSeconds), rate);
+                }
                 AddTimeline(dimension, SummarizeStage(stage));
 
+                if (IsTripped(stage) && _options.StopOnFirst429
+                    && _options.ConfirmSporadicThrottle && IsSporadicTrip(stage))
+                {
+                    var retry = await ConfirmRetryRateAsync(dimension, rate, count, prompt, maxTokens,
+                        expectedIn, expectedOut, timeoutSec, stage, ct).ConfigureAwait(false);
+                    used += count;
+                    TotalRequests += count;
+                    stage = retry;
+                }
+
+                stages.Add(stage);
                 if (IsTripped(stage) && _options.StopOnFirst429) break;
                 await CoolDownAsync(ct).ConfigureAwait(false);
             }
 
-            return BuildResult(dimension, stages);
+            return FinalizeDimension(BuildResult(dimension, stages), stages, dimension);
+        }
+
+        private async Task<StageRun> ConfirmRetryRateAsync(QuotaDimension dimension, double rate, int count,
+            string prompt, int maxTokens, int expectedIn, int expectedOut, int timeoutSec,
+            StageRun original, CancellationToken ct)
+        {
+            var delayMs = RetryDelayFor(original);
+            await Task.Delay(delayMs, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            var retry = await RunRateStageAsync(rate, count, prompt, maxTokens,
+                expectedIn, expectedOut, timeoutSec, ct).ConfigureAwait(false);
+            retry.LowConfidence = original.LowConfidence;
+            retry.Note = IsTripped(retry)
+                ? Loc.F("首次 429 经 {0:0.#} 秒冷却复测仍限流，确认触发", "First 429; confirmation retry after {0:0.#}s was still throttled, trip confirmed", delayMs / 1000.0)
+                : Loc.F("首次 429 经 {0:0.#} 秒冷却复测通过，按复测结果继续", "First 429; confirmation retry after {0:0.#}s passed; continuing with the retry result", delayMs / 1000.0);
+            AddTimeline(dimension, SummarizeStage(retry));
+            return retry;
         }
 
         private async Task<QuotaDimensionResult> RunConcurrencyDimensionAsync(
@@ -407,7 +508,8 @@ public static class QuotaService
             {
                 ct.ThrowIfCancellationRequested();
                 var n = levels[i];
-                if (Budget - used < n) break;
+                var remaining = Budget - used;
+                if (remaining < n) break;
 
                 _progress?.Report(new QuotaProgress(QuotaDimension.Concurrency, DimensionIndex, DimensionCount,
                     Loc.F("并发 {0} 路", "{0} concurrent streams", n), i + 1, levels.Count));
@@ -416,14 +518,85 @@ public static class QuotaService
                     expectedIn, expectedOut, timeoutSec, ct).ConfigureAwait(false);
                 used += n;
                 TotalRequests += n;
-                stages.Add(stage);
                 AddTimeline(QuotaDimension.Concurrency, SummarizeStage(stage));
 
+                if (IsTripped(stage) && _options.StopOnFirst429
+                    && _options.ConfirmSporadicThrottle && IsSporadicTrip(stage))
+                {
+                    var delayMs = RetryDelayFor(stage);
+                    await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                    var retry = await RunConcurrencyStageAsync(n, prompt, maxTokens,
+                        expectedIn, expectedOut, timeoutSec, ct).ConfigureAwait(false);
+                    used += n;
+                    TotalRequests += n;
+                    retry.Note = IsTripped(retry)
+                        ? Loc.F("首次 429 经 {0:0.#} 秒冷却复测仍限流，确认触发", "First 429; confirmation retry after {0:0.#}s was still throttled, trip confirmed", delayMs / 1000.0)
+                        : Loc.F("首次 429 经 {0:0.#} 秒冷却复测通过，按复测结果继续", "First 429; confirmation retry after {0:0.#}s passed; continuing with the retry result", delayMs / 1000.0);
+                    AddTimeline(QuotaDimension.Concurrency, SummarizeStage(retry));
+                    stage = retry;
+                }
+
+                stages.Add(stage);
                 if (IsTripped(stage) && _options.StopOnFirst429) break;
                 await CoolDownAsync(ct).ConfigureAwait(false);
             }
 
-            return BuildResult(QuotaDimension.Concurrency, stages);
+            return FinalizeDimension(BuildResult(QuotaDimension.Concurrency, stages), stages, QuotaDimension.Concurrency);
+        }
+
+        private bool IsSporadicTrip(StageRun stage)
+        {
+            var throttled = stage.Results.Count(IsThrottle);
+            var timeouts = stage.Results.Count(IsTimeout);
+            return throttled == 1 && timeouts == 0 && stage.Results.Any(r => r.Ok);
+        }
+
+        private int RetryDelayFor(StageRun stage)
+        {
+            var retrySeconds = stage.Results
+                .Where(IsThrottle)
+                .Select(r => RetryAfterSeconds(ParseRetryAfter(r.Error)))
+                .DefaultIfEmpty(0)
+                .Max();
+            var delay = Math.Max(_options.ConfirmRetryDelayMs, (int)(retrySeconds * 1000));
+            return (int)Math.Clamp(delay, 0, 60000);
+        }
+
+        private static QuotaDimensionResult FinalizeDimension(QuotaDimensionResult result,
+            List<StageRun> stages, QuotaDimension dimension)
+        {
+            var notes = stages.Select(s => s.Note)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct()
+                .ToList();
+            var totalSamples = stages.Sum(s => s.Results.Count);
+            var low = stages.Count == 0 || totalSamples < 6
+                      || stages.Any(s => s.Results.Count < 2 || s.LowConfidence);
+            var rangeNote = "";
+            if (result.LastSuccessValue is double ls && result.First429Value is double first && first > ls)
+                rangeNote = Loc.F("上限区间 {0:0.##}–{1:0.##} {2}；建议安全值为最后成功 × 0.7 的保守下限。",
+                    "Upper-bound range {0:0.##}–{1:0.##} {2}; the suggested safe value is a conservative lower bound of last success × 0.7.",
+                    ls, first, QuotaService.DimensionUnit(dimension));
+            else if (result.LastSuccessValue is double only && result.First429Value is null)
+                rangeNote = Loc.F("未触发 429：{0:0.##} {1} 是当前已测最高成功值，真实上限可能更高。",
+                    "No 429 triggered: {0:0.##} {1} is the highest successful value measured so far; the true limit may be higher.",
+                    only, QuotaService.DimensionUnit(dimension));
+            var confidence = string.Join(Loc.T("；", "; "), notes);
+            if (low)
+                confidence = (confidence.Length > 0 ? confidence + Loc.T("；", "; ") : "") +
+                    Loc.T("样本或档位覆盖不足，结论置信度低，建议提高请求预算后复测。",
+                        "Small sample or insufficient level coverage; low confidence — increase the request budget and re-test.");
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(result.Note)) parts.Add(result.Note);
+            if (rangeNote.Length > 0) parts.Add(rangeNote);
+            if (!string.IsNullOrWhiteSpace(confidence)) parts.Add(confidence);
+            return result with
+            {
+                Note = string.Join(" ", parts),
+                LowConfidence = low,
+                ConfidenceNote = confidence,
+            };
         }
 
         private async Task<StageRun> RunRateStageAsync(double rate, int count, string prompt,
@@ -522,6 +695,29 @@ public static class QuotaService
                 await Task.Delay(_options.CooldownMs, ct).ConfigureAwait(false);
         }
 
+        /// <summary>限流后 / 探测前的窗口冷却；分片上报进度，UI 可平滑显示冷却倒计时。</summary>
+        public async Task SettleAsync(QuotaDimension nextDimension, double seconds, CancellationToken ct)
+        {
+            if (seconds <= 0) return;
+            var total = seconds;
+            var sw = Stopwatch.StartNew();
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var remain = total - sw.Elapsed.TotalSeconds;
+                if (remain <= 0) break;
+                _progress?.Report(new QuotaProgress(nextDimension, DimensionIndex, DimensionCount,
+                    Loc.F("窗口冷却 {0:0} 秒", "Rate-window cooldown {0:0}s", remain), 0, 100)
+                {
+                    IsCooldown = true,
+                    CooldownTotalSeconds = total,
+                    CooldownRemainingSeconds = remain,
+                });
+                await Task.Delay(TimeSpan.FromMilliseconds(250), ct).ConfigureAwait(false);
+            }
+            await Task.CompletedTask.ConfigureAwait(false);
+        }
+
         private void AddTimeline(QuotaDimension dimension, QuotaStageResult stage)
         {
             var outcome = stage.Throttled > 0
@@ -562,6 +758,8 @@ public static class QuotaService
         public int ExpectedIn { get; init; }
         public int ExpectedOut { get; init; }
         public int Issued { get; set; }
+        public string Note { get; set; } = "";
+        public bool LowConfidence { get; set; }
         public double IssueSeconds { get; set; }
         public double DurationSeconds { get; set; }
         public double StartedAt { get; init; }
@@ -663,6 +861,7 @@ public static class QuotaService
             PeakTpm = (inTokens + outTokens) * 60.0 / duration,
             PeakInputTpm = inTokens * 60.0 / duration,
             PeakOutputTpm = outTokens * 60.0 / duration,
+            Note = stage.Note,
             AvgStreamTps = ok
                 .Select(r => r.Tps ?? ((r.CompletionTokens ?? r.Tokens ?? 0) /
                                        Math.Max(0.001, (r.Elapsed ?? 0) / 1000.0)))
@@ -675,7 +874,7 @@ public static class QuotaService
 
     private static double MetricOf(QuotaDimension dimension, StageRun stage, QuotaStageResult summary) => dimension switch
     {
-        QuotaDimension.Rpm or QuotaDimension.Burst => summary.PeakRpm,
+        QuotaDimension.Rpm => summary.PeakRpm,
         QuotaDimension.Tpm => summary.PeakTpm,
         QuotaDimension.InputTpm => summary.PeakInputTpm,
         QuotaDimension.OutputTpm => summary.PeakOutputTpm,
@@ -685,7 +884,7 @@ public static class QuotaService
 
     private static double TargetMetric(QuotaDimension dimension, StageRun stage) => dimension switch
     {
-        QuotaDimension.Rpm or QuotaDimension.Burst => stage.Pressure * 60.0,
+        QuotaDimension.Rpm => stage.Pressure * 60.0,
         QuotaDimension.Tpm => stage.Pressure * (stage.ExpectedIn + stage.ExpectedOut) * 60.0,
         QuotaDimension.InputTpm => stage.Pressure * stage.ExpectedIn * 60.0,
         QuotaDimension.OutputTpm => stage.Pressure * stage.ExpectedOut * 60.0,

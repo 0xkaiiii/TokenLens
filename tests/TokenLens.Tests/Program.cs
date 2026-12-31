@@ -54,6 +54,11 @@ internal static class Program
         Run("服务能力对比：渠道名、端点与输入档规范化", CompareHelpers);
         Run("服务能力对比：排名、使用建议与行内最优标注", CompareRankingAndSuggestions);
         Run("服务能力对比：评估结果 JSON 往返可还原用于对比", CompareJsonRoundTrip);
+        Run("负载压测：定时持续模式按实际完成统计", LoadDurationMode);
+        Run("负载压测：断点续测跳过已完成档位并回调新档", LoadResumeSkipAndCallback);
+        Run("场景回归：默认项只保留功能回归与缓存验证", ScenarioDefaultsRefocused);
+        Run("配额边界：不再重复探测突发维度；已完成维度可续跑", QuotaNoBurstAndResumeSeed);
+        Run("评估断点：断点 JSON 往返保留档位与配额结果", AssessmentCheckpointRoundTrip);
 
         Console.WriteLine();
         Console.WriteLine($"PASS {_pass}  FAIL {Failed.Count}");
@@ -636,6 +641,137 @@ internal static class Program
             Check(outcome.StopReason.Contains("429 3 次"), $"停止原因应说明 429 次数，实际「{outcome.StopReason}」");
         }
         finally { ApiClient.RouteMode = previousRoute; }
+    }
+
+    private static void LoadDurationMode()
+    {
+        var previousRoute = ApiClient.RouteMode;
+        ApiClient.RouteMode = "direct";
+        try
+        {
+            using var server = new MockLlmServer(_ => false);
+            var outcome = ConcurrencyService.RunAsync(
+                $"http://127.0.0.1:{server.Port}/v1", "test-key", new[] { "demo-model" }, "openai",
+                new LoadOptions
+                {
+                    Mode = LoadMode.Duration,
+                    Concurrency = 2,
+                    Rounds = 1,
+                    DurationSeconds = 0.8,
+                    TimeoutSeconds = 10,
+                    RandomizePrompt = false,
+                },
+                false, "hi", "", 16, null, CancellationToken.None).GetAwaiter().GetResult();
+            Check(outcome.Levels.Count == 1, $"定时持续应只生成一个档位，实际 {outcome.Levels.Count}");
+            var level = outcome.Levels[0];
+            Check(level.Planned > 0 && level.Success == level.Planned,
+                $"定时持续应产生成功请求，实际 {level.Success}/{level.Planned}");
+            Check(level.WallMs >= 700, $"定时持续 0.8s 的墙钟应接近设定时长，实际 {level.WallMs:0}ms");
+            Check(level.Mode.Contains("定时持续", StringComparison.Ordinal), $"模式名应为定时持续，实际「{level.Mode}」");
+        }
+        finally { ApiClient.RouteMode = previousRoute; }
+    }
+
+    private static void LoadResumeSkipAndCallback()
+    {
+        var previousRoute = ApiClient.RouteMode;
+        ApiClient.RouteMode = "direct";
+        try
+        {
+            using var server = new MockLlmServer(_ => false);
+            var prior = new LevelResult
+            {
+                Concurrency = 1, Planned = 1, Success = 1, WallMs = 1000, Samples = 1,
+                TtftP50 = 100, TtftP95 = 100, TpsP50 = 50,
+            };
+            var seen = new List<int>();
+            var outcome = ConcurrencyService.RunAsync(
+                $"http://127.0.0.1:{server.Port}/v1", "test-key", new[] { "demo-model" }, "openai",
+                new LoadOptions
+                {
+                    Mode = LoadMode.Ladder, Concurrency = 4, Rounds = 1, RampFactor = 1.5,
+                    StartConcurrency = 1, AutoStop = false, TimeoutSeconds = 10, RandomizePrompt = false,
+                },
+                false, "hi", "", 16, null, CancellationToken.None,
+                ladderOverride: new[] { 1, 2, 4 }, skipLevels: 1,
+                priorLevels: new[] { prior },
+                levelCompleted: (_, result) => seen.Add(result.Concurrency)).GetAwaiter().GetResult();
+            Check(outcome.Levels.Select(l => l.Concurrency).SequenceEqual(new[] { 2, 4 }),
+                $"续测应只运行未完成的 2、4 路，实际 {string.Join(",", outcome.Levels.Select(l => l.Concurrency))}");
+            Check(seen.SequenceEqual(new[] { 2, 4 }), $"逐档完成回调应依次为 2、4，实际 {string.Join(",", seen)}");
+        }
+        finally { ApiClient.RouteMode = previousRoute; }
+    }
+
+    private static void ScenarioDefaultsRefocused()
+    {
+        var keys = StressService.DefaultScenarios().Select(s => s.Key).ToList();
+        Check(keys.All(k => !k.StartsWith("l2_", StringComparison.Ordinal)
+                            && k != "b1_sustained" && k != "b2_peak"),
+            $"场景回归不应再包含 L2 或定时容量 B1/B2，实际 {string.Join(",", keys)}");
+        Check(keys.Contains("case_sse") && keys.Contains("d1_cache_same"),
+            "场景回归应保留 L7 功能回归与 D 缓存命中验证");
+    }
+
+    private static void QuotaNoBurstAndResumeSeed()
+    {
+        var dimensions = Enum.GetValues<QuotaDimension>()
+            .Count(d => d != QuotaDimension.None && d != QuotaDimension.All && (QuotaDimension.All & d) != 0);
+        Check(dimensions == 5, $"配额维度应为 5 个（不再含独立突发维度），实际 {dimensions}");
+        var prior = new[]
+        {
+            new QuotaDimensionResult
+            {
+                Dimension = QuotaDimension.Rpm, LastSuccessValue = 100, First429Value = 200,
+                Behavior = QuotaThrottleBehavior.HardReject,
+            },
+        };
+        var outcome = QuotaService.RunAsync("http://127.0.0.1:1/v1", "k", "m", "openai",
+            new QuotaOptions { Dimensions = QuotaDimension.Rpm }, null, default,
+            priorResults: prior, priorTotalRequests: 10).GetAwaiter().GetResult();
+        Check(outcome.Results.Count == 1 && outcome.TotalRequests == 10,
+            $"已完成维度应直接复用、不再发请求：results={outcome.Results.Count} requests={outcome.TotalRequests}");
+        Near(outcome.SafeEnvelope.RecommendedRpm ?? -1, 70, "建议安全值应为最后成功 × 0.7");
+    }
+
+    private static void AssessmentCheckpointRoundTrip()
+    {
+        var cp = new AssessmentCheckpoint
+        {
+            Id = "cp-test", BaseUrl = "https://api.example.com/v1", Model = "demo-model",
+            Protocol = "openai", StartedAt = new DateTime(2026, 12, 31, 10, 0, 0),
+            TargetUsers = 100, WarmCache = true, MaxConcurrency = 64, RampFactor = 1.5,
+            StopPolicy = "Sustained", IncludeQuota = true, ProfileKey = "standard_1k",
+            Buckets = new List<AssessmentCheckpointBucket>
+            {
+                new()
+                {
+                    Key = "1k", Name = "1K 档", ProfileKey = "standard_1k", Completed = false,
+                    Levels = new List<LevelResult>
+                    {
+                        new() { Concurrency = 1, Planned = 1, Success = 1, WallMs = 1000, Samples = 1, TtftP95 = 100, TpsP50 = 50 },
+                    },
+                },
+            },
+            Quota = new AssessmentCheckpointQuota
+            {
+                TotalRequests = 12,
+                CompletedDimensions = new List<QuotaDimensionResult>
+                {
+                    new() { Dimension = QuotaDimension.Rpm, LastSuccessValue = 10, First429Value = 20 },
+                },
+            },
+        };
+        var json = JsonSerializer.Serialize(cp);
+        var back = JsonSerializer.Deserialize<AssessmentCheckpoint>(json)!;
+        Check(back.Model == cp.Model && back.WarmCache && back.MaxConcurrency == 64,
+            "断点基础配置应完整保留");
+        Check(back.Buckets.Count == 1 && back.Buckets[0].Levels.Count == 1 && back.Buckets[0].Levels[0].Success == 1,
+            "断点应保留已完成并发档结果");
+        Check(back.Quota?.CompletedDimensions.Count == 1 && back.Quota.TotalRequests == 12,
+            "断点应保留已完成配额维度与累计请求数");
+        Check(typeof(AssessmentCheckpoint).GetProperties().All(p => !p.Name.Contains("ApiKey", StringComparison.OrdinalIgnoreCase)),
+            "断点模型不应包含 API Key 字段");
     }
 
     private static LoadOutcome RunLadder(MockLlmServer server, bool confirmSporadic)

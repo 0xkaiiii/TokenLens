@@ -843,6 +843,7 @@
                               <ComboBoxItem Content="{loc:T Ui_Bench_ModeAutoRamp}"/>
                               <ComboBoxItem Content="{loc:T Ui_Bench_ModeBurst}"/>
                               <ComboBoxItem Content="{loc:T Ui_Bench_ModeMixed}"/>
+                              <ComboBoxItem Content="{loc:T Ui_Bench_ModeDuration}"/>
                             </ComboBox>
                             <!-- 模式说明角标：悬停查看三种模式各自的使用场景 -->
                             <Border Width="16" Height="16" CornerRadius="8" Margin="6,0,0,0"
@@ -857,7 +858,8 @@
                                     <Run Text="{loc:T Ui_Bench_Help_FixedRatePrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_FixedRateBody}"/><LineBreak/>
                                     <Run Text="{loc:T Ui_Bench_Help_AutoRampPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_AutoRampBody}"/><LineBreak/>
                                     <Run Text="{loc:T Ui_Bench_Help_BurstPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_BurstBody}"/><LineBreak/>
-                                    <Run Text="{loc:T Ui_Bench_Help_MixedPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_MixedBody}"/>
+                                    <Run Text="{loc:T Ui_Bench_Help_MixedPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_MixedBody}"/><LineBreak/>
+                                    <Run Text="{loc:T Ui_Bench_Help_DurationPrefix}" FontWeight="SemiBold"/><Run Text="{loc:T Ui_Bench_Help_DurationBody}"/>
                                   </TextBlock>
                                 </ToolTip>
                               </Border.ToolTip>
@@ -924,6 +926,15 @@
                           <TextBlock Text="{loc:T Ui_Bench_TotalRequests}" Style="{StaticResource FieldLabelTop}"/>
                           <TextBox x:Name="BenchLoadTotalBox" Style="{StaticResource NumericBox}"
                                    Text="64" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="5" x:Name="BenchLoadDurationPanel" Margin="16,0,0,0"
+                                    Visibility="Collapsed">
+                          <TextBlock Text="{loc:T Ui_Bench_Duration}" Style="{StaticResource FieldLabelTop}"/>
+                          <StackPanel Orientation="Horizontal">
+                            <TextBox x:Name="BenchLoadDurationBox" Style="{StaticResource NumericBox}"
+                                     Text="600" ToolTip="{loc:T Ui_Bench_DurationTooltip}"/>
+                            <TextBlock Text="s" Style="{StaticResource UnitSuffix}"/>
+                          </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="4" x:Name="BenchLoadBurstPanel" Orientation="Horizontal"
                                     Margin="16,0,0,0" Visibility="Collapsed">
@@ -1635,10 +1646,6 @@
                                   Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
                                   ToolTip="{loc:T Ui_Quota_DimConcurrencyTooltip}"
                                   ToolTipService.InitialShowDelay="200"/>
-                        <CheckBox x:Name="QuotaBurstCheck" Content="{loc:T Ui_Quota_DimBurst}" Style="{StaticResource ChipCheck}"
-                                  Checked="QuotaDimension_Changed" Unchecked="QuotaDimension_Changed"
-                                  ToolTip="{loc:T Ui_Quota_DimBurstTooltip}"
-                                  ToolTipService.InitialShowDelay="200"/>
                       </WrapPanel>
                     </StackPanel>
 
@@ -1905,6 +1912,7 @@
               <Grid>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
@@ -1972,7 +1980,29 @@
                   </StackPanel>
                 </Grid>
 
-                <ScrollViewer x:Name="AssessmentRunView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <!-- 断点续测卡片：存在未完成评估时显示 -->
+                <Border x:Name="AssessmentCheckpointCard" Grid.Row="1" Style="{StaticResource Card}"
+                        Padding="14,10" Margin="0,0,0,10" Visibility="Collapsed">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{loc:T Ui_Assessment_CheckpointTitle}" Style="{StaticResource CardTitle}"/>
+                      <TextBlock x:Name="AssessmentCheckpointText" Style="{StaticResource Caption}"
+                                 Margin="0,4,0,0" TextWrapping="Wrap" Text=""/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                      <Button x:Name="AssessmentResumeButton" Content="{loc:T Ui_Assessment_Resume}"
+                              Style="{StaticResource AccentButton}" Click="AssessmentResumeButton_Click" Margin="0,0,6,0"/>
+                      <Button x:Name="AssessmentDiscardCheckpointButton" Content="{loc:T Ui_Assessment_DiscardCheckpoint}"
+                              Click="AssessmentDiscardCheckpointButton_Click"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+
+                <ScrollViewer x:Name="AssessmentRunView" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -2222,8 +2252,54 @@
                           <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                          <ProgressBar x:Name="AssessmentProgressBar" Height="6" Minimum="0" Maximum="100"
-                                       Value="0" MaxWidth="320" HorizontalAlignment="Left"/>
+                          <Grid Width="420" MaxWidth="420" HorizontalAlignment="Left">
+                            <ProgressBar x:Name="AssessmentProgressBar" Height="8" Minimum="0" Maximum="100"
+                                         Value="0" Foreground="{DynamicResource AccentBrush}"/>
+                            <Grid x:Name="AssessmentShimmerHost" Height="8" ClipToBounds="True" IsHitTestVisible="False">
+                              <Border x:Name="AssessmentShimmer" Width="90" HorizontalAlignment="Left" Opacity="0.55"
+                                      Visibility="Collapsed">
+                                <Border.Background>
+                                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <GradientStop Color="#00FFFFFF" Offset="0"/>
+                                    <GradientStop Color="#99FFFFFF" Offset="0.5"/>
+                                    <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                  </LinearGradientBrush>
+                                </Border.Background>
+                                <Border.RenderTransform>
+                                  <TranslateTransform x:Name="AssessmentShimmerTransform" X="-90"/>
+                                </Border.RenderTransform>
+                              </Border>
+                            </Grid>
+                          </Grid>
+                          <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Border x:Name="AssessmentPhasePrepareChip" Style="{StaticResource StepChip}">
+                              <TextBlock x:Name="AssessmentPhasePrepareText" Style="{StaticResource StepChipText}"
+                                         Text="{loc:T Ui_Assessment_PhasePrepare}"/>
+                            </Border>
+                            <Border x:Name="AssessmentPhaseRampChip" Style="{StaticResource StepChip}">
+                              <TextBlock x:Name="AssessmentPhaseRampText" Style="{StaticResource StepChipText}"
+                                         Text="{loc:T Ui_Assessment_PhaseRamp}"/>
+                            </Border>
+                            <Border x:Name="AssessmentPhaseQuotaChip" Style="{StaticResource StepChip}">
+                              <TextBlock x:Name="AssessmentPhaseQuotaText" Style="{StaticResource StepChipText}"
+                                         Text="{loc:T Ui_Assessment_PhaseQuota}"/>
+                            </Border>
+                            <Border x:Name="AssessmentPhaseReportChip" Style="{StaticResource StepChip}">
+                              <TextBlock x:Name="AssessmentPhaseReportText" Style="{StaticResource StepChipText}"
+                                         Text="{loc:T Ui_Assessment_PhaseReport}"/>
+                            </Border>
+                          </StackPanel>
+                          <WrapPanel x:Name="AssessmentTierPanel" Margin="0,5,0,0" Visibility="Collapsed"/>
+                          <Border x:Name="AssessmentCooldownPill" Visibility="Collapsed" Margin="0,6,0,0"
+                                  Padding="8,4" CornerRadius="7" HorizontalAlignment="Left"
+                                  Background="{DynamicResource SurfaceSubtleBrush}"
+                                  BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="1">
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock x:Name="AssessmentCooldownLabel" Style="{StaticResource Caption}" Text=""/>
+                              <ProgressBar x:Name="AssessmentCooldownBar" Width="120" Height="4" Margin="8,0,0,0"
+                                           VerticalAlignment="Center" Minimum="0" Maximum="1" Value="0"/>
+                            </StackPanel>
+                          </Border>
                           <TextBlock x:Name="AssessmentStatusText" Style="{StaticResource Caption}"
                                      Margin="0,6,0,0" Text="{loc:T Ui_Status_Ready}"/>
                           <TextBlock x:Name="AssessmentEstimateText" Style="{StaticResource Caption}"
@@ -2306,7 +2382,7 @@
                 </Grid>
                 </ScrollViewer>
 
-                <ScrollViewer x:Name="AssessmentCompareView" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <ScrollViewer x:Name="AssessmentCompareView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                   <Border Style="{StaticResource Card}" Padding="0" VerticalAlignment="Top">
                     <StackPanel>
                       <!-- 卡片标题行：左侧标题 + 右侧目标人数与刷新 -->

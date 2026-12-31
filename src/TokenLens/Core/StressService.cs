@@ -254,10 +254,6 @@ public static class StressService
 
     public static List<StressScenario> DefaultScenarios() => new()
     {
-        new() { Key = "l2_c1_256", Name = Loc.T("L2 并发1 · 输入256", "L2 Concurrency 1 · Input 256"), Group = "并发与容量", Concurrency = 1, InputTokens = 256, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("单并发、约 256 输入 token 的短上下文请求。", "Single concurrency, short-context request with ~256 input tokens.") },
-        new() { Key = "l2_c4_256", Name = Loc.T("L2 并发4 · 输入256", "L2 Concurrency 4 · Input 256"), Group = "并发与容量", Concurrency = 4, InputTokens = 256, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("4 路并发、约 256 输入 token，观察并发下的时延与限流。", "4-way concurrency, ~256 input tokens; observes latency and rate limiting under concurrency.") },
-        new() { Key = "l2_c1_1024", Name = Loc.T("L2 并发1 · 输入1024", "L2 Concurrency 1 · Input 1024"), Group = "并发与容量", Concurrency = 1, InputTokens = WorkloadSpecs.StandardInput, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("单并发、约 1024 输入 token 的标准上下文请求。", "Single concurrency, standard-context request with ~1024 input tokens.") },
-        new() { Key = "l2_c4_1024", Name = Loc.T("L2 并发4 · 输入1024", "L2 Concurrency 4 · Input 1024"), Group = "并发与容量", Concurrency = 4, InputTokens = WorkloadSpecs.StandardInput, MaxTokens = WorkloadSpecs.ChatOutput, Description = Loc.T("4 路并发、约 1024 输入 token，容量与时延的关键组合。", "4-way concurrency, ~1024 input tokens; key combination for capacity and latency.") },
         new() { Key = "case_sse", Name = Loc.T("L7 SSE 流式输出", "L7 SSE Streaming Output"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Prompt = TaskChat, Description = Loc.T("验证流式增量返回、首包与 TTFT 是否正常。", "Verifies incremental streaming, first chunk, and TTFT.") },
         new() { Key = "case_multi_turn", Name = Loc.T("L7 多轮对话", "L7 Multi-Turn Chat"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.ChatOutput, Messages = MultiTurnMessages(), Description = Loc.T("3 轮对话（含 system 与历史消息），验证上下文拼接。", "3-turn conversation (with system and history messages); verifies context assembly.") },
         new() { Key = "case_long_8k", Name = Loc.T("L7 长上下文 8K", "L7 Long Context 8K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.LongInput, MaxTokens = WorkloadSpecs.LongOutput, Prompt = "请从上面的背景材料中提炼出交付、质量、合规三个维度的要点，各一句话。", Description = Loc.T("约 8K 输入 token，验证 prefill 能力与长文理解。", "~8K input tokens; verifies prefill capability and long-document comprehension.") },
@@ -265,21 +261,6 @@ public static class StressService
         new() { Key = "case_math", Name = Loc.T("L7 数学与推理", "L7 Math & Reasoning"), Group = "代表性用例", Concurrency = 1, MaxTokens = WorkloadSpecs.MathOutput, Prompt = TaskMath, Description = Loc.T("多步计算题，验证推理链输出与思考 token 统计。", "Multi-step calculation task; verifies reasoning-chain output and thinking token accounting.") },
         new() { Key = "case_code", Name = Loc.T("L7 编码任务 · 4K", "L7 Coding Task · 4K"), Group = "代表性用例", Concurrency = 1, InputTokens = WorkloadSpecs.CodingInput, MaxTokens = WorkloadSpecs.CodingOutput, Prompt = BenchmarkService.CodingTask, Description = Loc.T("约 4K 上下文 + 代码与测试生成，验证长输出吞吐与结构完整性。", "~4K context + code and test generation; verifies long-output throughput and structural integrity.") },
 
-        // B 组：定时长容量压测（按时间持续打，不再按固定次数）
-        new()
-        {
-            Key = "b1_sustained", Name = Loc.T("B1 持续压测 · 32 并发 · 10 分钟", "B1 Sustained Stress · 32 Concurrency · 10 min"), Group = "容量与 TPM",
-            Concurrency = 32, InputTokens = WorkloadSpecs.CapacityInput, MaxTokens = WorkloadSpecs.CapacityOutput, DurationSeconds = 600, EnabledByDefault = false,
-            Prompt = TaskGeneral,
-            Description = Loc.T("32 路并发持续 10 分钟，记录 tokens/min、成功率、P95 与 429；用于计算单实例/单网关的持续容量。", "32-way concurrency for 10 minutes; records tokens/min, success rate, P95, and 429s; used to calculate sustained capacity per instance/gateway."),
-        },
-        new()
-        {
-            Key = "b2_peak", Name = Loc.T("B2 峰值压测 · 64 并发 · 10 分钟", "B2 Peak Stress · 64 Concurrency · 10 min"), Group = "容量与 TPM",
-            Concurrency = 64, InputTokens = WorkloadSpecs.CapacityInput, MaxTokens = WorkloadSpecs.CapacityOutput, DurationSeconds = 600, EnabledByDefault = false,
-            Prompt = TaskGeneral,
-            Description = Loc.T("64 路并发持续 10 分钟，观察吞吐是否随并发线性增长；不增长即为扩容瓶颈点。", "64-way concurrency for 10 minutes; observes whether throughput scales linearly with concurrency; lack of growth indicates a scaling bottleneck."),
-        },
 
         // D 组：缓存命中专项（串行 + 间隔 >1s）
         new()
